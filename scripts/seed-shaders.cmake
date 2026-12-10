@@ -1,0 +1,8 @@
+execute_process(COMMAND "${APP}" --warm-shaders "${OUT}" "${CONFIG}" RESULT_VARIABLE result TIMEOUT 1200)
+if(result EQUAL 0)
+    file(GLOB shaders "${OUT}/shader_*")
+    list(LENGTH shaders count)
+    message(STATUS "Shader seed: ${count} compiled shaders in ${OUT}")
+else()
+    message(WARNING "Shader seed not finished (${result}): the next build goes on with it, and the app prepares its own")
+endif()
