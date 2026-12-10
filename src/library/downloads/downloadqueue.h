@@ -1,0 +1,215 @@
+#pragma once
+
+#include <QAbstractListModel>
+#include <QFutureWatcher>
+#include <QSqlDatabase>
+#include <QDir>
+#include <QProcess>
+#include <QMutex>
+#include <QThreadPool>
+#include <QTimer>
+#include <QSharedPointer>
+#include <atomic>
+#include <optional>
+
+#include "app/async.h"
+#include "library/downloads/downloadtask.h"
+#include <qqmlintegration.h>
+
+struct ShowData;
+class PlaylistItem;
+class Provider;
+class Client;
+class DownloadQueue;
+
+class DownloadList : public QAbstractListModel {
+    Q_OBJECT
+    QML_ANONYMOUS
+    Q_PROPERTY(bool showHidden READ showHidden WRITE setShowHidden NOTIFY hiddenChanged)
+    Q_PROPERTY(int hiddenCount READ hiddenCount NOTIFY hiddenChanged)
+public:
+    enum Role { KeyRole = Qt::UserRole, GroupRole, FolderRole, TitleRole, CoverRole, PathRole, StatusRole, ProgressRole,
+                ProgressTextRole, StatsRole, DetailRole, TaskRowRole, CountRole, ActiveRole, FailedRole, SizeRole,
+                AtRole, OpenRole, HiddenRole, ShowLinkRole, TotalRole, TotalSizeRole, TasksRole, PausedRole, SourceRole };
+
+    explicit DownloadList(DownloadQueue *queue);
+
+    int rowCount(const QModelIndex &parent = QModelIndex()) const override;
+    QVariant data(const QModelIndex &index, int role = Qt::DisplayRole) const override;
+    QHash<int, QByteArray> roleNames() const override;
+
+    bool showHidden() const { return m_showHidden; }
+    void setShowHidden(bool show);
+    int hiddenCount() const { return m_hiddenCount; }
+
+    Q_INVOKABLE void setOpen(const QString &folder, bool open);
+    Q_INVOKABLE qint64 hide(const QString &folder);
+    Q_INVOKABLE void unhide(const QString &folder, qint64 mark = 0);
+    void rebuild();
+
+signals:
+    void hiddenChanged();
+
+private:
+    struct Row {
+        QString key, folder, title, cover, path, progressText, stats, detail, showLink, source;
+        bool group = false, open = false, hidden = false;
+        int status = -1, progress = 0, taskRow = -1, count = 0, active = 0, paused = 0, failed = 0, season = 0;
+        int tasks = 0;
+        int total = 0;
+        double number = -1;
+        qint64 size = 0, at = 0, totalSize = 0;
+        bool operator==(const Row &) const = default;
+    };
+    static Row rowFor(int taskRow, const DownloadTask &task);
+    void aggregate(Row &group) const;
+    void refreshTask(int row);
+    void dropTasks(int first, int last);
+    void apply(const QList<Row> &next);
+    void store(const QString &folder, const char *column, const QVariant &value);
+
+    DownloadQueue *m_queue;
+    QList<Row> m_rows;
+    QTimer m_rebuildSoon;
+    bool m_showHidden = false;
+    int m_hiddenCount = 0;
+};
+
+class DownloadQueue : public QAbstractListModel {
+    Q_OBJECT
+    QML_ANONYMOUS
+    Q_PROPERTY(int maxDownloads READ maxDownloads WRITE setMaxDownloads NOTIFY maxDownloadsChanged)
+    Q_PROPERTY(QString overview READ overview NOTIFY overviewChanged)
+    Q_PROPERTY(int downloading READ downloading NOTIFY overviewChanged)
+    Q_PROPERTY(int taskCount READ count NOTIFY overviewChanged)
+    Q_PROPERTY(int active READ active NOTIFY overviewChanged)
+    Q_PROPERTY(int paused READ paused NOTIFY overviewChanged)
+    Q_PROPERTY(int failed READ failed NOTIFY overviewChanged)
+    Q_PROPERTY(int failedForGood READ failedForGood NOTIFY overviewChanged)
+    Q_PROPERTY(DownloadList *list READ list CONSTANT)
+public:
+    explicit DownloadQueue(QObject *parent = nullptr);
+    ~DownloadQueue() override;
+    // tests shorten the waits between automatic retries by this factor
+    static inline int retrySpeedUp = 1;
+
+    // maxHeight -1 is the Maximum quality setting, 0 the best there is
+    Q_INVOKABLE bool downloadLink(const QString &name, const QString &link, int maxHeight = -1);
+    void downloadShow(const ShowData &show, int startIndex, int endIndex, int maxHeight = -1);
+    void downloadShow(const ShowData &show, const QList<int> &rows, int maxHeight = -1);
+    static QString nameForLink(const QUrl &url);
+    static QString cleanFolderName(const QString &name);
+    static QString showFolder(const QString &showTitle);
+    static QString episodeFileName(const PlaylistItem &episode);
+    enum EpisodeState { NotDownloaded, Queued, Downloaded };
+    // listings, when given, keeps each folder's listing for the next call
+    EpisodeState episodeState(const QString &showTitle, const QString &showLink, const PlaylistItem &episode,
+                              QHash<QString, QSet<QString>> *listings = nullptr) const;
+
+    QString downloadedFile(const QString &showLink, const QString &episodeLink) const;
+    struct Kept {
+        bool valid = false;
+        QString showLink, provider, showTitle, cover, episodeLink;
+        int episodeIndex = -1;
+        float episodeNumber = -1;
+        int season = 0;
+        bool extra = false;
+    };
+    Kept keptFor(const QString &path) const;
+    Q_INVOKABLE void cancelTask(int index);
+    Q_INVOKABLE void pauseTask(int index);
+    Q_INVOKABLE void resumeTask(int index);
+    // a folder's tasks, every task without one
+    Q_INVOKABLE void pauseAll(const QString &folder = {});
+    Q_INVOKABLE void resumeAll(const QString &folder = {});
+    Q_INVOKABLE void retryFailed();
+    // -1 holds every task, or the folder's
+    Q_INVOKABLE QVariantList holdCancel(int index, const QString &folder = {});
+    Q_INVOKABLE void settleCancel(const QVariantList &held);
+    Q_INVOKABLE void undoCancel(const QVariantList &held);
+    Q_INVOKABLE int deleteDownloads(const QString &folder, const QString &path = QString());
+    Q_INVOKABLE static void showInFolder(const QString &path);
+    Q_INVOKABLE static void openFolder(const QString &folder);
+    Q_INVOKABLE void pruneMissing();
+    // -1 file gone, -2 not looked at yet
+    qint64 knownSize(const QString &path) const { return m_sizes.value(path, -2); }
+    DownloadList *list() { return &m_list; }
+
+    void saveQueue() const;
+    void forgetSaved(const QString &basePath) const;
+    void restoreQueue();
+    static QSqlDatabase &database();
+
+    int maxDownloads() const;
+    QString overview() const;
+    int downloading() const;
+    int active() const;
+    int paused() const;
+    int failed() const;
+    // failed with no retry of its own to come, for the sidebar's alert
+    int failedForGood() const;
+    void setMaxDownloads(int newMaxDownloads);
+
+    int count() const { return m_tasks.count(); }
+    DownloadTask *taskAt(int i) const {
+        return (i >= 0 && i < m_tasks.size()) ? m_tasks.at(i).data() : nullptr;
+    }
+
+    int rowCount(const QModelIndex &parent = QModelIndex()) const override;
+    QVariant data(const QModelIndex &index, int role = Qt::DisplayRole) const override;
+
+signals:
+    void maxDownloadsChanged();
+    void overviewChanged();
+    void finishedChanged();
+    void pruned(int removed);
+    void downloadFinished(const QString &path, const QString &title);
+    void trashed(const QStringList &paths);
+    void queued(int added, int skipped);
+
+private:
+    void startTasks();
+    void runTask(QSharedPointer<DownloadTask> task);
+    void leaveSlot(std::function<void()> settle);
+    void resume(const QSharedPointer<DownloadTask> &task);
+    void failTask(const QSharedPointer<DownloadTask> &task, const QString &why, bool retry);
+    void showPaused(const QSharedPointer<DownloadTask> &task);
+    void removeTask(const QSharedPointer<DownloadTask> &task, bool force = false);
+    void recordFinished(const DownloadTask &task);
+    void insertFinished(const DownloadTask &task);
+    mutable QHash<QString, QHash<QString, QString>> m_keptByShow;
+    QString keptPath(const QString &showLink, const QString &episodeLink) const;
+    QSet<QString> filesIn(const QString &folder) const;
+    struct Listing { QSet<QString> names; qint64 atMs = 0; };
+    mutable QHash<QString, Listing> m_listings;
+    struct Gone {
+        QString path, variant;
+    };
+    struct Pruned {
+        QList<Gone> gone;
+        QHash<QString, qint64> sizes;
+    };
+    void applyPruned(const Pruned &result);
+    QFutureWatcher<Pruned> m_pruneWatcher;
+    QHash<QString, qint64> m_sizes;
+    mutable QTimer m_pruneSoon;
+    bool m_pruneAgain = false;
+    mutable qint64 m_prunedAtMs = 0;
+    void emitRowChanged(int row);
+    int  rowOf(const QSharedPointer<DownloadTask> &task) const;
+    QList<QSharedPointer<DownloadTask>> tasksIn(const QString &folder) const;
+    int  rowOfBase(const QString &base) const;
+
+    static constexpr int kMaxDownloadsLimit = 8;
+    int m_maxDownloads;
+    std::atomic<int> m_currentConcurrentDownloads{0};
+    mutable QMutex m_mutex;
+    QSet<QString> m_ongoingPaths;
+    QList<QSharedPointer<DownloadTask>> m_taskQueue;
+    QList<QSharedPointer<DownloadTask>> m_tasks;
+    QSet<QString> m_dropFolders;
+    CancelToken m_resolveCancel;
+    QThreadPool m_threadPool;
+    QThreadPool m_resolvePool;
+    DownloadList m_list{this};
+};

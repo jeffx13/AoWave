@@ -1,0 +1,198 @@
+#pragma once
+#include <QString>
+#include <QObject>
+#include <QEvent>
+#include <QMouseEvent>
+#include <QWindow>
+#include <QQuickWindow>
+#include <QQuickItem>
+#include <QContextMenuEvent>
+#include <QCoreApplication>
+#include <QGuiApplication>
+#include <QDateTime>
+#include <QThread>
+#include <optional>
+#include <QTimer>
+#include <QPointer>
+#include "app/qmlsingleton.h"
+#include "app/logger.h"
+
+class MainWindow : public QObject
+{
+    Q_OBJECT
+public:
+    enum Page {
+        Explore = 0,
+        Details = 1,
+        Library = 2,
+        Player = 3,
+        Downloads = 4,
+        Logs = 5,
+        Settings = 6,
+        History = 7
+    };
+    Q_ENUM(Page)
+
+public:
+    void reportError(const QString &message, const QString &header = "Error") {
+        report(message, header, Error);
+    }
+
+    void reportInfo(const QString &message, const QString &header = "Info") {
+        report(message, header, Info);
+    }
+
+    // confirms what the user just did: brief, and never kept in the bell
+    void reportDone(const QString &message) {
+        report(message, QString(), Done);
+    }
+
+    void reportWarning(const QString &message, const QString &header, const QString &action = QString()) {
+        report(message, header, Warning, action);
+    }
+
+    Q_INVOKABLE void notificationClosed() { m_onScreen.clear(); }
+
+    void navigateTo(Page page) {
+        emit navigateRequested(page);
+    }
+
+    // kept by main.qml, so a show that loads late can tell whether the user moved on
+    Q_INVOKABLE void setPage(int page) { m_page = Page(page); }
+    Page page() const { return m_page; }
+    void reportShowReady(const QString &title) { emit showReady(title); }
+
+    void installPointerFilter() { QCoreApplication::instance()->installEventFilter(this); }
+
+    Q_INVOKABLE void replayRightClick(qint64 openedAt) {
+        if (m_rightPress.at <= openedAt || QDateTime::currentMSecsSinceEpoch() - m_rightPress.at > 1000) return;
+        m_rightPress.at = 0;
+        // the window under the press, since a menu in a window of its own takes the press itself
+        QTimer::singleShot(0, this, [global = m_rightPress.global] {
+            QWindow *window = QGuiApplication::topLevelAt(global.toPoint());
+            if (!window) return;
+            const QPointF position = window->mapFromGlobal(global);
+            QMouseEvent down(QEvent::MouseButtonPress, position, global, Qt::RightButton, Qt::RightButton, Qt::NoModifier);
+            QMouseEvent up(QEvent::MouseButtonRelease, position, global, Qt::RightButton, Qt::NoButton, Qt::NoModifier);
+            QCoreApplication::sendEvent(window, &down);
+            QCoreApplication::sendEvent(window, &up);
+            if (!up.isAccepted()) {
+                QContextMenuEvent menu(QContextMenuEvent::Mouse, position.toPoint(), global.toPoint());
+                QCoreApplication::sendEvent(window, &menu);
+            }
+        });
+    }
+
+private:
+    enum Kind { Done, Info, Warning, Error };
+    // the caller's own warning or error is the record of the cause, so what was shown goes to Debug then
+    void report(const QString &message, const QString &header, Kind kind, const QString &action = QString(),
+                std::optional<bool> causeLogged = std::nullopt) {
+        const bool logged = causeLogged.value_or(Log::problemLoggedWithin(1500));
+        if (QThread::currentThread() != thread()) {
+            QMetaObject::invokeMethod(this, [this, message, header, kind, action, logged]() {
+                report(message, header, kind, action, logged);
+            }, Qt::QueuedConnection);
+            return;
+        }
+        const QString key = header + QLatin1Char('\x1f') + message;
+        if (key == m_onScreen) return;
+        m_onScreen = key;
+        Log(logged ? LogListModel::Debug : kind == Error ? LogListModel::Error : kind == Warning ? LogListModel::Warning
+                                                                                           : LogListModel::Info)
+            << "Shown" << header + QStringLiteral(":") << message;
+        switch (kind) {
+        case Error:   emit errorReported(message, header); break;
+        case Warning: emit warningReported(message, header, action); break;
+        case Info:    emit infoReported(message, header); break;
+        case Done:    emit doneReported(message); break;
+        }
+    }
+
+    QString m_onScreen;
+    Page m_page = Explore;
+    struct RightPress {
+        QPointF global;
+        qint64 at = 0;
+    } m_rightPress;
+
+public:
+    static MainWindow &instance() {
+        static MainWindow shell;
+        return shell;
+    }
+
+signals:
+    void errorReported(const QString &message, const QString &header);
+    void infoReported(const QString &message, const QString &header);
+    void doneReported(const QString &message);
+    void warningReported(const QString &message, const QString &header, const QString &action);
+    void navigateRequested(MainWindow::Page page);
+    void showReady(const QString &title);
+    void historyStepRequested(int delta);
+
+protected:
+    bool eventFilter(QObject *watched, QEvent *event) override {
+        // a menu or another window takes the focus but leaves the selection
+        if (event->type() == QEvent::FocusOut && isText(watched)) {
+            m_selectionOwner = static_cast<QQuickItem *>(watched);
+            return false;
+        }
+        // Qt Quick takes a tap as touch, so no mouse press reaches the window
+        const bool tap = event->type() == QEvent::TouchBegin;
+        if ((event->type() != QEvent::MouseButtonPress && !tap) || !qobject_cast<QWindow *>(watched))
+            return false;
+        const auto *press = static_cast<QPointerEvent *>(event);
+        if (press->points().isEmpty()) return false;
+        if (!tap) {
+            const auto *mouse = static_cast<QMouseEvent *>(event);
+            if (mouse->button() == Qt::RightButton)
+                m_rightPress = {mouse->globalPosition(), QDateTime::currentMSecsSinceEpoch()};
+            if (mouse->button() == Qt::BackButton || mouse->button() == Qt::ForwardButton) {
+                emit historyStepRequested(mouse->button() == Qt::ForwardButton ? 1 : -1);
+                return true;
+            }
+        }
+        auto *window = qobject_cast<QQuickWindow *>(watched);
+        if (!window) return false;
+        const QPointF at = press->points().first().scenePosition();
+        QQuickItem *focus = window->activeFocusItem();
+        // a popup of its own, such as Explore's search history, keeps it typing
+        if (isText(focus) && !shows(focus, at) && !onPopup(window, at, focus)) focus->setFocus(false);
+        QQuickItem *owner = m_selectionOwner;
+        if (owner && owner->window() == window && !owner->property("selectedText").toString().isEmpty()
+            && !shows(owner, at) && !onPopup(window, at, owner))
+            QMetaObject::invokeMethod(owner, "deselect");
+        return false;
+    }
+
+private:
+    static bool isText(const QObject *object) {
+        return object && (object->inherits("QQuickTextInput") || object->inherits("QQuickTextEdit"));
+    }
+    // the part of item a press reaches, cut by every clipping ancestor (a folded synopsis, a list)
+    static bool shows(const QQuickItem *item, const QPointF &scenePos) {
+        for (const QQuickItem *at = item; at; at = at->parentItem())
+            if ((at == item || at->clip()) && !at->contains(at->mapFromScene(scenePos))) return false;
+        return true;
+    }
+    // a press on a menu, as on its Copy, keeps what the menu acts on; the dialog holding the text does not
+    static bool onPopup(QQuickWindow *window, const QPointF &scenePos, const QQuickItem *owner) {
+        for (QQuickItem *layer : window->contentItem()->childItems())
+            if (layer->inherits("QQuickOverlay"))
+                for (QQuickItem *popup : layer->childItems())
+                    if (popup->isVisible() && popup->inherits("QQuickPopupItem") && !popup->isAncestorOf(owner)
+                        && popup->contains(popup->mapFromScene(scenePos)))
+                        return true;
+        return false;
+    }
+
+    QPointer<QQuickItem> m_selectionOwner;
+
+    MainWindow() = default;
+    MainWindow(const MainWindow&) = delete;
+    MainWindow& operator=(const MainWindow&) = delete;
+    ~MainWindow() = default;
+};
+
+DECLARE_QML_SINGLETON(MainWindow);
