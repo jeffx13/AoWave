@@ -2161,5 +2161,6 @@
   "Private viewing on": "プライベート視聴オン",
   "Private viewing off": "プライベート視聴オフ",
   "%1 that don't fit": "合わないもの %1 件",
-  "No answer from %1.": "%1 から応答がありません。"
+  "No answer from %1.": "%1 から応答がありません。",
+  "It was saved by a newer version of AoWave. Install the newest one to use it.": "新しいバージョンの AoWave で保存されています。使うには最新版をインストールしてください。"
 }

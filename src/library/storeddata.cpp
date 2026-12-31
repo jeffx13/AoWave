@@ -2,6 +2,7 @@
 #include "app/logger.h"
 #include "app/mainwindow.h"
 #include "app/settings.h"
+#include "library/choices.h"
 #include "library/library.h"
 #include "library/store.h"
 #include "net/client.h"
@@ -33,18 +34,11 @@ const QList<std::pair<QString, QStringList>> &places() {
 
 // "AoWv", so no other SQLite file passes for a copy
 constexpr int kCopyId = 0x416F5776;
-const QStringList kCopied{QStringLiteral("shows"), QStringLiteral("history"), QStringLiteral("local_progress"),
-                          QStringLiteral("episode_progress"), QStringLiteral("tracker_links"), QStringLiteral("watch_time"),
+const QStringList kCopied{QStringLiteral("shows"), QStringLiteral("episodes"), QStringLiteral("files"),
+                          QStringLiteral("choices"), QStringLiteral("tracker_links"), QStringLiteral("watch_time"),
                           QStringLiteral("notes"), QStringLiteral("photos"), QStringLiteral("stickers")};
 
 int number(QSqlQuery &query, const QString &sql) { return query.exec(sql) && query.next() ? query.value(0).toInt() : -1; }
-
-QStringList columnsOf(QSqlQuery &query, const QString &pragma) {
-    QStringList names;
-    if (query.exec(pragma))
-        while (query.next()) names << query.value(1).toString();
-    return names;
-}
 
 }
 
@@ -52,16 +46,17 @@ StoredData::StoredData(Library &library, QObject *parent) : QObject(parent), m_l
     // left by a quit before the Undo of a copy had passed
     QDir temp(Settings::tempDir());
     for (const QString &left : temp.entryList({QStringLiteral("before-copy-*")}, QDir::Files)) temp.remove(left);
-    Settings &settings = Settings::instance();
-    settings.showTitle = [&library](const QString &link) { return library.titleOf(link); };
-    connect(&settings, &Settings::storedChanged, this, &StoredData::countsChanged);
+    Choices &choices = Choices::instance();
+    choices.titleOf = [&library](const QString &link) { return library.titleOf(link); };
+    connect(&choices, &Choices::changed, this, &StoredData::countsChanged);
+    connect(&Settings::instance(), &Settings::storedChanged, this, &StoredData::countsChanged);
     for (const auto signal : {&Library::marksChanged, &Library::watchTimeChanged, &Library::libraryChanged})
         connect(&library, signal, this, &StoredData::countsChanged);
 }
 
 StoredData::~StoredData() {
     finish();
-    Settings::instance().showTitle = {};
+    Choices::instance().titleOf = {};
 }
 
 void StoredData::finish() {
@@ -132,12 +127,13 @@ void StoredData::empty(const QString &part, const QString &site) {
 
 QVariantMap StoredData::counts() const {
     QSqlQuery query(m_library.database());
-    return {{QStringLiteral("shows"), number(query, QStringLiteral("SELECT COUNT(*) FROM (SELECT link FROM history UNION SELECT show_link "
-                                                                   "FROM episode_progress WHERE progress > 0 AND show_link NOT IN (SELECT link FROM shows))"))},
-            {QStringLiteral("files"), number(query, QStringLiteral("SELECT COUNT(*) FROM local_progress"))},
+    return {{QStringLiteral("shows"), number(query, QStringLiteral("SELECT COUNT(*) FROM (SELECT link FROM shows WHERE last_played_at > 0 "
+                                                                   "UNION SELECT show_link FROM episodes WHERE position > 0 "
+                                                                   "AND show_link NOT IN (SELECT link FROM shows WHERE library_type >= 0))"))},
+            {QStringLiteral("files"), number(query, QStringLiteral("SELECT COUNT(*) FROM files"))},
             {QStringLiteral("days"), number(query, QStringLiteral("SELECT COUNT(DISTINCT day) FROM watch_time"))},
             {QStringLiteral("searches"), Settings::instance().history(QStringLiteral("search/history")).size()},
-            {QStringLiteral("choices"), Settings::instance().choices().size()},
+            {QStringLiteral("choices"), Choices::instance().all().size()},
             {QStringLiteral("servers"), Settings::instance().section(Config::ServerPicks).size()}};
 }
 
@@ -150,10 +146,10 @@ QVariantList StoredData::list(const QString &kind) const {
     };
     QSqlQuery query(m_library.database());
     if (kind == QLatin1String("history")) {
-        if (query.exec(QStringLiteral("SELECT link, title, provider, last_played_at FROM history UNION ALL "
-                                      "SELECT show_link, '', '', MAX(last_played_at) FROM episode_progress WHERE progress > 0 "
-                                      "AND show_link NOT IN (SELECT link FROM shows UNION SELECT link FROM history) GROUP BY show_link UNION ALL "
-                                      "SELECT path, '', NULL, last_played_at FROM local_progress ORDER BY 4 DESC")))
+        if (query.exec(QStringLiteral("SELECT link, title, IFNULL(provider, ''), last_played_at FROM shows WHERE last_played_at > 0 UNION ALL "
+                                      "SELECT show_link, '', '', MAX(last_played_at) FROM episodes WHERE position > 0 "
+                                      "AND show_link NOT IN (SELECT link FROM shows WHERE library_type >= 0 OR last_played_at > 0) GROUP BY show_link UNION ALL "
+                                      "SELECT path, '', NULL, last_played_at FROM files ORDER BY 4 DESC")))
             while (query.next()) {
                 const QString id = query.value(0).toString(), title = query.value(1).toString();
                 const bool file = query.value(2).isNull();
@@ -161,21 +157,18 @@ QVariantList StoredData::list(const QString &kind) const {
                     {{QStringLiteral("provider"), query.value(2)}, {QStringLiteral("file"), file}, {QStringLiteral("at"), query.value(3)}});
             }
     } else if (kind == QLatin1String("statistics")) {
-        if (query.exec(QStringLiteral("SELECT show_link, MAX(title), MAX(provider), SUM(seconds), MAX(day) FROM watch_time "
-                                      "GROUP BY show_link ORDER BY 5 DESC, 4 DESC")))
+        if (query.exec(QStringLiteral("SELECT w.show_link, s.title, s.provider, SUM(w.seconds), MAX(w.day) FROM watch_time w "
+                                      "LEFT JOIN shows s ON s.link = w.show_link GROUP BY w.show_link ORDER BY 5 DESC, 4 DESC")))
             while (query.next())
                 add(query.value(0).toString(), query.value(1).toString(),
                     {{QStringLiteral("provider"), query.value(2)}, {QStringLiteral("seconds"), query.value(3)}, {QStringLiteral("day"), query.value(4)}});
     } else if (kind == QLatin1String("searches")) {
         for (const QString &search : settings.history(QStringLiteral("search/history"))) add(search, search, {});
     } else if (kind == QLatin1String("choices")) {
-        QList<Settings::ShowChoices> all = settings.choices();
+        QList<Choices::Show> all = Choices::instance().all();
         std::stable_sort(all.begin(), all.end(), [](const auto &a, const auto &b) { return a.changedAt > b.changedAt; });
-        for (const Settings::ShowChoices &show : std::as_const(all)) {
-            const QString title = m_library.titleOf(show.link);
-            add(show.key, title.isEmpty() ? show.title.isEmpty() ? show.link : show.title : title,
-                {{QStringLiteral("kinds"), show.kinds}, {QStringLiteral("at"), show.changedAt}});
-        }
+        for (const Choices::Show &show : std::as_const(all))
+            add(show.link, m_library.titleOf(show.link), {{QStringLiteral("kinds"), show.kinds}, {QStringLiteral("at"), show.changedAt / 1000}});
         const QMap<QString, QString> servers = settings.section(Config::ServerPicks);
         for (auto it = servers.cbegin(); it != servers.cend(); ++it)
             add(QLatin1String("server/") + it.key(), it.key(), {{QStringLiteral("server"), it.value()}});
@@ -189,6 +182,11 @@ QVariantList StoredData::list(const QString &kind) const {
             add(it.key(), it.key(), {{QStringLiteral("bytes"), m_bytes.value(QLatin1String("sites/") + it.key())}});
     }
     return rows;
+}
+
+static QVariantMap takeChoices(const QStringList &shows) {
+    const QVariantList taken = Choices::instance().take(shows);
+    return taken.isEmpty() ? QVariantMap() : QVariantMap{{QStringLiteral("choices"), taken}};
 }
 
 int StoredData::keep(const QVariantMap &dropped) {
@@ -213,14 +211,14 @@ int StoredData::drop(const QString &kind, int months, const QStringList &ids) {
         return keep({{key, all}});
     }
     if (kind != QLatin1String("choices")) return 0;
-    QStringList keys;
+    QStringList shows;
     QMap<QString, QString> servers = settings.section(Config::ServerPicks);
     const QMap<QString, QString> had = servers;
-    for (const Settings::ShowChoices &show : settings.choices())
-        if (ids.isEmpty() ? before == 0 || show.changedAt < before : ids.contains(show.key)) keys << show.key;
+    for (const Choices::Show &show : Choices::instance().all())
+        if (ids.isEmpty() ? before == 0 || show.changedAt < before * 1000 : ids.contains(show.link)) shows << show.link;
     // the server a site starts on has no age
     servers.removeIf([&](QMap<QString, QString>::iterator pick) { return ids.isEmpty() ? before == 0 : ids.contains(QLatin1String("server/") + pick.key()); });
-    QVariantMap dropped = settings.takeChoices(keys);
+    QVariantMap dropped = takeChoices(shows);
     if (servers != had) {
         settings.setSection(Config::ServerPicks, servers);
         emit serversChanged();
@@ -234,7 +232,7 @@ int StoredData::drop(const QString &kind, int months, const QStringList &ids) {
 
 int StoredData::dropShow(const QString &link) {
     QVariantMap dropped = m_library.dropShow(link);
-    dropped.insert(Settings::instance().takeChoices({Settings::choiceKey(link)}));
+    dropped.insert(takeChoices({link}));
     return keep(dropped);
 }
 
@@ -256,7 +254,7 @@ void StoredData::undo(int number) {
     }
     Settings &settings = Settings::instance();
     m_library.putBack(dropped);
-    settings.restoreChoices(dropped);
+    Choices::instance().restore(dropped.value(QStringLiteral("choices")).toList());
     const QString key = QStringLiteral("search/history");
     if (const QStringList searches = dropped.value(key).toStringList(); !searches.isEmpty()) settings.restoreHistory(key, searches);
     if (const QVariantMap gone = dropped.value(QStringLiteral("servers")).toMap(); !gone.isEmpty()) {
@@ -280,10 +278,6 @@ QString StoredData::writeCopy(const QString &path) const {
     const QString part = path + QStringLiteral(".part");
     QFile::remove(part);
     QSqlDatabase db = m_library.database();
-    const QString version = QStringLiteral("PRAGMA user_version");
-    QSqlQuery query(db);
-    const int schema = number(query, version);
-    query.finish();
     QSqlQuery attach = Store::prepared(db, QStringLiteral("ATTACH ? AS copy"), {part});
     if (!attach.exec()) return attach.lastError().text();
     QString problem;
@@ -303,7 +297,7 @@ QString StoredData::writeCopy(const QString &path) const {
             {it.key(), QString::fromUtf8(QJsonDocument(QJsonObject{{QStringLiteral("v"), QJsonValue::fromVariant(it.value())}}).toJson(QJsonDocument::Compact))});
     if (!problem.isEmpty()) db.rollback();
     else if (!db.commit()) problem = db.lastError().text();
-    sql(QStringLiteral("PRAGMA copy.user_version = %1").arg(schema));
+    sql(QStringLiteral("PRAGMA copy.user_version = %1").arg(Store::version()));
     sql(QStringLiteral("PRAGMA copy.application_id = %1").arg(kCopyId));
     QSqlQuery detach(db);
     if (!detach.exec(QStringLiteral("DETACH copy")) && problem.isEmpty()) problem = detach.lastError().text();
@@ -316,13 +310,11 @@ QString StoredData::takeCopy(const QString &path) {
     if (!QFileInfo::exists(path)) return tr("The file is gone.");
     QSqlDatabase db = m_library.database();
     QSqlQuery query(db);
-    const int schema = number(query, QStringLiteral("PRAGMA main.user_version"));
-    query.finish();
     QSqlQuery attach = Store::prepared(db, QStringLiteral("ATTACH ? AS copy"), {path});
     if (!attach.exec()) return attach.lastError().text();
     QString problem;
     if (number(query, QStringLiteral("PRAGMA copy.application_id")) != kCopyId) problem = tr("This is no copy made by AoWave.");
-    else if (number(query, QStringLiteral("PRAGMA copy.user_version")) != schema) problem = tr("Another version of AoWave made this copy.");
+    else if (!Store::reads(number(query, QStringLiteral("PRAGMA copy.user_version")))) problem = tr("Another version of AoWave made this copy.");
     QVariantMap settings;
     if (problem.isEmpty()) {
         query.exec(QStringLiteral("SELECT key, value FROM copy.settings"));
@@ -332,17 +324,9 @@ QString StoredData::takeCopy(const QString &path) {
     }
     query.finish();
     if (problem.isEmpty() && !db.transaction()) problem = db.lastError().text();
-    for (const QString &table : kCopied) {
-        if (!problem.isEmpty()) break;
-        QStringList columns = columnsOf(query, QStringLiteral("PRAGMA main.table_info(%1)").arg(table));
-        const QStringList copied = columnsOf(query, QStringLiteral("PRAGMA copy.table_info(%1)").arg(table));
-        query.finish();
-        columns.removeIf([&](const QString &name) { return !copied.contains(name); });
-        const QString names = columns.join(QLatin1Char(','));
-        if (columns.isEmpty() || !query.exec(QStringLiteral("DELETE FROM main.%1").arg(table))
-            || !query.exec(QStringLiteral("INSERT INTO main.%1 (%2) SELECT %2 FROM copy.%1").arg(table, names)))
-            problem = columns.isEmpty() ? tr("This is no copy made by AoWave.") : query.lastError().text();
-    }
+    for (const QString &table : kCopied)
+        if (problem.isEmpty() && !query.exec(QStringLiteral("DELETE FROM main.%1").arg(table))) problem = query.lastError().text();
+    if (problem.isEmpty()) problem = Store::copyTables(db, QStringLiteral("copy"), kCopied);
     if (!problem.isEmpty()) db.rollback();
     else if (!db.commit()) problem = db.lastError().text();
     query.finish();

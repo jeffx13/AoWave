@@ -148,14 +148,31 @@ bool changedHere(const QString &entity, const QJsonObject &fields, const QJsonOb
     return fields != was;
 }
 
-using Store::prepared;
-
-// a name until the app lists the show itself
-QString episodeName(const QString &seasonNumber) {
-    const QString number = seasonNumber.section(QLatin1Char(':'), 1);
-    return number.isEmpty() ? QStringLiteral("Episode") : QStringLiteral("Episode %1").arg(number);
+// whether another device changed what AoWave shares of a row, or only saved it again
+bool changedThere(const QString &entity, const QJsonObject &wire, const QJsonObject &agreed) {
+    if (entity == kChapters) {
+        const EpisodeState theirs = stateOf(wire), was = stateOf(agreed);
+        return theirs.read != was.read || theirs.fraction != was.fraction;
+    }
+    if (entity == kManga)
+        return wire.value(QLatin1String("favorite")) != agreed.value(QLatin1String("favorite"))
+               || wire.value(QLatin1String("categoryClientIds")) != agreed.value(QLatin1String("categoryClientIds"));
+    return entity == kHistories;
 }
 
+// the day of a play is the change itself, whatever saved the row since
+qint64 changedAtThere(const QString &entity, const QJsonObject &wire) {
+    return wire.value(QLatin1String(entity == kHistories ? "date" : "updatedAt")).toInteger();
+}
+
+using Store::prepared;
+using Store::Progress;
+
+// a name until the app lists the show itself
+QString episodeName(double number, const QString &title) {
+    if (number >= 0) return QStringLiteral("Episode %1").arg(number);
+    return title.isEmpty() ? QStringLiteral("Episode") : title.left(500);
+}
 
 }
 
@@ -530,6 +547,8 @@ void MangayomiSync::startPush() {
             }
             continue;
         }
+        // when it was made, so a later change another device sends after it still wins
+        const qint64 changedAt = local.changedAt > 0 ? std::min(local.changedAt, stamp) : stamp;
         Row &target = known ? *known : add(local.entity, local.show, local.key, newId());
         const QJsonObject &fields = local.fields;
         const bool favorite = fields.value(QLatin1String("favorite")).toBool();
@@ -545,7 +564,7 @@ void MangayomiSync::startPush() {
             // the day added tells which library entry a later change there speaks of
             if (changed && favorite && (!wire.value(QLatin1String("favorite")).toBool()
                                         || wire.value(QLatin1String("dateAdded")).toInteger() <= 0))
-                wire.insert(QStringLiteral("dateAdded"), stamp);
+                wire.insert(QStringLiteral("dateAdded"), changedAt);
             if (favorite && !fresh && !known->base.value(QLatin1String("favorite")).toBool()) repend(local.show);
             wire.insert(QStringLiteral("favorite"), favorite);
             wire.insert(QStringLiteral("categoryClientIds"), categories);
@@ -572,7 +591,7 @@ void MangayomiSync::startPush() {
             wire.insert(QStringLiteral("date"), fields.value(QLatin1String("date")).toInteger());
         }
         wire.insert(QStringLiteral("clientId"), target.id);
-        wire.insert(QStringLiteral("updatedAt"), !quiet ? std::max(stamp, target.updatedAt + 1)
+        wire.insert(QStringLiteral("updatedAt"), !quiet ? std::max(changedAt, target.updatedAt + 1)
                                                  : fresh ? 1 : target.updatedAt + 1);
         m_queue[local.entity].append({local, wire});
     }
@@ -759,15 +778,13 @@ QList<MangayomiSync::Local> MangayomiSync::locals(const QString &onlyShow, bool 
                                     {QStringLiteral("shouldUpdate"), true}}});
 
     QHash<QString, const Extension *> shows;
-    if (select(QStringLiteral("SELECT s.link, s.title, s.cover, s.provider, s.library_type, h.last_played_at "
-                              "FROM shows s LEFT JOIN history h ON h.link = s.link UNION ALL "
-                              "SELECT link, title, cover, provider, -1, last_played_at FROM history "
-                              "WHERE link NOT IN (SELECT link FROM shows)")))
+    if (select(QStringLiteral("SELECT link, title, cover, provider, library_type, last_played_at, changed_at FROM shows")))
         while (query.next()) {
             const QString link = query.value(0).toString();
             const Extension *source = byProvider(query.value(3).toString());
+            // one in no list and never played has only a removal to tell
             if (!source || link.isEmpty() || link.size() > kMaxText || (!onlyShow.isEmpty() && link != onlyShow)
-                || shows.contains(link))
+                || (query.value(4).toInt() < 0 && query.value(5).toLongLong() <= 0 && !m_rows.contains(mapKey(kManga, link))))
                 continue;
             shows.insert(link, source);
             const int type = query.value(4).toInt();
@@ -785,7 +802,8 @@ QList<MangayomiSync::Local> MangayomiSync::locals(const QString &onlyShow, bool 
                                     {QStringLiteral("status"), QStringLiteral("UNKNOWN")},
                                     {QStringLiteral("genre"), QJsonArray()}, {QStringLiteral("isLocalArchive"), false},
                                     {QStringLiteral("dateAdded"), QJsonValue()},
-                                    {QStringLiteral("lastRead"), query.value(5).toLongLong() * 1000}}});
+                                    {QStringLiteral("lastRead"), query.value(5).toLongLong() * 1000}},
+                        query.value(6).toLongLong()});
         }
 
     // a title gone from the library and History here leaves the library on the hub too
@@ -797,61 +815,56 @@ QList<MangayomiSync::Local> MangayomiSync::locals(const QString &onlyShow, bool 
             if (const Extension *source = siteOf(it->json)) shows.insert(it->show, source);
         }
 
-    struct Place { int row = -1; qint64 playedAt = 0; double duration = 0; QString title, url; };
+    struct Place { QString link; qint64 playedAt = 0; QString url; };
     QHash<QString, Place> places;
-    if (select(QStringLiteral("SELECT link, last_watched_index, last_played_at, duration, "
-                              "CASE WHEN IFNULL(episode_number, -1) < 0 THEN episode_title ELSE '' END FROM history "
-                              "WHERE last_watched_index >= 0")))
+    if (select(QStringLiteral("SELECT link, place, last_played_at FROM shows WHERE last_played_at > 0 AND place <> ''")))
         while (query.next())
             if (shows.contains(query.value(0).toString()))
-                places.insert(query.value(0).toString(),
-                              {query.value(1).toInt(), query.value(2).toLongLong(), query.value(3).toDouble(),
-                               query.value(4).toString(), {}});
+                places.insert(query.value(0).toString(), {query.value(1).toString(), query.value(2).toLongLong(), {}});
 
-    // a mark parked at a negative row counts last
-    const double watched = Settings::instance().watchedPercent();
+    // one its list lacks counts last
+    const double watched = Settings::instance().watchedFraction();
     QSet<QString> seen;
-    if (select(QStringLiteral("SELECT show_link, episode_index, episode_link, episode_number, progress "
-                              "FROM episode_progress WHERE episode_link <> '' "
-                              "ORDER BY episode_index < 0, show_link, episode_index")))
+    if (select(QLatin1String("SELECT show_link, link, number, title, changed_at, ") + QLatin1String(Store::kProgress)
+               + QLatin1String(" FROM episodes WHERE link NOT LIKE 'row:%' ORDER BY row < 0, show_link, row")))
         while (query.next()) {
             const QString show = query.value(0).toString();
             const Extension *source = shows.value(show);
             if (!source) continue;
+            const Progress stored = Progress::read(query, 5);
             // below zero for one unmarked here
-            const double progress = qMax(0.0, query.value(4).toDouble());
+            const double mark = qMax(0.0, stored.mark());
             const auto place = places.find(show);
-            const bool atPlace = place != places.end() && place->row == query.value(1).toInt();
-            const QString url = wireUrl(source->provider, query.value(2).toString());
+            const bool atPlace = place != places.end() && place->link == query.value(1).toString();
+            const QString url = wireUrl(source->provider, query.value(1).toString());
             const QString key = chapterKey(show, url);
             if (url.size() > kMaxText) continue;
             // one the hub knows goes back unwatched as well
-            if (progress <= 0 && !atPlace && !m_rows.contains(mapKey(kChapters, key))) continue;
+            if (mark <= 0 && !atPlace && !m_rows.contains(mapKey(kChapters, key))) continue;
             if (seen.contains(key)) continue;
             seen.insert(key);
-            QJsonObject fields{{QStringLiteral("read"), progress >= watched}};
-            QString name = episodeName(query.value(3).toString());
+            QJsonObject fields{{QStringLiteral("read"), mark >= watched}};
             if (atPlace) {
-                // a variety show's episode has no number, only its name
-                if (!place->title.isEmpty()) name = place->title.left(500);
                 place->url = url;
-                if (place->duration > 0) {
-                    fields.insert(QStringLiteral("position"), qRound64(progress / 100.0 * place->duration * 1000.0));
-                    fields.insert(QStringLiteral("duration"), qRound64(place->duration * 1000.0));
+                if (stored.duration > 0) {
+                    fields.insert(QStringLiteral("position"), qRound64(mark * double(stored.duration)));
+                    fields.insert(QStringLiteral("duration"), stored.duration);
                 }
             }
             out.append({kChapters, show, key, fields,
-                        QJsonObject{{QStringLiteral("name"), name},
+                        QJsonObject{{QStringLiteral("name"), episodeName(query.value(2).toDouble(), query.value(3).toString())},
                                     {QStringLiteral("url"), url}, {QStringLiteral("lastPageRead"), QString()},
                                     {QStringLiteral("isFiller"), false},
-                                    {QStringLiteral("isBookmarked"), false}}});
+                                    {QStringLiteral("isBookmarked"), false}},
+                        query.value(4).toLongLong()});
         }
 
     for (auto it = places.cbegin(); it != places.cend(); ++it)
         if (!it->url.isEmpty())
             out.append({kHistories, it.key(), it.key(),
                         QJsonObject{{QStringLiteral("chapter"), it->url}, {QStringLiteral("date"), it->playedAt * 1000}},
-                        QJsonObject{{QStringLiteral("itemType"), kAnime}, {QStringLiteral("readingTimeSeconds"), 0}}});
+                        QJsonObject{{QStringLiteral("itemType"), kAnime}, {QStringLiteral("readingTimeSeconds"), 0}},
+                        it->playedAt * 1000});
     if (ok) *ok = read;
     return out;
 }
@@ -936,9 +949,8 @@ bool MangayomiSync::applyPulled(qint64 syncedAt) {
                     continue;
                 }
                 // the same link on another site is another show, but AoWave keys shows and rows by link
-                QSqlQuery owned = prepared(db, QStringLiteral("SELECT 1 FROM shows WHERE link = ? AND provider <> ? UNION ALL "
-                                                              "SELECT 1 FROM history WHERE link = ? AND provider <> ?"),
-                                           {key, site->provider, key, site->provider});
+                QSqlQuery owned = prepared(db, QStringLiteral("SELECT 1 FROM shows WHERE link = ? AND provider NOT IN ('', ?)"),
+                                           {key, site->provider});
                 if (!exec(owned)) continue;
                 const Row *other = row(entity, key);
                 if (owned.next() || (other && other->id != id && !other->json.isEmpty() && siteOf(other->json) != site)) continue;
@@ -1011,9 +1023,11 @@ bool MangayomiSync::applyPulled(qint64 syncedAt) {
                         < local->fields.value(QLatin1String("date")).toInteger();
             }
             if (older) staleShows.insert(show);
-            // unsent changes here win; a row new here yields to local state, after the first sync to any
+            // of two changes the later wins; a row new here yields to local state, after the first sync to any
             bool keep = false;
-            if (known) keep = here && changedHere(entity, local->fields, target->base);
+            if (known)
+                keep = here && changedHere(entity, local->fields, target->base)
+                       && !(local->changedAt > 0 && changedThere(entity, wire, target->json) && changedAtThere(entity, wire) > local->changedAt);
             else if (here && entity == kManga) keep = local->fields.value(QLatin1String("favorite")).toBool();
             else if (here && entity == kChapters) keep = local->fields.value(QLatin1String("read")).toBool() || !m_first;
             else if (here && entity == kHistories)
@@ -1092,32 +1106,22 @@ bool MangayomiSync::applyManga(const Row &manga) {
     const QString title = manga.json.value(QLatin1String("name")).toString(manga.key);
     if (type < 0) {
         if (was < 0) return false;
-        QSqlQuery remove = prepared(db, QStringLiteral("DELETE FROM shows WHERE link = ?"), {manga.key});
+        QSqlQuery remove = prepared(db, QStringLiteral("UPDATE shows SET library_type = -1, changed_at = ? WHERE link = ?"), {manga.updatedAt, manga.key});
         if (!exec(remove)) return false;
         m_told << tr("Removed “%1” from the library.").arg(title);
         return true;
     }
     if (was == type) return false;
     const QString list = tr(qUtf8Printable(kLists.at(type)));
+    m_library.nameShow(manga.key, title, source->provider, manga.json.value(QLatin1String("imageUrl")).toString());
+    QSqlQuery move = prepared(db, QStringLiteral("UPDATE shows SET library_type = ?, changed_at = ?, sort_order = "
+                                                 "(SELECT IFNULL(MAX(sort_order), -1) + 1 FROM shows WHERE library_type = ?) "
+                                                 "WHERE link = ?"), {type, manga.updatedAt, type, manga.key});
+    if (!exec(move)) return false;
     if (was >= 0) {
-        QSqlQuery move = prepared(db, QStringLiteral("UPDATE shows SET library_type = ?, sort_order = "
-                                                     "(SELECT IFNULL(MAX(sort_order), -1) + 1 FROM shows WHERE library_type = ?) "
-                                                     "WHERE link = ?"), {type, type, manga.key});
-        if (!exec(move)) return false;
         m_told << tr("Moved “%1” to %2.").arg(title, list);
         return true;
     }
-    // a show added elsewhere starts at History's place but not its total, as Library::add does
-    QSqlQuery insert = prepared(db, QStringLiteral(
-        "INSERT INTO shows (link, title, cover, provider, library_type, last_watched_index, progress, total_episodes, "
-        "show_type, place_count, sort_order) "
-        "SELECT ?, ?, ?, ?, ?, IFNULL(h.last_watched_index, -1), IFNULL(h.progress, 0), 0, "
-        "IFNULL(h.show_type, 0), IFNULL(h.place_count, -1), "
-        "(SELECT IFNULL(MAX(sort_order), -1) + 1 FROM shows WHERE library_type = ?) "
-        "FROM (SELECT 1) LEFT JOIN history h ON h.link = ?"),
-        {manga.key, title, manga.json.value(QLatin1String("imageUrl")).toString(), source->provider, type, type,
-         manga.key});
-    if (!exec(insert)) return false;
     m_told << tr("Added “%1” to %2.").arg(title, list);
     m_added.append({manga.key, source->provider, type});
     repend(manga.key);
@@ -1130,37 +1134,38 @@ bool MangayomiSync::applyChapter(Row &chapter, bool &reset, bool &played) {
     if (!source) return false;
     const QString url = chapter.key.mid(chapter.show.size() + 1);
     const EpisodeState state = stateOf(chapter.json);
-    const double watched = Settings::instance().watchedPercent();
+    const double watched = Settings::instance().watchedFraction();
     QSqlDatabase db = m_library.database();
-    // a list row sorts before a mark parked below the list for the same episode
-    QSqlQuery marks = prepared(db, QStringLiteral("SELECT episode_index, episode_link, progress FROM episode_progress "
-                                                  "WHERE show_link = ? ORDER BY episode_index < 0, episode_index"),
-                               {chapter.show});
+    QSqlQuery marks = prepared(db, QLatin1String("SELECT link, row, ") + QLatin1String(Store::kProgress)
+                                       + QLatin1String(" FROM episodes WHERE show_link = ? AND link NOT LIKE 'row:%' ORDER BY row < 0, row"), {chapter.show});
     if (!exec(marks)) return false;
     while (marks.next()) {
-        if (wireUrl(source->provider, marks.value(1).toString()) != url) continue;
+        const QString link = marks.value(0).toString();
+        if (wireUrl(source->provider, link) != url) continue;
         chapter.pending = false;
-        const double stored = marks.value(2).toDouble();
-        double progress = stored;
-        if (state.read) progress = stored >= watched ? stored : 100;
-        else if (state.fraction >= 0) progress = state.fraction * 100;
+        const Progress was = Progress::read(marks, 2);
+        const double stored = was.mark();
+        double mark = stored;
+        if (state.read) mark = stored >= watched ? stored : 1;
+        else if (state.fraction >= 0) mark = state.fraction;
         // unmarks only a touched one; a part watched here stays, since a refresh there sends neither
-        else if (stored >= watched && state.touched) progress = 0;
-        if (progress == stored) return false;
-        const int index = marks.value(0).toInt();
+        else if (stored >= watched && state.touched) mark = 0;
+        const auto same = [&] { return qAbs(mark - stored) < 1e-6; };
+        if (same()) return false;
         // before the place it would still count as watched (PlaylistItem::unmarked)
-        if ((progress == 0 || (stored < 0 && progress < watched)) && index < placeOf(chapter.show)) progress = -1;
-        if (progress == stored) return false;
-        QSqlQuery update = prepared(db, QStringLiteral("UPDATE episode_progress SET progress = ? "
-                                                       "WHERE show_link = ? AND episode_index = ?"),
-                                    {progress, chapter.show, index});
+        if ((mark == 0 || (stored < 0 && mark < watched)) && marks.value(1).toInt() < placeOf(chapter.show)) mark = -1;
+        if (same()) return false;
+        marks.finish();
+        QSqlQuery update = prepared(db, QStringLiteral("UPDATE episodes SET watched = ?, position = ?, duration = ?, uncounted = ?, changed_at = ? "
+                                                       "WHERE show_link = ? AND link = ?"),
+                                    Progress::of(mark, state.seconds, was.duration).binds() + QVariantList{chapter.updatedAt, chapter.show, link});
         if (!exec(update)) return false;
-        if (stored < watched && progress >= watched) m_crossed.insert(mapKey(kChapters, chapter.key));
-        for (const QString &table : {QStringLiteral("shows"), QStringLiteral("history")}) {
-            QSqlQuery copy = prepared(db, QStringLiteral("UPDATE %1 SET progress = ? WHERE link = ? AND last_watched_index = ?")
-                                              .arg(table), {progress, chapter.show, index});
-            if (!exec(copy)) return false;
-            if (copy.numRowsAffected() > 0) (table == QLatin1String("shows") ? reset : played) = true;
+        if (stored < watched && mark >= watched) m_crossed.insert(mapKey(kChapters, chapter.key));
+        QSqlQuery place = prepared(db, QStringLiteral("SELECT library_type >= 0, last_played_at > 0 FROM shows WHERE link = ? AND place = ?"), {chapter.show, link});
+        if (!exec(place)) return false;
+        if (place.next()) {
+            reset = reset || place.value(0).toBool();
+            played = played || place.value(1).toBool();
         }
         return true;
     }
@@ -1176,19 +1181,18 @@ bool MangayomiSync::applyHistory(Row &history) {
     if (!source) return false;
     QSqlDatabase db = m_library.database();
     const qint64 date = history.json.value(QLatin1String("date")).toInteger() / 1000;
-    QSqlQuery own = prepared(db, QStringLiteral("SELECT last_played_at FROM history WHERE link = ?"), {history.show});
+    QSqlQuery own = prepared(db, QStringLiteral("SELECT last_played_at FROM shows WHERE link = ?"), {history.show});
     if (!exec(own)) return false;
-    const qint64 here = own.next() ? own.value(0).toLongLong() : -1;
+    const qint64 here = own.next() ? own.value(0).toLongLong() : 0;
     history.pending = false;
     if (date <= 0 || here > date) return false;
-    QSqlQuery played = prepared(db, QStringLiteral(
-        "INSERT INTO history (link, title, cover, provider, last_watched_index, total_episodes, last_played_at, progress) "
-        "VALUES (?, ?, ?, ?, -1, 0, ?, 0) ON CONFLICT(link) DO UPDATE SET last_played_at = excluded.last_played_at, "
-        "hidden = 0"),
-        {history.show, manga->json.value(QLatin1String("name")).toString(),
-         manga->json.value(QLatin1String("imageUrl")).toString(), source->provider, date});
     const bool keeps = Settings::instance().keepHistory();
-    if (keeps && here != date && !exec(played)) return false;
+    if (keeps && here != date) {
+        m_library.nameShow(history.show, manga->json.value(QLatin1String("name")).toString(), source->provider,
+                           manga->json.value(QLatin1String("imageUrl")).toString());
+        QSqlQuery played = prepared(db, QStringLiteral("UPDATE shows SET last_played_at = ?, hidden = 0 WHERE link = ?"), {date, history.show});
+        if (!exec(played)) return false;
+    }
     // with History off only a library show has a place to move
     history.pending = (keeps || m_library.linkExists(history.show)) && !placeHistory(history);
     if (history.pending) m_pendingShows.insert(history.show);
@@ -1202,8 +1206,7 @@ bool MangayomiSync::placeHistory(const Row &history) {
     if (!chapter || !source || chapter->show != history.show) return false;
     const QString url = chapter->key.mid(history.show.size() + 1);
     QSqlQuery marks = prepared(m_library.database(), QStringLiteral(
-        "SELECT episode_index, episode_link, episode_number FROM episode_progress "
-        "WHERE show_link = ? AND episode_index >= 0"),
+        "SELECT row, link, number FROM episodes WHERE show_link = ? AND row >= 0"),
         {history.show});
     if (!exec(marks)) return false;
     while (marks.next())
@@ -1211,7 +1214,7 @@ bool MangayomiSync::placeHistory(const Row &history) {
             // extras and trailers never move the place; unnumbered ones wait for the list to say which
             const auto list = m_library.openList(history.show);
             const auto item = list ? list->at(marks.value(0).toInt()) : nullptr;
-            if (!item && marks.value(2).toString().isEmpty()) return false;
+            if (!item && marks.value(2).toDouble() < 0) return false;
             if (!item || (!item->extra && !item->preview))
                 movePlace(history.show, marks.value(0).toInt(), *chapter, m_crossed.contains(mapKey(kChapters, chapter->key)));
             return true;
@@ -1220,27 +1223,21 @@ bool MangayomiSync::placeHistory(const Row &history) {
 }
 
 int MangayomiSync::placeOf(const QString &show) {
-    QSqlQuery place = prepared(m_library.database(), QStringLiteral("SELECT last_watched_index FROM shows WHERE link = ? UNION ALL "
-                                                                    "SELECT last_watched_index FROM history WHERE link = ? LIMIT 1"),
-                               {show, show});
+    QSqlQuery place = prepared(m_library.database(), QStringLiteral("SELECT e.row FROM shows s JOIN episodes e ON e.show_link = s.link AND e.link = s.place "
+                                                                    "WHERE s.link = ?"), {show});
     return exec(place) && place.next() ? place.value(0).toInt() : -1;
 }
 
 // moves as a play here would, back only to an episode just watched past the mark
 void MangayomiSync::movePlace(const QString &show, int row, const Row &chapter, bool crossed) {
-    const QSqlDatabase db = m_library.database();
     if (row < placeOf(show) && !crossed) return;
-    QSqlQuery stored = prepared(db, QStringLiteral("SELECT progress FROM episode_progress "
-                                                   "WHERE show_link = ? AND episode_index = ?"), {show, row});
-    const double progress = exec(stored) && stored.next() ? stored.value(0).toDouble() / 100.0 : 0.0;
-    m_library.updateProgress(show, row, progress, stateOf(chapter.json).seconds);
+    m_library.updateProgress(show, row, qMax(0.0, m_library.episodeProgress(show, {}, row)), stateOf(chapter.json).seconds);
     emit placeMoved(show, row);
 }
 
 // a show re-added after the prune dropped its marks takes the hub's once its list opens
 void MangayomiSync::repend(const QString &show) {
-    QSqlQuery marks = prepared(m_library.database(), QStringLiteral("SELECT 1 FROM episode_progress "
-                                                                    "WHERE show_link = ? LIMIT 1"), {show});
+    QSqlQuery marks = prepared(m_library.database(), QStringLiteral("SELECT 1 FROM episodes WHERE show_link = ? LIMIT 1"), {show});
     if (!exec(marks) || marks.next()) return;
     for (Row &waiting : m_rows) {
         if (waiting.show != show || waiting.pending || waiting.json.isEmpty()) continue;
@@ -1264,32 +1261,12 @@ void MangayomiSync::onRestoring(const QSharedPointer<PlaylistItem> &list) {
         if (const auto item = list->at(i); !item->link.isEmpty()) rowOf.insert(wireUrl(source->provider, item->link), i);
     const auto rowFor = [&](const Row &chapter) { return rowOf.value(chapter.key.mid(show.size() + 1), -1); };
 
+    const double watched = Settings::instance().watchedFraction();
     QSqlDatabase db = m_library.database();
-    // a row holding another episode's mark gets this one parked below, for the restore to move
-    QHash<int, QString> taken;
-    QHash<int, double> before;
-    int park = -2;
-    QSqlQuery marks = prepared(db, QStringLiteral("SELECT episode_index, episode_link, progress FROM episode_progress "
-                                                  "WHERE show_link = ?"), {show});
-    if (exec(marks))
-        while (marks.next()) {
-            taken.insert(marks.value(0).toInt(), marks.value(1).toString());
-            before.insert(marks.value(0).toInt(), marks.value(2).toDouble());
-            park = std::min(park, marks.value(0).toInt() - 1);
-        }
-    // a mark without a link belongs to its row's own episode
-    const auto ownRow = [&](int at) {
-        return !taken.contains(at) || taken.value(at).isEmpty() || taken.value(at) == list->at(at)->link;
-    };
-    const double watched = Settings::instance().watchedPercent();
     QSet<QString> placed, crossed;
     Row *history = nullptr;
     bool left = false;
     QScopedValueRollback applying(m_applying, true);
-    QSqlQuery insert = prepared(db, QStringLiteral(
-        "INSERT INTO episode_progress (show_link, episode_index, progress, episode_link, episode_number) "
-        "VALUES (?, ?, ?, ?, IFNULL(?, '')) ON CONFLICT(show_link, episode_index) DO UPDATE SET progress = excluded.progress, "
-        "episode_link = excluded.episode_link, episode_number = excluded.episode_number"));
     for (Row &waiting : m_rows) {
         if (!waiting.pending || waiting.show != show) continue;
         if (waiting.entity == kHistories) {
@@ -1303,20 +1280,18 @@ void MangayomiSync::onRestoring(const QSharedPointer<PlaylistItem> &list) {
         }
         const auto item = list->at(at);
         const EpisodeState state = stateOf(waiting.json);
-        const bool own = ownRow(at);
-        const int index = own ? at : park--;
-        const double was = own ? before.value(at, 0.0) : 0.0;
-        const double there = state.read ? 100.0 : state.fraction * 100.0;
+        // a mark without a link belongs to its row's own episode
+        QSqlQuery named = prepared(db, QStringLiteral("UPDATE OR IGNORE episodes SET link = ? WHERE show_link = ? AND link = ?"),
+                                   {item->link, show, QStringLiteral("row:%1").arg(at)});
+        const double was = exec(named) ? m_library.storedMark(show, item->link, at) : 0;
+        const double there = state.read ? 1.0 : qMax(0.0, state.fraction);
         // the higher of the two, as both are marks or plays of this episode, but one unmarked stays so
-        const double mark = was < 0 && there < watched && index < placeOf(show) ? -1 : std::max(was, there);
-        for (const QVariant &bind : QVariantList{show, index, mark, item->link, item->seasonNumber()})
-            insert.addBindValue(bind);
-        if (!exec(insert)) {
+        const double mark = was < 0 && there < watched && at < placeOf(show) ? -1 : std::max(was, there);
+        if (m_library.saveEpisode(show, at, mark, state.seconds, item.data()).isEmpty()) {
             left = true;
             continue;
         }
-        if (own && state.read && was < watched) crossed.insert(mapKey(waiting.entity, waiting.key));
-        taken.insert(index, item->link);
+        if (state.read && was < watched) crossed.insert(mapKey(waiting.entity, waiting.key));
         waiting.pending = false;
         touch(waiting);
         placed.insert(mapKey(waiting.entity, waiting.key));
@@ -1325,14 +1300,14 @@ void MangayomiSync::onRestoring(const QSharedPointer<PlaylistItem> &list) {
         const Row *chapter = rowById(kChapters, history->json.value(QLatin1String("chapterClientId")).toInteger());
         // the place waits for its episode's mark, or it would move to an episode left unwatched
         const int at = chapter && chapter->show == show && !chapter->pending ? rowFor(*chapter) : -1;
-        QSqlQuery own = prepared(db, QStringLiteral("SELECT last_played_at FROM history WHERE link = ?"), {show});
+        QSqlQuery own = prepared(db, QStringLiteral("SELECT last_played_at FROM shows WHERE link = ?"), {show});
         if (exec(own) && own.next()
             && own.value(0).toLongLong() > history->json.value(QLatin1String("date")).toInteger() / 1000) {
             // played here since, so History's place stays and is sent back
             history->pending = false;
             history->base = {};
             touch(*history);
-        } else if (at >= 0 && ownRow(at)) {
+        } else if (at >= 0) {
             if (!list->at(at)->extra && !list->at(at)->preview)
                 movePlace(show, at, *chapter, crossed.contains(mapKey(kChapters, chapter->key)));
             history->pending = false;

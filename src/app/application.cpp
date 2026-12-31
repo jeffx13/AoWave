@@ -33,6 +33,7 @@
 #include <libxml/parser.h>
 #include "app/async.h"
 #include "app/logger.h"
+#include "library/choices.h"
 #include "app/settings.h"
 #include "app/mainwindow.h"
 #include "media/player/danmaku.h"
@@ -1368,7 +1369,7 @@ void Application::migrateShow(const QString &oldLink, int resultIndex, int resum
             // stopped first, so its progress and time are saved under the link that moves
             if (m_playlist.isPlaying(oldLink)) m_playlist.stop();
             bool ok = m_library.migrate(oldLink, newLink, title, cover, provName, showType,
-                                        targetIndex, total, keepProgress);
+                                        targetIndex, total, keepProgress, playlist.data());
             if (!ok) {
                 MainWindow::instance().reportError(tr("Could not migrate. The show may already be in the library."), tr("Migrate"));
                 return;
@@ -1377,10 +1378,10 @@ void Application::migrateShow(const QString &oldLink, int resultIndex, int resum
             m_links.moved({newLink, title, count.first, count.last, count.starts, {}});
             m_downloads.followShow(oldLink, newShow, oldTotal);
             // the delays fit the old site's streams
-            TrackPrefs prefs = TrackPrefs::parse(Settings::instance().choice(oldLink, Choice::Tracks).toString());
+            TrackPrefs prefs = TrackPrefs::parse(Choices::instance().of(oldLink, Choice::Tracks).toString());
             prefs.delays.clear();
             prefs.audioDelay = 0;
-            Settings::instance().moveChoices(oldLink, newLink, prefs.toString());
+            Choices::instance().move(oldLink, newLink, prefs.toString());
             m_keepsakes.moveFrame(oldLink, newLink);
 
             auto migrated = newShow.playlist();

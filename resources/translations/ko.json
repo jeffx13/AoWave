@@ -2161,5 +2161,6 @@
   "Private viewing on": "비공개 시청 켜짐",
   "Private viewing off": "비공개 시청 꺼짐",
   "%1 that don't fit": "맞지 않는 결과 %1개",
-  "No answer from %1.": "%1에서 응답이 없습니다."
+  "No answer from %1.": "%1에서 응답이 없습니다.",
+  "It was saved by a newer version of AoWave. Install the newest one to use it.": "더 새로운 버전의 AoWave에서 저장했습니다. 사용하려면 최신 버전을 설치하세요."
 }

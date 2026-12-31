@@ -2,6 +2,7 @@
 #include "media/player/mpvplayer.h"
 #include "providers/showdata.h"
 #include "app/async.h"
+#include "library/choices.h"
 #include "app/settings.h"
 #include "app/logger.h"
 #include "app/exception.h"
@@ -106,7 +107,7 @@ void SkipTimes::onCurrentItemChanged(PlaylistItem *item) {
     m_playlistEpisodes = newPlaylistEps;
     m_duration  = 0;
 
-    m_episodeOffset = Settings::instance().choice(m_showLink, Choice::SkipOffset).toInt();
+    m_episodeOffset = Choices::instance().of(m_showLink, Choice::SkipOffset).toInt();
     m_selectedEpisodeIndex = aniskipEpisode();
     rebuildEpisodeCount();
     emit selectedEpisodeIndexChanged();
@@ -124,7 +125,7 @@ void SkipTimes::onCurrentItemChanged(PlaylistItem *item) {
         applyReset();
     }
 
-    const QString saved = Settings::instance().choice(m_showLink, Choice::SkipSearch).toString();
+    const QString saved = Choices::instance().of(m_showLink, Choice::SkipSearch).toString();
     const QString q = saved.isEmpty() ? cleanTitle(newTitle) : saved;
     if (q != m_searchQuery) { m_searchQuery = q; emit searchQueryChanged(); }
 
@@ -247,7 +248,7 @@ void SkipTimes::runSearch() {
     m_searchCancel = CancelToken{};
 
     const QString query = m_searchQuery, showLink = m_showLink;
-    const int preferMal = Settings::instance().choice(showLink, Choice::SkipShow).toInt();
+    const int preferMal = Choices::instance().of(showLink, Choice::SkipShow).toInt();
 
     m_runs.add(QtConcurrent::run([this, query, preferMal, cancel = m_searchCancel]() {
         Client client = Client(cancel, false).withSession(QStringLiteral("anilist"));
@@ -301,7 +302,7 @@ void SkipTimes::setSearchQuery(const QString &q) {
     if (q == m_searchQuery) return;
     m_searchQuery = q;
     emit searchQueryChanged();
-    Settings::instance().setChoice(m_showLink, Choice::SkipSearch, q);
+    Choices::instance().set(m_showLink, Choice::SkipSearch, q);
     if (aniskipEnabled()) runSearch();
 }
 
@@ -309,10 +310,10 @@ void SkipTimes::setSelectedShowIndex(int i) {
     if (i == m_selectedShowIndex || i < 0 || i >= m_candidates.size()) return;
     m_selectedShowIndex = i;
     emit selectedShowIndexChanged();
-    Settings::instance().setChoice(m_showLink, Choice::SkipShow, m_candidates[i].malId);
+    Choices::instance().set(m_showLink, Choice::SkipShow, m_candidates[i].malId);
     if (m_episodeOffset != 0) {
         m_episodeOffset = 0;
-        Settings::instance().setChoice(m_showLink, Choice::SkipOffset, {});
+        Choices::instance().set(m_showLink, Choice::SkipOffset, {});
         m_selectedEpisodeIndex = aniskipEpisode();
         emit selectedEpisodeIndexChanged();
     }
@@ -327,7 +328,7 @@ void SkipTimes::setSelectedEpisodeIndex(int e) {
     // an extra matched by hand says nothing about the show's own numbering
     if (std::exchange(m_listed, true)) {
         m_episodeOffset = e - (m_episode > 0 ? m_episode : 1);
-        Settings::instance().setChoice(m_showLink, Choice::SkipOffset, m_episodeOffset);
+        Choices::instance().set(m_showLink, Choice::SkipOffset, m_episodeOffset);
     }
     queryAniSkip();
 }
@@ -491,7 +492,7 @@ void SkipTimes::setStatus(const QString &text, bool busy) {
 void SkipTimes::loadProfile(const QString &showLink) {
     auto *mpv = MpvPlayer::instance();
     if (!mpv) return;
-    const QString val = Settings::instance().choice(showLink, Choice::Skips).toString();
+    const QString val = Choices::instance().of(showLink, Choice::Skips).toString();
     m_applying = true;
     if (const auto p = val.split(','); p.size() == 5) {
         mpv->setOPStart(p[0].toInt());
@@ -516,7 +517,7 @@ void SkipTimes::saveProfile() {
     const QString val = QString("%1,%2,%3,%4,%5")
         .arg(mpv->skipOPStart()).arg(mpv->skipOPLength()).arg(mpv->skipEDLength())
         .arg(mpv->skipOP() ? 1 : 0).arg(mpv->skipED() ? 1 : 0);
-    Settings::instance().setChoice(m_showLink, Choice::Skips, val);
+    Choices::instance().set(m_showLink, Choice::Skips, val);
 }
 
 void SkipTimes::loadFallback() {

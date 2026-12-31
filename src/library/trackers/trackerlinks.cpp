@@ -1,5 +1,6 @@
 #include "library/trackers/trackerlinks.h"
 #include "app/logger.h"
+#include "library/choices.h"
 #include "app/settings.h"
 #include <QCoreApplication>
 #include <QPointer>
@@ -71,7 +72,7 @@ TrackerLinks::TrackerLinks(Library &library, TrackerList &trackers, QObject *par
     connect(&m_trackers, &TrackerList::seenAgain, this, [this](const QString &service, const QString &show, const QString &remoteId) {
         const Rows rows = m_library.trackerRows(show, service);
         const auto row = std::ranges::find(rows, remoteId, &Row::remoteId);
-        if (row == rows.end() || m_seenAgain.contains(show) || !Settings::instance().choice(show, Choice::NoRewatch).isNull()) return;
+        if (row == rows.end() || m_seenAgain.contains(show) || !Choices::instance().of(show, Choice::NoRewatch).isNull()) return;
         m_seenAgain.insert(show, row->begins);
         emit seenAgain(show, showOf(show).title);
     });
@@ -406,7 +407,7 @@ void TrackerLinks::replay(const QString &show) {
 }
 
 void TrackerLinks::letBe(const QString &show) {
-    if (m_seenAgain.remove(show)) Settings::instance().setChoice(show, Choice::NoRewatch, true);
+    if (m_seenAgain.remove(show)) Choices::instance().set(show, Choice::NoRewatch, true);
 }
 
 void TrackerLinks::push(const QString &show, const Tracker::Place &episode) {

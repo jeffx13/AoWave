@@ -2,6 +2,7 @@
 #include "app/hans.h"
 #include "media/player/tracks.h"
 #include "app/async.h"
+#include "library/choices.h"
 #include "app/settings.h"
 #include <QClipboard>
 #include <QDateTime>
@@ -2526,7 +2527,7 @@ void MpvPlayer::takeLines(qint64 track, const mpv_event_property &lines) {
 }
 
 void MpvPlayer::saveTrackPrefs() {
-    Settings::instance().setChoice(m_showKey, Choice::Tracks, m_subtitles.prefs().toString());
+    Choices::instance().set(m_showKey, Choice::Tracks, m_subtitles.prefs().toString());
 }
 
 void MpvPlayer::rememberAudio(int index) {

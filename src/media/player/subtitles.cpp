@@ -1,6 +1,7 @@
 #include "media/player/subtitles.h"
 #include "app/hans.h"
 #include "app/logger.h"
+#include "library/choices.h"
 #include "app/settings.h"
 #include "net/client.h"
 #include "system/platform.h"
@@ -641,7 +642,7 @@ qint64 Subtitles::open(const QUrl &url, const QString &title, const QString &lan
 
 void Subtitles::setShow(const QString &key) {
     m_showKey = key;
-    m_saved = TrackPrefs::parse(Settings::instance().choice(key, Choice::Tracks).toString());
+    m_saved = TrackPrefs::parse(Choices::instance().of(key, Choice::Tracks).toString());
 }
 
 void Subtitles::setHints(const SubDl::Hints &hints, bool fetches) {
@@ -1042,7 +1043,7 @@ QList<Subtitles::Kept> Subtitles::readKept(const QString &stored) {
 void Subtitles::loadKept() {
     m_kept.clear();
     if (m_episodeKey.isEmpty()) return;
-    const QString stored = Settings::instance().choice(m_showKey, Choice::episodeSubtitles(m_episodeKey)).toString();
+    const QString stored = Choices::instance().of(m_showKey, Choice::episodeSubtitles(m_episodeKey)).toString();
     for (const Kept &kept : readKept(stored)) {
         const QUrl url = addressOf(kept.path);
         if (url.isLocalFile() && QFileInfo(url.toLocalFile()).size() <= 0) continue;
@@ -1073,7 +1074,7 @@ void Subtitles::saveKept() {
                                QString::number(row->fit.shift), QString::number(row->fit.rate, 'f', 6), row->fit.good ? QStringLiteral("1") : QString()}
                        .join(QChar(0x1f));
     }
-    Settings::instance().setChoice(m_showKey, Choice::episodeSubtitles(m_episodeKey), entries.join(QChar(0x1e)));
+    Choices::instance().set(m_showKey, Choice::episodeSubtitles(m_episodeKey), entries.join(QChar(0x1e)));
 }
 
 void Subtitles::setSearch(const QString &text) {

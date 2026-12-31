@@ -67,11 +67,11 @@ void Keepsakes::setNote(const QString &link, const QString &title, const QString
     if (link.isEmpty()) return;
     const QString kept = words.trimmed();
     if (kept == note(link)) return;
+    if (!kept.isEmpty()) m_library.nameShow(link, title, provider, cover);
     QSqlQuery query = kept.isEmpty()
         ? prepared(m_library.database(), QStringLiteral("DELETE FROM notes WHERE show_link = ?"), {link})
-        : prepared(m_library.database(), QStringLiteral("INSERT OR REPLACE INTO notes (show_link, title, provider, cover, text, changed_at) "
-                                                        "VALUES (?, ?, ?, ?, ?, ?)"),
-                   {link, text(title), text(provider), text(cover), kept, QDateTime::currentSecsSinceEpoch()});
+        : prepared(m_library.database(), QStringLiteral("INSERT OR REPLACE INTO notes (show_link, text, changed_at) VALUES (?, ?, ?)"),
+                   {link, kept, QDateTime::currentMSecsSinceEpoch()});
     if (run(query)) emit notesChanged();
 }
 
@@ -79,7 +79,8 @@ QVariantList Keepsakes::findNotes(const QString &words, int limit) const {
     QVariantList found;
     const QString wanted = words.simplified();
     if (wanted.isEmpty()) return found;
-    QSqlQuery query = prepared(m_library.database(), QStringLiteral("SELECT show_link, title, provider, cover, text FROM notes ORDER BY changed_at DESC"));
+    QSqlQuery query = prepared(m_library.database(), QStringLiteral("SELECT n.show_link, s.title, s.provider, s.cover, n.text FROM notes n "
+                                                                    "LEFT JOIN shows s ON s.link = n.show_link ORDER BY n.changed_at DESC"));
     if (!run(query)) return found;
     while (query.next() && found.size() < limit) {
         const QString note = query.value(4).toString().simplified();
@@ -202,9 +203,10 @@ void Keepsakes::stick(int id, const QString &page, double x, double y, double tu
 QVariantList Keepsakes::picks(int most) const {
     QVariantList all;
     QSqlQuery query = prepared(m_library.database(), QStringLiteral(
-        "SELECT s.link, s.title, s.provider, s.cover, s.library_type = 1, IFNULL(h.last_played_at, 0) FROM shows s LEFT JOIN history h ON h.link = s.link "
-        "WHERE s.library_type = 1 OR (s.library_type IN (0, 2) AND s.last_watched_index >= 0 AND h.last_played_at > 0 AND h.last_played_at < ? "
-        "AND (s.total_episodes <= 0 OR CASE WHEN s.place_count >= 0 THEN s.place_count ELSE s.last_watched_index + 1 END < s.total_episodes))"),
+        "SELECT s.link, s.title, s.provider, s.cover, s.library_type = 1, s.last_played_at FROM shows s "
+        "LEFT JOIN episodes e ON e.show_link = s.link AND e.link = s.place "
+        "WHERE s.library_type = 1 OR (s.library_type IN (0, 2) AND s.place <> '' AND s.last_played_at > 0 AND s.last_played_at < ? "
+        "AND (s.total_episodes <= 0 OR CASE WHEN s.place_count >= 0 THEN s.place_count ELSE IFNULL(e.row, -1) + 1 END < s.total_episodes))"),
         {QDateTime::currentDateTime().addDays(-kForgottenDays).toSecsSinceEpoch()});
     if (!run(query)) return all;
     while (query.next())
@@ -216,7 +218,7 @@ QVariantList Keepsakes::picks(int most) const {
 
 QStringList Keepsakes::covers(int most) const {
     QStringList found;
-    QSqlQuery query = prepared(m_library.database(), QStringLiteral("SELECT cover FROM shows WHERE cover <> '' ORDER BY RANDOM() LIMIT ?"), {most});
+    QSqlQuery query = prepared(m_library.database(), QStringLiteral("SELECT cover FROM shows WHERE library_type >= 0 AND cover <> '' ORDER BY RANDOM() LIMIT ?"), {most});
     if (run(query)) while (query.next()) found << query.value(0).toString();
     return found;
 }
@@ -269,11 +271,12 @@ QVariantMap Keepsakes::month(int ago) const {
 QVariantList Keepsakes::finished() const {
     QVariantList shows;
     QSqlQuery query = prepared(m_library.database(), QStringLiteral(
-        "SELECT w.show_link, MAX(w.title), MAX(w.provider), MAX(w.day) FROM watch_time w WHERE w.completed > 0 GROUP BY w.show_link ORDER BY 4 DESC"));
+        "SELECT w.show_link, s.title, s.provider, MAX(w.day), s.cover FROM watch_time w LEFT JOIN shows s ON s.link = w.show_link "
+        "WHERE w.completed > 0 GROUP BY w.show_link ORDER BY 4 DESC"));
     if (!run(query)) return shows;
     while (query.next())
         shows.append(QVariantMap{{"link", query.value(0)}, {"title", query.value(1)}, {"provider", query.value(2)},
-                                 {"cover", m_library.savedEntry(query.value(0).toString()).cover}, {"at", query.value(3)}});
+                                 {"cover", query.value(4)}, {"at", query.value(3)}});
     return shows;
 }
 
@@ -311,22 +314,24 @@ QVariantMap Keepsakes::span(const QDate &from, const QDate &to) const {
     issue.insert({{"days", days}, {"seconds", seconds}, {"episodes", episodes}});
 
     QVariantList all, done, begun;
-    QSqlQuery perShow = ask("SELECT show_link, MAX(title), MAX(provider), SUM(seconds) AS spent, SUM(finished), SUM(completed), "
-                            "(SELECT MIN(day) FROM watch_time first WHERE first.show_link = w.show_link) FROM watch_time w "
-                            "WHERE day BETWEEN ? AND ? GROUP BY show_link ORDER BY spent DESC", week);
+    QSqlQuery perShow = ask("SELECT w.show_link, s.title, s.provider, SUM(w.seconds) AS spent, SUM(w.finished), SUM(w.completed), "
+                            "(SELECT MIN(day) FROM watch_time first WHERE first.show_link = w.show_link), s.cover "
+                            "FROM watch_time w LEFT JOIN shows s ON s.link = w.show_link "
+                            "WHERE w.day BETWEEN ? AND ? GROUP BY w.show_link ORDER BY spent DESC", week);
     while (perShow.next()) {
         const QString link = perShow.value(0).toString(), title = perShow.value(1).toString();
         if (perShow.value(5).toInt() > 0) done << title;
         if (perShow.value(6).toString() >= week[0].toString()) begun << title;
         all.append(QVariantMap{{"link", link}, {"title", title}, {"provider", perShow.value(2)}, {"seconds", perShow.value(3)},
-                               {"episodes", perShow.value(4)}, {"cover", m_library.savedEntry(link).cover}});
+                               {"episodes", perShow.value(4)}, {"cover", perShow.value(7)}});
     }
     issue.insert({{"shows", all.mid(0, 8)}, {"all", all}, {"done", done}, {"begun", begun}});
 
-    QSqlQuery late = ask("SELECT hour, day, MAX(title) FROM watch_time WHERE day BETWEEN ? AND ? AND hour BETWEEN 1 AND 4 AND seconds > 300 "
-                         "GROUP BY hour, day ORDER BY hour DESC LIMIT 1", week);
+    QSqlQuery late = ask("SELECT w.hour, w.day, s.title FROM watch_time w LEFT JOIN shows s ON s.link = w.show_link "
+                         "WHERE w.day BETWEEN ? AND ? AND w.hour BETWEEN 1 AND 4 AND w.seconds > 300 ORDER BY w.hour DESC, w.seconds DESC LIMIT 1", week);
     if (late.next()) issue.insert(QStringLiteral("late"), QVariantMap{{"hour", late.value(0)}, {"day", late.value(1)}, {"title", late.value(2)}});
-    QSqlQuery spree = ask("SELECT MAX(title), day, SUM(finished) AS n FROM watch_time WHERE day BETWEEN ? AND ? GROUP BY show_link, day "
+    QSqlQuery spree = ask("SELECT s.title, w.day, SUM(w.finished) AS n FROM watch_time w LEFT JOIN shows s ON s.link = w.show_link "
+                          "WHERE w.day BETWEEN ? AND ? GROUP BY w.show_link, w.day "
                           "HAVING n > 2 ORDER BY n DESC LIMIT 1", week);
     if (spree.next()) issue.insert(QStringLiteral("spree"), QVariantMap{{"title", spree.value(0)}, {"day", spree.value(1)}, {"episodes", spree.value(2)}});
     return issue;

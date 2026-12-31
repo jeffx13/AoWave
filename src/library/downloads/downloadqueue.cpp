@@ -15,6 +15,7 @@
 #include "providers/providerlist.h"
 #include "app/mainwindow.h"
 #include "app/logger.h"
+#include "library/choices.h"
 #include "app/settings.h"
 #include "system/platform.h"
 #include "net/client.h"
@@ -206,8 +207,8 @@ QMap<QString, DownloadQueue::Kept> DownloadQueue::keptOf(const QString &showLink
 DownloadQueue::Kept DownloadQueue::keptFor(const QString &path) const {
     Kept kept;
     QSqlQuery query(database());
-    query.prepare(QStringLiteral("SELECT show_link, provider, show_title, cover, episode_link, episode_index, "
-                                 "episode_number, season, extra FROM finished_downloads WHERE path = ? AND show_link != ''"));
+    query.prepare(QStringLiteral("SELECT show_link, provider, show_title, cover, episode_link, row, "
+                                 "number, season, extra FROM finished_downloads WHERE path = ? AND show_link != ''"));
     query.addBindValue(QDir::cleanPath(path));
     if (query.exec() && query.next()) {
         kept = {true, query.value(0).toString(), query.value(1).toString(), query.value(2).toString(),
@@ -236,7 +237,7 @@ void DownloadQueue::followShow(const QString &oldLink, const ShowData &show, int
     struct File { QString path; int season, row; float number; };
     QList<File> files;
     QSqlQuery query(database());
-    query.prepare(QStringLiteral("SELECT path, season, episode_number, episode_index, extra FROM finished_downloads "
+    query.prepare(QStringLiteral("SELECT path, season, number, row, extra FROM finished_downloads "
                                  "WHERE show_link = ?"));
     query.addBindValue(oldLink);
     if (query.exec())
@@ -251,7 +252,7 @@ void DownloadQueue::followShow(const QString &oldLink, const ShowData &show, int
     QSqlQuery move(db);
     // an episode the new site lacks leaves its file to count by itself, as any file of its folder
     move.prepare(QStringLiteral("UPDATE finished_downloads SET show_link = ?, provider = ?, show_title = ?, cover = ?, "
-                                "episode_link = ?, episode_index = ?, season = ?, episode_number = ? WHERE path = ?"));
+                                "episode_link = ?, row = ?, season = ?, number = ? WHERE path = ?"));
     const QString site = show.provider ? show.provider->name() : QString();
     for (const File &file : std::as_const(files)) {
         const auto episode = list->at(file.row);
@@ -409,8 +410,8 @@ void DownloadQueue::saveQueue() const {
     }
     query.prepare(QStringLiteral(
         "INSERT OR REPLACE INTO downloads (base_path, video_name, folder, link, display_name, "
-        "provider, episode_link, show_name, episode_number, episode_season, max_height, "
-        "show_link, cover, still, episode_index, keep_part, extra, progress) "
+        "provider, episode_link, show_name, number, season, max_height, "
+        "show_link, cover, still, row, keep_part, extra, progress) "
         "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)"));
     for (const auto &task : std::as_const(tasks)) {
         const DownloadTask::Origin &origin = task->origin;
@@ -451,7 +452,7 @@ void DownloadQueue::restoreQueue() {
     QSqlQuery query(db);
     if (!query.exec(QStringLiteral(
             "SELECT video_name, folder, link, display_name, provider, episode_link, show_name, "
-            "episode_number, episode_season, max_height, show_link, cover, episode_index, keep_part, extra, still, progress "
+            "number, season, max_height, show_link, cover, row, keep_part, extra, still, progress "
             "FROM downloads ORDER BY rowid"))) {
         logWarn() << "Downloads" << "could not read the queue:" << query.lastError().text();
         return;
@@ -1084,7 +1085,7 @@ void DownloadQueue::insertFinished(const DownloadTask &task) {
     QSqlQuery query(database());
     query.prepare(QStringLiteral(
         "INSERT OR REPLACE INTO finished_downloads (path, title, finished_at, show_link, provider, show_title, "
-        "cover, still, episode_link, episode_index, episode_number, season, extra) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)"));
+        "cover, still, episode_link, row, number, season, extra) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)"));
     query.addBindValue(path);
     query.addBindValue(task.displayName);
     query.addBindValue(QDateTime::currentSecsSinceEpoch());
@@ -1495,7 +1496,7 @@ void DownloadQueue::startTasks(bool oneMore) {
             if (Settings::instance().get(Config::DownloadDanmaku)) task->danmaku = DanmakuOptions::current();
             else task->danmaku.reset();
             task->addedSubtitles = task->origin.episodeLink.isEmpty() ? QString()
-                : Settings::instance().choice(task->origin.showLink, Choice::episodeSubtitles(task->origin.episodeLink)).toString();
+                : Choices::instance().of(task->origin.showLink, Choice::episodeSubtitles(task->origin.episodeLink)).toString();
             task->setStatus(DownloadTask::Running);
             task->resetStats();
             task->setProgressText(tr("Starting…"));
@@ -1678,14 +1679,12 @@ void DownloadList::rebuild() {
     int hidden = 0, finishedToday = 0;
     bool unsized = false;
     const qint64 today = QDate::currentDate().startOfDay().toSecsSinceEpoch();
-    const double seen = Settings::instance().watchedFraction() * 100;
+    const double seen = Settings::instance().watchedFraction();
     // an episode's own mark decides, and a file without one counts by its own play
-    if (query.exec(QStringLiteral("SELECT path, title, finished_at, show_title, cover, episode_number, season, show_link, still, "
-                                  "IFNULL((SELECT MAX(e.progress) FROM episode_progress AS e WHERE e.show_link = d.show_link "
-                                  "AND CASE WHEN IFNULL(d.episode_link, '') <> '' THEN e.episode_link = d.episode_link "
-                                  "ELSE e.episode_index = d.episode_index END), "
-                                  "(SELECT l.progress FROM local_progress AS l WHERE l.path = d.path COLLATE NOCASE)) "
-                                  "FROM finished_downloads AS d ORDER BY finished_at DESC")))
+    if (query.exec(QLatin1String("SELECT d.path, d.title, d.finished_at, d.show_title, d.cover, d.number, d.season, d.show_link, d.still, "
+                                 "e.link IS NULL, f.watched, f.position, f.duration, f.uncounted, ") + QLatin1String(Store::kEpisodeProgress)
+                   + QLatin1String(" FROM finished_downloads d LEFT JOIN files f ON f.path = d.path COLLATE NOCASE")
+                   + QLatin1String(Store::kEpisodeOfFile) + QLatin1String("ORDER BY d.finished_at DESC")))
         while (query.next()) {
             const QString path = query.value(0).toString();
             const qint64 size = m_queue->knownSize(path);
@@ -1695,7 +1694,7 @@ void DownloadList::rebuild() {
             Group &group = groups[folder];
             Row row;
             row.at = query.value(2).toLongLong();
-            row.watched = query.value(9).toDouble() >= seen;
+            row.watched = Store::Progress::read(query, query.value(9).toBool() ? 10 : 14).mark() >= seen;
             finishedToday += row.at >= today;
             row.hidden = row.at <= group.hiddenAt;
             row.size = qMax<qint64>(0, size);

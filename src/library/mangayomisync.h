@@ -81,6 +81,7 @@ private:
     struct Local {
         QString entity, show, key;
         QJsonObject fields, create;
+        qint64 changedAt = 0;   // ms, 0 where nothing says when
     };
     enum class Phase { Pull, Push };
 

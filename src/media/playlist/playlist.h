@@ -225,7 +225,7 @@ public:
     Q_SIGNAL void frameLeft(const QString &link, const QImage &picture);
     // a screenshot of a show, at is in seconds
     Q_SIGNAL void photoTaken(const QString &file, const QString &link, const QString &episode, double at);
-    Q_SIGNAL void localProgressUpdated(QString path, QString folder, double progress) const;
+    Q_SIGNAL void localProgressUpdated(QString path, QString folder, double progress, double duration) const;
     Q_SIGNAL void localProgressStale(QStringList paths) const;
 
 private:
@@ -413,7 +413,7 @@ private:
     Downloaded m_downloadFor, m_downloaded;
     Counted countedAs(const Counted &own, const KeptEpisode &kept) const;
     QString fileOf(const PlaylistItem &item, const PlaylistItem &list) const;
-    void reportLocalProgress(const PlaylistItem &item, const PlaylistItem &list, double progress) const;
+    void reportLocalProgress(const PlaylistItem &item, const PlaylistItem &list, double progress, double duration = 0) const;
     bool isDownloaded(const PlaylistItem &item) const;
     bool playDownloaded(const QSharedPointer<PlaylistItem> &item, const QString &file);
     // where progress goes; a kept download plays from a folder but counts for its show

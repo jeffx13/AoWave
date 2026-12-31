@@ -2161,5 +2161,6 @@
   "Private viewing on": "私密觀看已開啟",
   "Private viewing off": "私密觀看已關閉",
   "%1 that don't fit": "%1 個不相符",
-  "No answer from %1.": "%1 沒有回應。"
+  "No answer from %1.": "%1 沒有回應。",
+  "It was saved by a newer version of AoWave. Install the newest one to use it.": "它由較新版本的 AoWave 儲存。請安裝最新版本後再使用。"
 }

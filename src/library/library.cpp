@@ -1,5 +1,6 @@
 #include "library/library.h"
 #include "library/store.h"
+#include "library/choices.h"
 #include "providers/providerlist.h"
 #include "providers/provider.h"
 #include "net/client.h"
@@ -133,38 +134,19 @@ double progressFraction(double value) {
     return std::isfinite(value) ? std::clamp(value, 0.0, 1.0) : 0.0;
 }
 
-double progressPercentage(double value) { return progressFraction(value) * 100.0; }
-double progressFromPercentage(double value) { return progressFraction(value / 100.0); }
-// an episode's own mark, below zero for one that does not count (PlaylistItem::mark)
-double markFromPercentage(double value) { return value < 0 ? value : progressFromPercentage(value); }
-double markPercentage(double mark) { return mark < 0 ? mark : progressPercentage(mark); }
+// a progress the store gave back differs by its rounding to a millisecond
+bool sameProgress(double a, double b) { return qAbs(a - b) < 1e-5; }
 
-// the place's episode link and "season:number" find it again in a list the site changed
-QString placeColumns(const char *table) {
-    return QStringLiteral(", IFNULL((SELECT episode_link FROM episode_progress WHERE show_link = %1.link "
-                          "AND episode_index = %1.last_watched_index), ''), "
-                          "IFNULL((SELECT episode_number FROM episode_progress WHERE show_link = %1.link "
-                          "AND episode_index = %1.last_watched_index), '') ").arg(QLatin1String(table));
-}
+// stands for an episode's link until a list names it
+QString rowName(int row) { return QStringLiteral("row:%1").arg(row); }
+bool isRowName(const QString &link) { return link.startsWith(QLatin1String("row:")); }
 
-// -1 marks a titled episode, which History names by label and day instead of a number
-QVariant historyNumber(const PlaylistItem *episode) {
-    return !episode || (!episode->titled && episode->number < 0) ? QVariant() : episode->titled ? -1.0 : double(episode->number);
-}
-
-double placeNumber(const QVariant &seasonNumber) {
-    const QString text = seasonNumber.toString();
-    return text.contains(QLatin1Char(':')) ? text.section(QLatin1Char(':'), 1).toDouble() : -1;
-}
-
-int placeSeason(const QVariant &seasonNumber) { return seasonNumber.toString().section(QLatin1Char(':'), 0, 0).toInt(); }
-
-QString selectEntries(const char *whereClause) {
-    return QLatin1String("SELECT link, title, cover, provider, library_type, last_watched_index, "
-                         "total_episodes, show_type, progress, "
-                         "IFNULL((SELECT last_played_at FROM history WHERE history.link = shows.link), 0)")
-           + placeColumns("shows") + QLatin1String(", place_count FROM shows ") + QLatin1String(whereClause);
-}
+// a show, and the episode it stands at
+const char kEntry[] =
+    "SELECT s.link, s.title, s.cover, s.provider, s.library_type, s.total_episodes, s.show_type, s.last_played_at, s.place_count, "
+    "e.link, e.row, e.season, e.number, e.watched, e.position, e.duration, e.uncounted "
+    "FROM shows s LEFT JOIN episodes e ON e.show_link = s.link AND e.link = s.place ";
+const char kKnown[] = "(s.library_type >= 0 OR s.last_played_at > 0)";
 
 // unwatched counts and History's progress count main episodes, not rows
 int placeThrough(int placeCount, int lastWatchedIndex) {
@@ -172,28 +154,42 @@ int placeThrough(int placeCount, int lastWatchedIndex) {
 }
 
 using Store::prepared;
+using Store::Progress;
 
-// a write that does not know the episode keeps the link and number saved with its row
 const char kSaveEpisode[] =
-    "INSERT INTO episode_progress(show_link,episode_index,progress,episode_link,episode_number) "
-    "VALUES(?,?,?,IFNULL(?, ''),IFNULL(?, '')) ON CONFLICT(show_link,episode_index) DO UPDATE SET "
-    "progress=excluded.progress, "
-    "episode_link=CASE WHEN excluded.episode_link <> '' THEN excluded.episode_link ELSE episode_link END, "
-    "episode_number=CASE WHEN excluded.episode_link <> '' THEN excluded.episode_number ELSE episode_number END";
+    "INSERT INTO episodes (show_link, link, row, season, number, title, titled, aired_at, still, watched, position, duration, uncounted) "
+    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(show_link, link) DO UPDATE SET "
+    "watched = excluded.watched, position = excluded.position, duration = excluded.duration, uncounted = excluded.uncounted";
+const char kDescribeEpisode[] =
+    ", row = excluded.row, season = excluded.season, number = excluded.number, title = excluded.title, titled = excluded.titled, "
+    "aired_at = excluded.aired_at, still = excluded.still";
 
 // counting, a migration and an Undo all add to an hour's row rather than replace it
 const char kAddWatchTime[] =
     " ON CONFLICT(day, hour, show_link) DO UPDATE SET "
-    "title = CASE WHEN excluded.title <> '' THEN excluded.title ELSE title END, "
-    "provider = CASE WHEN excluded.provider <> '' THEN excluded.provider ELSE provider END, "
-    "show_type = CASE WHEN excluded.show_type <> 0 THEN excluded.show_type ELSE show_type END, "
     "seconds = seconds + excluded.seconds, content_seconds = content_seconds + excluded.content_seconds, "
     "skipped_seconds = skipped_seconds + excluded.skipped_seconds, finished = finished + excluded.finished, "
     "completed = MAX(completed, excluded.completed)";
 
 // pasted links ("videos", "paste/<site>") lack a provider too, yet are no local files
-const char kLocalRow[] = "(provider = '' AND show_link NOT LIKE 'http%' AND show_link <> 'videos' "
-                         "AND show_link NOT LIKE 'paste/%')";
+const char kLocalRow[] = "(IFNULL(s.provider, '') = '' AND w.show_link NOT LIKE 'http%' AND w.show_link <> 'videos' "
+                         "AND w.show_link NOT LIKE 'paste/%')";
+
+// a play since keeps its place, and what History dropped is as it was
+const char kPutShowBack[] =
+    " ON CONFLICT(link) DO UPDATE SET hidden = CASE last_played_at WHEN 0 THEN excluded.hidden ELSE 0 END, "
+    "last_played_at = MAX(last_played_at, excluded.last_played_at), "
+    "place_count = CASE place WHEN '' THEN excluded.place_count ELSE place_count END, "
+    "place = CASE place WHEN '' THEN excluded.place ELSE place END";
+// the higher of the two, but one that dropShow cleared (played at 1) is as it was
+#define AOWAVE_THEIRS "CASE WHEN last_played_at = 1 OR excluded.watched > watched OR (excluded.watched = watched AND " \
+    "excluded.position * 1.0 / MAX(1, ABS(excluded.duration)) > position * 1.0 / MAX(1, ABS(duration))) THEN excluded."
+const char kPutMarkBack[] =
+    " ON CONFLICT(show_link, link) DO UPDATE SET "
+    "watched = " AOWAVE_THEIRS "watched ELSE watched END, position = " AOWAVE_THEIRS "position ELSE position END, "
+    "duration = " AOWAVE_THEIRS "duration ELSE duration END, uncounted = " AOWAVE_THEIRS "uncounted ELSE uncounted END, "
+    "last_played_at = CASE last_played_at WHEN 1 THEN excluded.last_played_at ELSE MAX(last_played_at, excluded.last_played_at) END";
+#undef AOWAVE_THEIRS
 
 bool runQuery(QSqlQuery &query, const char *what) {
     if (query.exec()) return true;
@@ -309,6 +305,7 @@ void Library::finish() {
     m_shutdown.cancel();
     waitFor(m_fetchWatcher, "Library episode-count fetch");
     countPool().waitForDone();
+    Choices::instance().close();
     m_db.close();
     m_db = QSqlDatabase();
     QSqlDatabase::removeDatabase(kConnectionName);
@@ -317,6 +314,7 @@ void Library::finish() {
 void Library::initDatabase() {
     QString err;
     m_db = Store::open(kConnectionName, &err);
+    Choices::instance().open(m_db);
     Log::mark("db-open");
     if (!m_db.isOpen()) {
         QMetaObject::invokeMethod(qApp, [err]() {
@@ -340,16 +338,17 @@ LibraryEntry Library::entryFromQuery(const QSqlQuery &query) {
     entry.cover            = query.value(2).toString();
     entry.provider         = query.value(3).toString();
     entry.libraryType      = query.value(4).toInt();
-    entry.lastWatchedIndex = query.value(5).toInt();
-    entry.totalEpisodes    = query.value(6).toInt();
-    entry.showType         = query.value(7).toInt();
-    entry.progress         = progressFromPercentage(query.value(8).toDouble());
-    entry.lastPlayed       = query.value(9).toLongLong();
-    entry.lastWatchedLink  = query.value(10).toString();
-    entry.placeNumber      = placeNumber(query.value(11));
-    entry.placeSeason      = placeSeason(query.value(11));
-    entry.placeCount       = query.value(12).toInt();
+    entry.totalEpisodes    = query.value(5).toInt();
+    entry.showType         = query.value(6).toInt();
+    entry.lastPlayed       = query.value(7).toLongLong();
+    entry.placeCount       = query.value(8).toInt();
     entry.valid            = true;
+    if (query.isNull(9)) return entry;
+    if (const QString place = query.value(9).toString(); !isRowName(place)) entry.lastWatchedLink = place;
+    entry.lastWatchedIndex = query.value(10).toInt();
+    entry.placeSeason      = query.value(11).toInt();
+    entry.placeNumber      = query.value(12).toDouble();
+    entry.progress         = Progress::read(query, 13).fraction();
     return entry;
 }
 
@@ -359,8 +358,7 @@ QVariantList Library::findShows(const QString &text, int limit) const {
     // matched here rather than by LIKE, so either script finds a title
     QSqlQuery query = prepared(m_db, R"(
         SELECT title, link, provider, library_type FROM shows
-        UNION ALL
-        SELECT title, link, provider, -1 FROM history WHERE hidden = 0 AND link NOT IN (SELECT link FROM shows))", {});
+        WHERE library_type >= 0 OR (last_played_at > 0 AND hidden = 0))");
     struct Match { qsizetype at; QString title; QVariantMap row; };
     QList<Match> matches;
     if (!runQuery(query, "Failed to find shows:")) return {};
@@ -439,9 +437,9 @@ void Library::notifyDownloaded(const QString &path, const QString &title, const 
 QStringList Library::freshShows() const {
     // with History off nothing says when a show was played, only that all of it is seen
     QSqlQuery query = prepared(m_db, "SELECT DISTINCT n.link FROM notifications n JOIN shows s ON s.link = n.link "
-                                     "LEFT JOIN history h ON h.link = n.link "
-                                     "WHERE n.kind = 'episode' AND n.at > COALESCE(h.last_played_at, 0) AND s.total_episodes > "
-                                     "CASE WHEN s.place_count >= 0 THEN s.place_count ELSE s.last_watched_index + 1 END");
+                                     "LEFT JOIN episodes e ON e.show_link = s.link AND e.link = s.place "
+                                     "WHERE n.kind = 'episode' AND s.library_type >= 0 AND n.at > s.last_played_at AND s.total_episodes > "
+                                     "CASE WHEN s.place_count >= 0 THEN s.place_count ELSE IFNULL(e.row, -1) + 1 END");
     QStringList links;
     if (!runQuery(query, "Failed to read notifications:")) return links;
     while (query.next()) links << query.value(0).toString();
@@ -495,78 +493,76 @@ void Library::setSearchAllLists(bool on) {
 
 void Library::refreshDisplayCache() {
     m_displayCache.clear();
-    QSqlQuery query = m_allLists ? prepared(m_db, selectEntries("ORDER BY library_type, sort_order"))
-                                 : prepared(m_db, selectEntries("WHERE library_type = ? ORDER BY sort_order"),
-                                            {m_displayLibraryType});
+    QSqlQuery query = prepared(m_db, QLatin1String(kEntry) + QLatin1String("WHERE s.library_type >= 0 AND ? IN (-1, s.library_type) "
+                                                                           "ORDER BY s.library_type, s.sort_order"),
+                               {m_allLists ? -1 : m_displayLibraryType});
     if (!runQuery(query, "Failed to load display cache:")) return;
     while (query.next())
         m_displayCache.push_back(entryFromQuery(query));
 }
 
-LibraryEntry Library::entryForLink(const QString &link) const {
-    QSqlQuery query = prepared(m_db, selectEntries("WHERE link = ?"), {link});
-    if (query.exec() && query.next())
-        return entryFromQuery(query);
-    return {};
+LibraryEntry Library::entryWhere(const QString &link, const char *which) const {
+    QSqlQuery query = prepared(m_db, QLatin1String(kEntry) + QLatin1String("WHERE s.link = ? AND ") + QLatin1String(which), {link});
+    return runQuery(query, "Failed to read a show:") && query.next() ? entryFromQuery(query) : LibraryEntry();
 }
+
+LibraryEntry Library::entryForLink(const QString &link) const { return entryWhere(link, "s.library_type >= 0"); }
+
+LibraryEntry Library::historyEntry(const QString &link) const { return entryWhere(link, "s.last_played_at > 0"); }
+
+// the library's or History's, whichever holds it
+LibraryEntry Library::knownEntry(const QString &link) const { return entryWhere(link, kKnown); }
 
 bool Library::migrate(const QString &oldLink, const QString &newLink, const QString &title,
                              const QString &cover, const QString &provider, int showType,
-                             int lastWatchedIndex, int totalEpisodes, bool keepProgress) {
+                             int lastWatchedIndex, int totalEpisodes, bool keepProgress, const PlaylistItem *list) {
     if (oldLink.isEmpty() || newLink.isEmpty()) return false;
     if (newLink != oldLink && linkExists(newLink)) return false;
-
-    if (!m_db.transaction()) return false;
-    QSqlQuery shows = prepared(m_db, "UPDATE shows SET link=?, title=?, cover=?, provider=?, show_type=?, "
-                                     "last_watched_index=?, total_episodes=?, place_count=-1, "
-                                     "progress=CASE WHEN ? THEN progress ELSE 0 END WHERE link=?",
-                               {newLink, title, cover, provider, showType,
-                                lastWatchedIndex, totalEpisodes, keepProgress, oldLink});
-    if (!shows.exec() || shows.numRowsAffected() == 0) { m_db.rollback(); return false; }
-
+    const LibraryEntry was = entryForLink(oldLink);
+    if (!was.valid || !m_db.transaction()) return false;
+    const auto run = [this](const QString &sql, const QVariantList &binds) {
+        QSqlQuery query = prepared(m_db, sql, binds);
+        return runQuery(query, "Failed to move a show:");
+    };
+    // a show without a place, or taken out of History, stays where it was played under its new link
+    const bool shelved = firstValue(m_db, "SELECT hidden FROM shows WHERE link = ?", {oldLink}).toBool();
+    const LibraryEntry played = newLink == oldLink || (was.lastWatchedIndex >= 0 && !shelved) ? LibraryEntry() : historyEntry(newLink);
+    if (played.lastWatchedIndex >= 0) lastWatchedIndex = played.lastWatchedIndex;
+    bool ok = true;
     if (newLink != oldLink) {
-        // a row taken out of History never replaces one still in it
-        QSqlQuery dropHidden = prepared(m_db, "DELETE FROM history WHERE link = ? AND hidden = 1 AND EXISTS "
-                                              "(SELECT 1 FROM history WHERE link = ? AND hidden = 0)", {oldLink, newLink});
-        QSqlQuery dropStale = prepared(m_db, "DELETE FROM history WHERE link = ? AND EXISTS "
-                                             "(SELECT 1 FROM history WHERE link = ?)", {newLink, oldLink});
-        if (!dropHidden.exec() || !dropStale.exec()) { m_db.rollback(); return false; }
+        // the later play of the two, but one taken out of History never replaces one still in it
+        ok = run(QStringLiteral("UPDATE shows SET (last_played_at, hidden) = (SELECT last_played_at, hidden FROM shows WHERE link = ?) "
+                                "WHERE link = ? AND EXISTS (SELECT 1 FROM shows AS new WHERE new.link = ? AND new.last_played_at > 0 "
+                                "AND (shows.last_played_at = 0 OR new.hidden < shows.hidden "
+                                "OR (new.hidden = shows.hidden AND new.last_played_at > shows.last_played_at)))"), {newLink, oldLink, newLink})
+             && run(QStringLiteral("DELETE FROM shows WHERE link = ?"), {newLink});
     }
-
-    QSqlQuery history = prepared(m_db, "UPDATE history SET link=?, title=?, cover=?, provider=?, "
-                                       "last_watched_index=?, total_episodes=?, place_count=-1, episode_number=NULL, "
-                                       "episode_title='', still='', duration=0, episode_aired=0, "
-                                       "progress=CASE WHEN ? THEN progress ELSE 0 END WHERE link=?",
-                                 {newLink, title, cover, provider,
-                                  lastWatchedIndex, totalEpisodes, keepProgress, oldLink});
-    if (!history.exec()) { m_db.rollback(); return false; }
-    QSqlQuery stale = prepared(m_db, "DELETE FROM tracker_links WHERE show_link = ? AND service IN "
-                                     "(SELECT service FROM tracker_links WHERE show_link = ?) AND show_link <> ?", {newLink, oldLink, oldLink});
-    QSqlQuery trackers = prepared(m_db, "UPDATE tracker_links SET show_link = ? WHERE show_link = ?", {newLink, oldLink});
-    if (!stale.exec() || !trackers.exec()) { m_db.rollback(); return false; }
-    QSqlQuery airing = prepared(m_db, "UPDATE OR REPLACE airing SET link = ? WHERE link = ?", {newLink, oldLink});
-    if (!airing.exec()) { m_db.rollback(); return false; }
-    if (newLink != oldLink) {
-        QSqlQuery both = prepared(m_db, "UPDATE notes SET text = text || char(10, 10) || (SELECT text FROM notes WHERE show_link = ?) "
-                                        "WHERE show_link = ? AND EXISTS (SELECT 1 FROM notes WHERE show_link = ?)",
-                                  {newLink, oldLink, newLink});
-        if (!both.exec()) { m_db.rollback(); return false; }
-    }
-    QSqlQuery note = prepared(m_db, "UPDATE OR REPLACE notes SET show_link = ?, title = ?, cover = ?, provider = ? WHERE show_link = ?",
-                              {newLink, title, cover, provider, oldLink});
-    QSqlQuery photos = prepared(m_db, "UPDATE photos SET show_link = ? WHERE show_link = ?", {newLink, oldLink});
-    QSqlQuery stickers = prepared(m_db, "UPDATE OR REPLACE stickers SET why = ? WHERE why = ? AND kind IN ('season', 'ten')", {newLink, oldLink});
-    if (!note.exec() || !photos.exec() || !stickers.exec()) { m_db.rollback(); return false; }
-    if (newLink != oldLink) {
-        QSqlQuery watched = prepared(m_db, QLatin1String(
-            "INSERT INTO watch_time (day, hour, show_link, title, provider, show_type, seconds, content_seconds, "
-            "skipped_seconds, finished, completed) SELECT day, hour, ?, title, provider, show_type, seconds, "
-            "content_seconds, skipped_seconds, finished, completed FROM watch_time WHERE show_link = ?")
-            + QLatin1String(kAddWatchTime), {newLink, oldLink});
-        QSqlQuery dropWatched = prepared(m_db, "DELETE FROM watch_time WHERE show_link = ?", {oldLink});
-        if (!watched.exec() || !dropWatched.exec()) { m_db.rollback(); return false; }
-    }
-    if (!m_db.commit()) { m_db.rollback(); return false; }
+    // the place's own progress goes along where it stays on the same episode
+    const auto episode = list ? list->at(lastWatchedIndex) : nullptr;
+    const std::optional<double> progress = !keepProgress ? std::optional(0.0) : played.lastWatchedIndex >= 0 ? std::nullopt : std::optional(was.progress);
+    const bool sameList = !list && was.provider == provider && was.lastWatchedIndex == lastWatchedIndex;
+    ok = ok && run(QStringLiteral("UPDATE shows SET link = ?, title = ?, cover = ?, provider = ?, show_type = ?, total_episodes = ?, "
+                                  "place = '', place_count = -1 WHERE link = ?"),
+                   {newLink, title, cover, provider, showType, totalEpisodes, oldLink});
+    const QString place = !ok || lastWatchedIndex < 0 ? QString()
+                                                      : saveEpisode(newLink, lastWatchedIndex, progress, 0, episode.data(),
+                                                                    sameList ? was.lastWatchedLink : QString());
+    ok = ok && (lastWatchedIndex < 0 || !place.isEmpty())
+         && run(QStringLiteral("UPDATE shows SET place = ? WHERE link = ?"), {place, newLink})
+         && run(QStringLiteral("DELETE FROM tracker_links WHERE show_link = ? AND service IN "
+                               "(SELECT service FROM tracker_links WHERE show_link = ?) AND show_link <> ?"), {newLink, oldLink, oldLink})
+         && run(QStringLiteral("UPDATE tracker_links SET show_link = ? WHERE show_link = ?"), {newLink, oldLink});
+    if (newLink != oldLink)
+        ok = ok && run(QStringLiteral("UPDATE notes SET text = text || char(10, 10) || (SELECT text FROM notes WHERE show_link = ?) "
+                                      "WHERE show_link = ? AND EXISTS (SELECT 1 FROM notes WHERE show_link = ?)"), {newLink, oldLink, newLink})
+             && run(QStringLiteral("UPDATE OR REPLACE notes SET show_link = ? WHERE show_link = ?"), {newLink, oldLink})
+             && run(QStringLiteral("UPDATE photos SET show_link = ? WHERE show_link = ?"), {newLink, oldLink})
+             && run(QStringLiteral("UPDATE OR REPLACE stickers SET why = ? WHERE why = ? AND kind IN ('season', 'ten')"), {newLink, oldLink})
+             && run(QLatin1String("INSERT INTO watch_time (day, hour, show_link, seconds, content_seconds, skipped_seconds, finished, completed) "
+                                  "SELECT day, hour, ?, seconds, content_seconds, skipped_seconds, finished, completed "
+                                  "FROM watch_time WHERE show_link = ?") + QLatin1String(kAddWatchTime), {newLink, oldLink})
+             && run(QStringLiteral("DELETE FROM watch_time WHERE show_link = ?"), {oldLink});
+    if (!ok || !m_db.commit()) { m_db.rollback(); return false; }
 
     // a queued copy plays on under the new link before anything loads it again
     if (newLink != oldLink && m_historyMeta.contains(oldLink))
@@ -583,28 +579,23 @@ bool Library::migrate(const QString &oldLink, const QString &newLink, const QStr
 // a Bilibili chart names the season alone, ss 33802 for the saved 28229233 33802
 QString Library::rowLink(const QString &link) const {
     if (!link.startsWith(QLatin1String("ss ")) || linkExists(link)) return link;
-    const QString site = QStringLiteral("哔哩哔哩"), season = QLatin1Char('%') + link.mid(2);
-    const QString row = firstValue(m_db, "SELECT link FROM shows WHERE provider = ? AND link LIKE ? AND link NOT LIKE 'ss %' "
-                                         "UNION ALL SELECT link FROM history WHERE provider = ? AND link LIKE ? "
-                                         "AND link NOT LIKE 'ss %' LIMIT 1", {site, season, site, season}).toString();
+    const QString row = firstValue(m_db, QLatin1String("SELECT link FROM shows s WHERE provider = ? AND link LIKE ? AND link NOT LIKE 'ss %' AND ")
+                                             + QLatin1String(kKnown) + QLatin1String(" ORDER BY library_type < 0 LIMIT 1"),
+                                   {QStringLiteral("哔哩哔哩"), QString(QLatin1Char('%') + link.mid(2))}).toString();
     return row.isEmpty() ? link : row;
 }
 
 void Library::relink(const QString &asked, const QString &link) {
     const LibraryEntry row = asked == link ? LibraryEntry{} : entryForLink(asked);
     if (!row.valid) return;
-    const LibraryEntry played = historyEntry(link);
     // the row itself, since remove() takes the asked link as another name of the one that stays
-    if (linkExists(link)) removeRow(asked);
-    else if (migrate(asked, link, row.title, row.cover, row.provider, row.showType, row.lastWatchedIndex, row.totalEpisodes)
-             && played.valid) {
-        auto place = prepared(m_db, "UPDATE shows SET (last_watched_index, progress, place_count) = (SELECT last_watched_index, "
-                                    "progress, place_count FROM history WHERE history.link = shows.link) WHERE link = ?", {link});
-        const int idx = runQuery(place, "Failed to take over the place:") ? indexOf(link) : -1;
-        if (idx < 0) return;
-        m_displayCache[idx] = entryForLink(link);
-        emit dataChanged(index(idx), index(idx));
+    if (linkExists(link)) {
+        removeRow(asked);
+        return;
     }
+    const LibraryEntry played = historyEntry(link);
+    const LibraryEntry &place = played.valid ? played : row;
+    migrate(asked, link, row.title, row.cover, row.provider, row.showType, place.lastWatchedIndex, row.totalEpisodes, !played.valid);
 }
 
 int Library::downloadedSeason(const QString &showLink, const QString &episodeLink) const {
@@ -638,7 +629,7 @@ void Library::setTrackerRows(const QString &showLink, const QString &service, co
         if (!ok) break;
         QSqlQuery insert = prepared(m_db,
             "INSERT OR REPLACE INTO tracker_links (show_link, service, remote_id, title, status, begins, progress, total, score, via, "
-            "mal_id, alone, updated_at) VALUES (?,?,?,IFNULL(?, ''),?,?,?,?,?,IFNULL(?, ''),IFNULL(?, ''),?,?)",
+            "mal_id, alone, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
             {showLink, service, row.remoteId, row.title, row.status, row.begins, row.progress, row.total, row.score, row.via,
              row.malId, row.alone, row.readAt});
         ok = runQuery(insert, "Failed to write a tracker link:");
@@ -718,45 +709,41 @@ void Library::clearSyncOutbox(const QString &service) {
 
 void Library::reloadHistory() {
     const int limit = historyLimit();
-    QSqlQuery query = prepared(m_db, QStringLiteral("SELECT link, title, cover, last_watched_index, "
-                                                    "total_episodes, progress, provider, episode_title, last_played_at, "
-                                                    "place_count, episode_number, episode_aired, duration, "
-                                                    "IFNULL((SELECT next_at FROM airing JOIN shows ON shows.link = airing.link "
-                                                    "WHERE airing.link = history.link AND shows.library_type = %2), 0), "
-                                                    "show_type, IFNULL((SELECT library_type FROM shows WHERE shows.link = history.link), -1), still, "
-                                                    "(SELECT episode_number FROM episode_progress WHERE show_link = history.link "
-                                                    "AND episode_index = history.last_watched_index) "
-                                                    "FROM history WHERE hidden = 0 ORDER BY last_played_at DESC LIMIT %1")
-                                         .arg(limit > 0 ? limit : -1).arg(int(Watching)));
+    QSqlQuery query = prepared(m_db, QLatin1String(
+        "SELECT s.link, s.title, s.cover, s.provider, s.library_type, s.total_episodes, s.show_type, s.last_played_at, s.place_count, s.next_at, "
+        "e.row, e.season, e.number, e.title, e.titled, e.aired_at, e.still, e.watched, e.position, e.duration, e.uncounted "
+        "FROM shows s LEFT JOIN episodes e ON e.show_link = s.link AND e.link = s.place "
+        "WHERE s.last_played_at > 0 AND s.hidden = 0 ORDER BY s.last_played_at DESC LIMIT ?"), {limit > 0 ? limit : -1});
     if (!runQuery(query, "Failed to read History:")) return;
     const qint64 now = QDateTime::currentSecsSinceEpoch(), today = QDate::currentDate().startOfDay().toSecsSinceEpoch();
     QList<HistoryModel::Row> rows;
     while (query.next()) {
-        const int lwi   = query.value(3).toInt();
-        const int total = query.value(4).toInt();
-        const double raw = progressFromPercentage(query.value(5).toDouble());
+        const bool placed = !query.isNull(10);
+        const int lwi = placed ? query.value(10).toInt() : -1, total = query.value(5).toInt();
+        const Progress progress = Progress::read(query, 17);
+        const double raw = placed ? progress.fraction() : 0;
         const double watched = raw >= m_watchedFraction ? 1.0 : raw;
-        const int through = placeThrough(query.value(9).toInt(), lwi);
-        // an unnumbered episode (an extra, a trailer, a migrated show's) shows its place instead
-        const QVariant number = query.value(10);
-        const bool titled = lwi >= 0 && !number.isNull() && number.toDouble() < 0;
+        const int through = placeThrough(query.value(8).toInt(), lwi);
+        // an unnumbered episode (a migrated show's) shows its place instead, a titled one its name
+        const double number = query.value(12).toDouble();
+        const bool titled = placed && query.value(14).toBool();
         const bool allWatched = watched >= 1.0 && total > 0 && through >= total;
-        // a guessed day is below zero
-        const qint64 next = query.value(13).toLongLong();
+        // a guessed day is below zero, and only Watching's are kept up
+        const qint64 next = query.value(4).toInt() == Watching ? query.value(9).toLongLong() : 0;
         HistoryModel::Row row{query.value(0).toString(), query.value(1).toString(), query.value(2).toString(),
-                              query.value(6).toString(), lwi < 0 ? -1 : number.isNull() ? lwi + 1 : number.toDouble(), total,
-                              query.value(7).toString(), query.value(8).toLongLong(), titled,
-                              titled ? query.value(11).toLongLong() : 0};
+                              query.value(3).toString(), !placed ? -1 : titled ? -1 : number < 0 ? lwi + 1 : number, total,
+                              query.value(13).toString(), query.value(7).toLongLong(), titled,
+                              titled ? query.value(15).toLongLong() : 0};
         row.episodeProgress = raw;
-        row.duration = query.value(12).toDouble();
-        row.watchState = lwi < 0 ? QStringLiteral("notStarted")
+        row.duration = progress.seconds();
+        row.watchState = !placed ? QStringLiteral("notStarted")
                        : watched < 1.0 ? QStringLiteral("resume")
                        : !allWatched ? QStringLiteral("next")
                        : next > now || next <= -today ? QStringLiteral("caughtUp") : QStringLiteral("finished");
-        row.kind = historyKind(row.link, row.provider, query.value(14).toInt());
-        row.libraryType = query.value(15).toInt();
+        row.kind = historyKind(row.link, row.provider, query.value(6).toInt());
+        row.libraryType = query.value(4).toInt();
         row.still = query.value(16).toString();
-        if (!titled) row.season = query.value(17).toString().section(QLatin1Char(':'), 0, 0).toInt();
+        if (!titled) row.season = query.value(11).toInt();
         rows.append(row);
     }
     m_history.setRows(std::move(rows));
@@ -778,7 +765,7 @@ QVariantMap Library::finishedShow(const QString &link) const {
             show.insert(QStringLiteral("seconds"), query.value(1).toDouble());
         }
         QVariantMap seen;
-        QSqlQuery days = prepared(m_db, "SELECT episode_index, last_played_at * 1000 FROM episode_progress WHERE show_link = ? AND last_played_at > 1", {link});
+        QSqlQuery days = prepared(m_db, "SELECT row, last_played_at * 1000 FROM episodes WHERE show_link = ? AND row >= 0 AND last_played_at > 1", {link});
         if (runQuery(days, "Failed to read when a show's episodes were watched:"))
             while (days.next()) seen.insert(days.value(0).toString(), days.value(1));
         show.insert(QStringLiteral("seen"), seen);
@@ -804,7 +791,7 @@ QVariantList Library::ongoing() const {
 void Library::syncLastPlayed() {
     QHash<QString, qint64> playedAt;
     QSqlQuery query(m_db);
-    if (query.exec(QStringLiteral("SELECT link, last_played_at FROM history")))
+    if (query.exec(QStringLiteral("SELECT link, last_played_at FROM shows WHERE last_played_at > 0")))
         while (query.next()) playedAt.insert(query.value(0).toString(), query.value(1).toLongLong());
     for (int i = 0; i < m_displayCache.size(); ++i) {
         const qint64 at = playedAt.value(m_displayCache[i].link, 0);
@@ -824,73 +811,50 @@ int Library::indexOf(const QString &link) const {
 
 bool Library::add(const ShowData& show, int libraryType) {
     const QString link = rowLink(show.link);
-    QSqlQuery check = prepared(m_db, "SELECT library_type FROM shows WHERE link = ?", {link});
-    if (!runQuery(check, "DB check error:")) return false;
-
-    if (check.next()) {
-        int oldLibraryType = check.value(0).toInt();
-        if (oldLibraryType == libraryType) {
-            return true;
-        }
-        changeLibraryType(link, libraryType);
-    } else {
-        auto playlist = show.playlist();
-        int lastWatchedIndex = playlist ? playlist->placeIndex() : -1;
-        int placeCount = playlist ? playlist->placeCount(lastWatchedIndex, m_watchedFraction) : -1;
-        int totalEpisodes = playlist ? playlist->episodeCount() : 0;
-        auto currentItem = lastWatchedIndex >= 0 ? playlist->at(lastWatchedIndex) : nullptr;
-        double progress = currentItem ? currentItem->progress() : 0.0;
-        QString placeLink = currentItem ? currentItem->link : QString();
-        // a Browse result has no list, so History's place is taken, but no total that would raise news
-        if (const LibraryEntry played = lastWatchedIndex < 0 ? historyEntry(link) : LibraryEntry{}; played.valid) {
-            lastWatchedIndex = played.lastWatchedIndex;
-            progress = played.progress;
-            placeLink = played.lastWatchedLink;
-            placeCount = firstValue(m_db, "SELECT place_count FROM history WHERE link = ?", {link}).toInt();
-        }
-
-        bool affectsDisplay = m_allLists || libraryType == m_displayLibraryType;
-
-        const QString providerName = show.provider ? show.provider->name() : QString();
-        QSqlQuery insert = prepared(m_db, R"(
-            INSERT INTO shows (link, title, provider, cover, library_type, last_watched_index, progress, total_episodes,
-                               show_type, place_count, sort_order)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, (
-                SELECT IFNULL(MAX(sort_order), -1) + 1 FROM shows WHERE library_type = ?
-            ))
-        )", {link, show.title, providerName, show.coverUrl, libraryType,
-             lastWatchedIndex, progressPercentage(progress), totalEpisodes, show.type, placeCount, libraryType});
-        if (!runQuery(insert, "Failed to insert show to DB:")) return false;
-        if (affectsDisplay) {
-            LibraryEntry e;
-            e.link             = link;
-            e.title            = show.title;
-            e.cover            = show.coverUrl;
-            e.provider         = providerName;
-            e.libraryType      = libraryType;
-            e.lastWatchedIndex = lastWatchedIndex;
-            e.lastWatchedLink  = placeLink;
-            e.progress         = progress;
-            e.totalEpisodes    = totalEpisodes;
-            e.placeCount       = placeCount;
-            e.showType         = show.type;
-            e.valid            = true;
-            int insertIndex = m_displayCache.size();
-            beginInsertRows(QModelIndex(), insertIndex, insertIndex);
-            m_displayCache.push_back(e);
-            endInsertRows();
-        }
-        if (totalEpisodes <= 0)
-            fetchEpisodeCount(link, providerName, libraryType);
-        emit libraryChanged();
+    if (const int old = libraryTypeOf(link); old >= 0) {
+        if (old != libraryType) changeLibraryType(link, libraryType);
+        return true;
     }
-
+    const auto playlist = show.playlist();
+    const int row = playlist ? playlist->placeIndex() : -1;
+    const auto at = row >= 0 ? playlist->at(row) : nullptr;
+    const QString providerName = show.provider ? show.provider->name() : QString();
+    const bool atomic = m_db.transaction();
+    const QString place = at ? saveEpisode(link, row, at->mark(), 0, at.data()) : QString();
+    // a Browse result has no list, so what History knows of its place and count stays
+    QSqlQuery insert = prepared(m_db, R"(
+        INSERT INTO shows (link, title, provider, cover, show_type, total_episodes, place, place_count, library_type, sort_order)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, (SELECT IFNULL(MAX(sort_order), -1) + 1 FROM shows WHERE library_type = ?))
+        ON CONFLICT(link) DO UPDATE SET title = excluded.title,
+            provider = CASE excluded.provider WHEN '' THEN provider ELSE excluded.provider END,
+            cover = CASE excluded.cover WHEN '' THEN cover ELSE excluded.cover END,
+            show_type = CASE excluded.show_type WHEN 0 THEN show_type ELSE excluded.show_type END,
+            total_episodes = CASE excluded.total_episodes WHEN 0 THEN total_episodes ELSE excluded.total_episodes END,
+            place_count = CASE excluded.place WHEN '' THEN place_count ELSE excluded.place_count END,
+            place = CASE excluded.place WHEN '' THEN place ELSE excluded.place END,
+            library_type = excluded.library_type, sort_order = excluded.sort_order
+    )", {link, show.title, providerName, show.coverUrl, show.type, playlist ? playlist->episodeCount() : 0, place,
+         playlist ? playlist->placeCount(row, m_watchedFraction) : -1, libraryType, libraryType});
+    if (!runQuery(insert, "Failed to insert show to DB:") || (atomic && !m_db.commit())) {
+        m_db.rollback();
+        return false;
+    }
+    if (m_allLists || libraryType == m_displayLibraryType) {
+        const int insertIndex = m_displayCache.size();
+        beginInsertRows(QModelIndex(), insertIndex, insertIndex);
+        m_displayCache.push_back(entryForLink(link));
+        endInsertRows();
+    }
+    if (!playlist || playlist->episodeCount() <= 0) fetchEpisodeCount(link, providerName, libraryType);
+    emit libraryChanged();
     return true;
 }
 
-bool Library::linkExists(const QString &link) const {
-    return !link.isEmpty()
-           && firstValue(m_db, "SELECT 1 FROM shows WHERE link = ? LIMIT 1", {link}).isValid();
+bool Library::linkExists(const QString &link) const { return libraryTypeIn(link) >= 0; }
+
+int Library::libraryTypeIn(const QString &link) const {
+    const QVariant type = link.isEmpty() ? QVariant() : firstValue(m_db, "SELECT library_type FROM shows WHERE link = ?", {link});
+    return type.isNull() ? -1 : type.toInt();
 }
 
 int Library::count(int libraryType) const {
@@ -925,12 +889,11 @@ QVariantList Library::remove(const QStringList &links) {
 
 QVariantList Library::removeRow(const QString &link) {
     // an empty link would read every row as this show's
-    if (link.isEmpty()) return {};
-    const QVariantList rows = rowsOf(QStringLiteral("shows"), link);
-    QSqlQuery query = prepared(m_db, "DELETE FROM shows WHERE link = ?", {link});
+    if (link.isEmpty() || !linkExists(link)) return {};
+    const QVariantList rows = rowsWhere(QStringLiteral("shows"), QStringLiteral("link = ?"), {link});
+    // the row stays until the next start, so a place saved while it is gone is there for an Undo
+    QSqlQuery query = prepared(m_db, "UPDATE shows SET library_type = -1 WHERE link = ?", {link});
     if (!runQuery(query, "Failed to remove a show:")) return {};
-    // one entry per show removed this session is kept, never pruned
-    m_placeWhileGone.insert(link, {});
 
     if (const int row = indexOf(link); row >= 0) {
         beginRemoveRows(QModelIndex(), row, row);
@@ -941,9 +904,8 @@ QVariantList Library::removeRow(const QString &link) {
     return rows;
 }
 
-QVariantList Library::rowsOf(const QString &table, const QString &link) const {
-    QSqlQuery query = link.isEmpty() ? prepared(m_db, QStringLiteral("SELECT * FROM %1").arg(table))
-                                     : prepared(m_db, QStringLiteral("SELECT * FROM %1 WHERE link = ?").arg(table), {link});
+QVariantList Library::rowsWhere(const QString &table, const QString &which, const QVariantList &binds) const {
+    QSqlQuery query = prepared(m_db, QStringLiteral("SELECT * FROM %1 WHERE %2").arg(table, which), binds);
     return runQuery(query, "Failed to read rows for undo:") ? records(query) : QVariantList();
 }
 
@@ -959,64 +921,40 @@ QVariantList Library::records(QSqlQuery &query) {
 }
 
 void Library::restoreRows(const QString &table, const QVariantList &rows) {
-    // names go into the SQL, so only these tables and plain column names pass
-    static const QStringList tables{QStringLiteral("shows"), QStringLiteral("history"), QStringLiteral("watch_time"),
-                                    QStringLiteral("episode_progress"), QStringLiteral("local_progress"), QStringLiteral("sync_state"),
-                                    QStringLiteral("notes"), QStringLiteral("photos"), QStringLiteral("stickers")};
-    if (!tables.contains(table) || rows.isEmpty()) return;
+    // names go into the SQL, so only these tables and plain column names pass; History is a side of shows
+    static const QHash<QString, QString> putBack{
+        {QStringLiteral("shows"), QStringLiteral(" ON CONFLICT(link) DO UPDATE SET library_type = excluded.library_type, sort_order = excluded.sort_order")},
+        {QStringLiteral("history"), QString::fromLatin1(kPutShowBack)},
+        {QStringLiteral("episodes"), QString::fromLatin1(kPutMarkBack)},
+        {QStringLiteral("watch_time"), QString::fromLatin1(kAddWatchTime)},
+        {QStringLiteral("files"), QStringLiteral(" ON CONFLICT DO NOTHING")}, {QStringLiteral("sync_state"), QStringLiteral(" ON CONFLICT DO NOTHING")},
+        {QStringLiteral("notes"), QStringLiteral(" ON CONFLICT DO NOTHING")}, {QStringLiteral("photos"), QStringLiteral(" ON CONFLICT DO NOTHING")},
+        {QStringLiteral("stickers"), QStringLiteral(" ON CONFLICT DO NOTHING")}};
+    if (!putBack.contains(table) || rows.isEmpty()) return;
     static const QRegularExpression plainName(QStringLiteral("^[a-z_]+$"));
     if (!m_db.transaction()) {
         logError() << "Library" << "Could not start restoring rows:" << m_db.lastError().text();
         return;
     }
+    const bool shows = table == QLatin1String("shows"), history = table == QLatin1String("history");
     for (const QVariant &value : rows) {
-        const QVariantMap row = value.toMap();
+        QVariantMap row = value.toMap();
+        // the show may have taken its season's full link since
+        if (shows) row.insert(QStringLiteral("link"), rowLink(row.value(QStringLiteral("link")).toString()));
         const QStringList columns = row.keys();
-        if (columns.isEmpty() || !std::all_of(columns.cbegin(), columns.cend(),
-                                              [](const QString &name) { return plainName.match(name).hasMatch(); })) {
+        bool ok = !columns.isEmpty() && std::all_of(columns.cbegin(), columns.cend(),
+                                                    [](const QString &name) { return plainName.match(name).hasMatch(); });
+        if (ok) {
+            QSqlQuery insert(m_db);
+            insert.prepare(QStringLiteral("INSERT INTO %1 (%2) VALUES (%3)%4")
+                               .arg(history ? QStringLiteral("shows") : table, columns.join(QLatin1Char(',')),
+                                    QStringList(columns.size(), QStringLiteral("?")).join(QLatin1Char(',')), putBack.value(table)));
+            for (const QString &column : columns) insert.addBindValue(row.value(column));
+            ok = runQuery(insert, "Failed to restore a row:");
+        }
+        if (!ok) {
             m_db.rollback();
             return;
-        }
-        // a show still there was only moved, so its list returns and a newer place or count stays
-        const QString link = row.value(QStringLiteral("link")).toString();
-        if (const QString now = rowLink(link); table == QLatin1String("shows") && linkExists(now)) {
-            QSqlQuery move = prepared(m_db, "UPDATE shows SET library_type = ?, sort_order = ? WHERE link = ?",
-                                      {row.value(QStringLiteral("library_type")), row.value(QStringLiteral("sort_order")), now});
-            if (!runQuery(move, "Failed to restore a list:")) {
-                m_db.rollback();
-                return;
-            }
-            continue;
-        }
-        QSqlQuery insert(m_db);
-        // a row still there may have moved on since: a History one was only hidden and just shows again, a
-        // mark keeps the higher of the two, and one that dropShow cleared (played at 1) is as it was
-        const QString there = table == QLatin1String("watch_time") ? QString::fromLatin1(kAddWatchTime)
-            : table == QLatin1String("history") ? QStringLiteral(" ON CONFLICT(link) DO UPDATE SET hidden = 0")
-            : table == QLatin1String("episode_progress")
-                ? QStringLiteral(" ON CONFLICT(show_link, episode_index) DO UPDATE SET "
-                                 "progress = CASE last_played_at WHEN 1 THEN excluded.progress ELSE MAX(progress, excluded.progress) END, "
-                                 "last_played_at = CASE last_played_at WHEN 1 THEN excluded.last_played_at "
-                                 "ELSE MAX(last_played_at, excluded.last_played_at) END")
-            : table == QLatin1String("shows") ? QString() : QStringLiteral(" ON CONFLICT DO NOTHING");
-        insert.prepare(QStringLiteral("INSERT %1INTO %2 (%3) VALUES (%4)%5")
-                           .arg(there.isEmpty() ? QStringLiteral("OR REPLACE ") : QString(), table,
-                                columns.join(QLatin1Char(',')),
-                                QStringList(columns.size(), QStringLiteral("?")).join(QLatin1Char(',')), there));
-        for (const QString &column : columns) insert.addBindValue(row.value(column));
-        if (!runQuery(insert, "Failed to restore a row:")) {
-            m_db.rollback();
-            return;
-        }
-        // a place saved while the show was gone had no row to land in
-        if (const QVariantList place = table == QLatin1String("shows") ? m_placeWhileGone.take(link) : QVariantList();
-            !place.isEmpty()) {
-            QSqlQuery later = prepared(m_db, "UPDATE shows SET last_watched_index = ?, progress = ?, place_count = ? "
-                                             "WHERE link = ?", place);
-            if (!runQuery(later, "Failed to restore the place:")) {
-                m_db.rollback();
-                return;
-            }
         }
     }
     if (!m_db.commit()) {
@@ -1024,15 +962,9 @@ void Library::restoreRows(const QString &table, const QVariantList &rows) {
         m_db.rollback();
         return;
     }
-    if (table == QLatin1String("history")) {
-        reloadHistory();
-        return;
-    }
-    if (table == QLatin1String("watch_time")) {
-        emit watchTimeChanged();
-        return;
-    }
-    if (table != QLatin1String("shows")) return;
+    if (history) reloadHistory();
+    if (table == QLatin1String("watch_time")) emit watchTimeChanged();
+    if (!shows) return;
     beginResetModel();
     refreshDisplayCache();
     endResetModel();
@@ -1041,41 +973,23 @@ void Library::restoreRows(const QString &table, const QVariantList &rows) {
 }
 
 QVariantMap Library::placeOf(const QString &link) const {
-    if (link.isEmpty()) return {};
-    return {{"shows", rowsOf(QStringLiteral("shows"), link).value(0)}, {"history", rowsOf(QStringLiteral("history"), link).value(0)}};
+    return rowsWhere(QStringLiteral("shows"), QStringLiteral("link = ?"), {link}).value(0).toMap();
 }
 
 void Library::restorePlace(const QString &link, const QVariantMap &place) {
-    // the columns updateProgress writes
-    static const QList<std::pair<QString, QStringList>> columns{
-        {QStringLiteral("shows"), {"last_watched_index", "progress", "place_count"}},
-        {QStringLiteral("history"), {"last_watched_index", "progress", "place_count", "duration",
-                                     "episode_title", "episode_number", "episode_aired", "still"}}};
-    if (link.isEmpty()) return;
-    bool history = false;
-    for (const auto &[table, names] : columns) {
-        const QVariantMap row = place.value(table).toMap();
-        if (row.isEmpty()) continue;
-        QStringList sets;
-        QVariantList binds;
-        for (const QString &name : names) {
-            sets << name + QStringLiteral(" = ?");
-            binds << row.value(name);
-        }
-        QSqlQuery query = prepared(m_db, QStringLiteral("UPDATE %1 SET %2 WHERE link = ?").arg(table, sets.join(QStringLiteral(", "))),
-                                   binds << link);
-        if (runQuery(query, "Failed to restore the place:") && table == QLatin1String("history")) history = true;
-    }
-    if (history) reloadHistory();
-    if (const int idx = indexOf(link); idx >= 0) {
-        auto &e = m_displayCache[idx];
-        const LibraryEntry stored = entryForLink(link);
-        e.lastWatchedIndex = stored.lastWatchedIndex;
-        e.lastWatchedLink = stored.lastWatchedLink;
-        e.progress = stored.progress;
-        e.placeCount = stored.placeCount;
-        emit dataChanged(index(idx), index(idx));
-    }
+    if (link.isEmpty() || place.isEmpty()) return;
+    QSqlQuery query = prepared(m_db, "UPDATE shows SET place = ?, place_count = ? WHERE link = ?",
+                               {place.value(QStringLiteral("place")), place.value(QStringLiteral("place_count")), link});
+    if (!runQuery(query, "Failed to restore the place:")) return;
+    reloadHistory();
+    refreshEntry(link);
+}
+
+void Library::refreshEntry(const QString &link) {
+    const int at = indexOf(link);
+    if (at < 0) return;
+    m_displayCache[at] = entryForLink(link);
+    emit dataChanged(index(at), index(at));
 }
 
 void Library::move(const QString &link, int to) {
@@ -1117,127 +1031,101 @@ void Library::move(const QString &link, int to) {
     endMoveRows();
 }
 
+// what an episode goes by: its list's word, its own record, a download of it, else its row
+QString Library::episodeLinkAt(const QString &show, int row) const {
+    if (const auto item = episodeAt(show, row); item && !item->link.isEmpty()) return item->link;
+    const QString link = row < 0 ? QString() : firstValue(m_db,
+        "SELECT link FROM (SELECT link, link LIKE 'row:%' AS late FROM episodes WHERE show_link = ? AND row = ? UNION ALL "
+        "SELECT episode_link, 0 FROM finished_downloads WHERE show_link = ? AND row = ? AND episode_link <> '') ORDER BY late LIMIT 1",
+        {show, row, show, row}).toString();
+    return link.isEmpty() ? rowName(row) : link;
+}
+
+QString Library::saveEpisode(const QString &show, int row, std::optional<double> mark, double seconds, const PlaylistItem *item, const QString &known) {
+    const auto open = item ? nullptr : episodeAt(show, row);
+    if (!item) item = open.data();
+    const QString link = item && !item->link.isEmpty() ? item->link : known.isEmpty() ? episodeLinkAt(show, row) : known;
+    QSqlQuery there = prepared(m_db, QLatin1String("SELECT ") + QLatin1String(Store::kProgress) + QLatin1String(" FROM episodes WHERE show_link = ? AND link = ?"),
+                               {show, link});
+    if (!runQuery(there, "Failed to read an episode:")) return {};
+    const Progress was = there.next() ? Progress::read(there, 0) : Progress();
+    there.finish();
+    int season = item ? item->season : 0;
+    double number = item ? double(item->number) : -1;
+    if (!item) {
+        QSqlQuery file = prepared(m_db, "SELECT season, number FROM finished_downloads WHERE show_link = ? AND episode_link = ?", {show, link});
+        if (file.exec() && file.next()) {
+            season = file.value(0).toInt();
+            number = file.value(1).toDouble();
+        }
+    }
+    QSqlQuery save = prepared(m_db, item ? QLatin1String(kSaveEpisode) + QLatin1String(kDescribeEpisode) : QString::fromLatin1(kSaveEpisode),
+                              QVariantList{show, link, row, season, number, item ? item->name : QString(), item && item->titled,
+                                           item ? item->airedAt : 0, item ? item->thumbnail : QString()}
+                                  + (mark ? Progress::of(*mark, seconds, was.duration) : was).binds());
+    return runQuery(save, "Failed to save an episode:") ? link : QString();
+}
+
 void Library::updateProgress(const QString &link, int lastWatchedIndex, double progress, double duration) {
     if (link.isEmpty() || !std::isfinite(progress)) return;
     const auto list = m_lists.value(link).toStrongRef();
     // an open list's place follows the saved one, though its pointer may look back
     if (list) lastWatchedIndex < 0 ? list->keepNoPlace() : list->keepPlace(lastWatchedIndex);
     // an unchanged progress is not set again, which would lose where a replay stands
-    if (const auto place = list ? list->at(lastWatchedIndex) : nullptr; place && qAbs(place->progress() - progressFraction(progress)) > 1e-9)
+    if (const auto place = list ? list->at(lastWatchedIndex) : nullptr; place && !sameProgress(place->progress(), progressFraction(progress)))
         place->setProgress(progressFraction(progress));
     // back to before the first play, the pointer a mark moved goes too, unless the list plays
     if (list && lastWatchedIndex < 0 && !list->playing) list->setCurrentIndex(-1);
-    const bool keepsHistory = Settings::instance().keepHistory();
-    if (!keepsHistory && !linkExists(link)) return;
+    if (!Settings::instance().keepHistory() && !linkExists(link)) return;
     const int placeCount = list ? list->placeCount(lastWatchedIndex, m_watchedFraction) : -1;
-    // an Undo back to before the first play takes away the place a mark saved
-    if (lastWatchedIndex < 0) {
-        QSqlQuery clear = prepared(m_db, "UPDATE shows SET last_watched_index = -1, progress = 0, place_count = ? "
-                                         "WHERE link = ?", {placeCount, link});
-        if (!runQuery(clear, "Failed to clear the place:")) return;
-        if (const int idx = indexOf(link); idx >= 0) {
-            auto &e = m_displayCache[idx];
-            e.lastWatchedIndex = -1;
-            e.lastWatchedLink.clear();
-            e.progress = 0;
-            e.placeCount = placeCount;
-            emit dataChanged(index(idx), index(idx));
-        }
-        return;
-    }
-    progress = progressFraction(progress);
-    if (!std::isfinite(duration)) duration = 0;
-    const QVariantList binds{lastWatchedIndex, progressPercentage(progress), placeCount, link};
     const bool atomic = m_db.transaction();
-    const QVariantList keys = episodeKeysAt(link, lastWatchedIndex);
-    QSqlQuery episode = prepared(m_db, kSaveEpisode,
-                                 QVariantList{link, lastWatchedIndex, progressPercentage(progress)} + keys);
-    if (!runQuery(episode, "Failed to save episode progress:")) {
+    // an Undo back to before the first play takes away the place a mark saved
+    const QString place = lastWatchedIndex < 0 ? QString() : saveEpisode(link, lastWatchedIndex, progressFraction(progress), duration);
+    QSqlQuery query = prepared(m_db, "UPDATE shows SET place = ?, place_count = ? WHERE link = ?", {place, placeCount, link});
+    if ((lastWatchedIndex >= 0 && place.isEmpty()) || !runQuery(query, "Failed to save the place:")) {
         if (atomic) m_db.rollback();
         return;
     }
-    QSqlQuery query = prepared(m_db, "UPDATE shows SET last_watched_index = ?, progress = ?, place_count = ? "
-                                     "WHERE link = ?", binds);
-    if (!runQuery(query, "Failed to save the place:")) {
-        if (atomic) m_db.rollback();
-        return;
-    }
-    if (query.numRowsAffected() == 0 && m_placeWhileGone.contains(link)) m_placeWhileGone.insert(link, binds);
-
-    // a moved place drops the old episode's length and, with no list to name the new one, its name
-    const auto place = list ? list->at(lastWatchedIndex) : nullptr;
-    QSqlQuery hq = prepared(m_db, "UPDATE history SET duration = CASE WHEN ? > 0 THEN ? "
-                                  "WHEN last_watched_index = ? THEN duration ELSE 0 END, "
-                                  "episode_title = CASE WHEN ? THEN IFNULL(?, '') "
-                                  "WHEN last_watched_index = ? THEN episode_title ELSE '' END, "
-                                  "episode_number = CASE WHEN ? THEN ? WHEN last_watched_index = ? THEN episode_number END, "
-                                  "episode_aired = CASE WHEN ? THEN ? WHEN last_watched_index = ? THEN episode_aired ELSE 0 END, "
-                                  "still = CASE WHEN ? THEN IFNULL(?, '') WHEN last_watched_index = ? THEN still ELSE '' END, "
-                                  "last_watched_index = ?, progress = ?, place_count = ? WHERE link = ?",
-                            {duration, duration, lastWatchedIndex,
-                             bool(place), place ? place->name : QString(), lastWatchedIndex,
-                             bool(place), historyNumber(place.data()), lastWatchedIndex,
-                             bool(place), place && place->titled ? place->airedAt : 0, lastWatchedIndex,
-                             bool(place), place ? place->thumbnail : QString(), lastWatchedIndex,
-                             lastWatchedIndex, progressPercentage(progress), placeCount, link});
-    const bool inHistory = keepsHistory && runQuery(hq, "Failed to save the history place:") && hq.numRowsAffected() > 0;
     if (atomic && !m_db.commit()) {
         logError() << "Library" << "Could not save progress:" << m_db.lastError().text();
         m_db.rollback();
         return;
     }
-    if (inHistory) reloadHistory();
-
-    int idx = indexOf(link);
-    if (idx >= 0) {
-        auto &e = m_displayCache[idx];
-        e.lastWatchedIndex = lastWatchedIndex;
-        // with no list open to name the episode, its row keeps the link saved with it
-        e.lastWatchedLink = !keys.constFirst().toString().isEmpty()
-                                ? keys.constFirst().toString()
-                                : firstValue(m_db, "SELECT episode_link FROM episode_progress WHERE show_link = ? AND episode_index = ?",
-                                             {link, lastWatchedIndex}).toString();
-        e.progress = progress;
-        e.placeCount = placeCount;
-        emit dataChanged(index(idx), index(idx));
-    }
+    if (query.numRowsAffected() > 0) reloadHistory();
+    refreshEntry(link);
 }
 
 // an earlier or passed-over episode takes the place after 30 s, a watched one once watched again
 void Library::updatePlayedProgress(const QString &link, int index, double progress, double duration, bool extra) {
     if (link.isEmpty() || index < 0 || !std::isfinite(progress)) return;
     const bool past = progressFraction(progress) >= m_watchedFraction;
-    const double mark = firstValue(m_db, "SELECT progress FROM episode_progress WHERE show_link = ? AND episode_index = ?",
-                                   {link, index}).toDouble();
-    const double before = progressFromPercentage(mark);
+    const double mark = storedMark(link, {}, index), before = progressFraction(mark);
     const bool watched = before >= m_watchedFraction;
     const QString key = link + QLatin1Char('\n') + QString::number(index);
     // the start reports the old progress, so a watched one counts only after going below the mark
     const bool crossed = past && (!watched || m_playedBelow.contains(key));
     if (!past) m_playedBelow.insert(key);
-    QSqlQuery stored = prepared(m_db, "SELECT last_watched_index, progress FROM shows WHERE link = ? UNION ALL "
-                                      "SELECT last_watched_index, progress FROM history WHERE link = ? LIMIT 1",
-                                {link, link});
     const auto played = episodeAt(link, index);
     // a rewatched episode stays watched, so a look back never moves the place to it
     const bool rewatched = watched && !past;
     // the show's row is set for a folder play too; a start's stored progress keeps a replay's point
-    if (played && qAbs(progressFraction(progress) - before) > 1e-9) {
+    if (played && !sameProgress(progressFraction(progress), before)) {
         played->setProgress(rewatched ? before : progressFraction(progress));
         played->replayedTo = rewatched ? progressFraction(progress) : 0;
     }
     const bool aside = extra || (played && played->extra);
     const bool looked = progressFraction(progress) * duration < 30;
     const auto list = played ? played->parent() : nullptr;
+    const LibraryEntry stored = knownEntry(link);
     bool keepPlace = aside;
     int place = -1;
     // what a jump ahead passes over counts as watched only once the one jumped to is
     QVariantList over;
-    if (!keepPlace && stored.exec() && stored.next()) {
-        place = stored.value(0).toInt();
+    if (!keepPlace && stored.valid) {
+        place = stored.lastWatchedIndex;
         if (list && (index > place || crossed)) over = list->passedOver(place, index, m_watchedFraction);
         if (index == place)
-            keepPlace = !past && progressFromPercentage(stored.value(1).toDouble()) >= m_watchedFraction;
+            keepPlace = !past && stored.progress >= m_watchedFraction;
         else if (index < place || (place >= 0 && !over.isEmpty()))
             keepPlace = !crossed && (watched || looked);
     } else if (!keepPlace && list) {
@@ -1256,10 +1144,7 @@ void Library::updatePlayedProgress(const QString &link, int index, double progre
         }
         updateProgress(link, index, rewatched ? before : progress, duration);
     } else if (!rewatched && (Settings::instance().keepHistory() || linkExists(link))) {
-        QSqlQuery episode = prepared(m_db, kSaveEpisode,
-                                     QVariantList{link, index, mark < 0 && !aside ? mark : progressPercentage(progress)}
-                                         + episodeKeysAt(link, index));
-        runQuery(episode, "Failed to save episode progress:");
+        saveEpisode(link, index, mark < 0 && !aside ? mark : progressFraction(progress), duration);
     }
     // once per play, so a seek back or an A-B loop across the mark adds nothing
     if (!crossed || std::exchange(m_finishCounted, key) == key) return;
@@ -1267,7 +1152,7 @@ void Library::updatePlayedProgress(const QString &link, int index, double progre
     const int ended = m_historyMeta.value(link).ended;
     const bool last = list && list->allWatched(m_watchedFraction)
                       && (ended > 0 || (ended < 0 && list->episodeCount() == 1))
-                      && firstValue(m_db, "SELECT next_at FROM airing WHERE link = ?", {link}).toLongLong()
+                      && firstValue(m_db, "SELECT next_at FROM shows WHERE link = ?", {link}).toLongLong()
                              <= QDateTime::currentSecsSinceEpoch();
     countWatch(link, 0, 0, 0, 1, last ? 1 : 0);
 }
@@ -1299,18 +1184,11 @@ void Library::markEpisodes(const QString &link, const QVariantList &indices, dou
         logError() << "Library" << "Could not start marking episodes:" << m_db.lastError().text();
         return;
     }
-    QSqlQuery episode(m_db);
-    episode.prepare(kSaveEpisode);
-    for (const QVariant &index : indices) {
-        episode.addBindValue(link);
-        episode.addBindValue(index.toInt());
-        episode.addBindValue(markPercentage(progress));
-        for (const QVariant &key : episodeKeysAt(link, index.toInt())) episode.addBindValue(key);
-        if (!runQuery(episode, "Failed to mark an episode:")) {
+    for (const QVariant &index : indices)
+        if (saveEpisode(link, index.toInt(), progress).isEmpty()) {
             m_db.rollback();
             return;
         }
-    }
     if (!m_db.commit()) {
         logError() << "Library" << "Could not mark episodes:" << m_db.lastError().text();
         m_db.rollback();
@@ -1336,11 +1214,11 @@ void Library::reloadFromStore() {
 QList<QPair<QString, double>> Library::localFolderProgress(const QString &folder) const {
     QList<QPair<QString, double>> rows;
     if (folder.isEmpty()) return rows;
-    QSqlQuery query = prepared(m_db, "SELECT path, progress FROM local_progress WHERE folder = ? "
-                                     "ORDER BY last_played_at DESC, rowid DESC", {folder});
+    QSqlQuery query = prepared(m_db, QLatin1String("SELECT path, ") + QLatin1String(Store::kProgress)
+                                         + QLatin1String(" FROM files WHERE folder = ? ORDER BY last_played_at DESC, rowid DESC"), {folder});
     if (!runQuery(query, "Failed to read local progress:")) return rows;
     while (query.next())
-        rows.append({query.value(0).toString(), markFromPercentage(query.value(1).toDouble())});
+        rows.append({query.value(0).toString(), Progress::read(query, 1).mark()});
     return rows;
 }
 
@@ -1348,15 +1226,14 @@ QVariantList Library::watchedFilesUnder(const QString &folder, const QString &pl
     QString root = QDir::cleanPath(folder);
     // a drive's root keeps its slash ("D:/")
     if (!root.endsWith(QLatin1Char('/'))) root += QLatin1Char('/');
-    const double mark = progressPercentage(Settings::instance().watchedFraction());
     QSet<QString> played;
-    QSqlQuery local = prepared(m_db, "SELECT path FROM local_progress WHERE progress >= ?", {mark});
+    QSqlQuery local = prepared(m_db, QLatin1String("SELECT path, ") + QLatin1String(Store::kProgress) + QLatin1String(" FROM files"));
     if (local.exec())
-        while (local.next()) played.insert(QDir::cleanPath(local.value(0).toString()).toLower());
+        while (local.next())
+            if (Progress::read(local, 1).mark() >= m_watchedFraction) played.insert(QDir::cleanPath(local.value(0).toString()).toLower());
     // the episode's own mark decides, however it got it; a file without one counts by its own play
-    QSqlQuery own = prepared(m_db, "SELECT path, (SELECT MAX(e.progress) FROM episode_progress AS e WHERE e.show_link = d.show_link "
-                                   "AND CASE WHEN IFNULL(d.episode_link, '') <> '' THEN e.episode_link = d.episode_link "
-                                   "ELSE e.episode_index = d.episode_index END) FROM finished_downloads AS d ORDER BY path");
+    QSqlQuery own = prepared(m_db, QLatin1String("SELECT d.path, ") + QLatin1String(Store::kEpisodeProgress) + QLatin1String(" FROM finished_downloads d")
+                                       + QLatin1String(Store::kEpisodeOfFile) + QLatin1String("ORDER BY d.path"));
     QVariantList files;
     if (!runQuery(own, "Failed to list watched downloads:")) return files;
     while (own.next()) {
@@ -1364,7 +1241,7 @@ QVariantList Library::watchedFilesUnder(const QString &folder, const QString &pl
         const bool playedOut = played.contains(path.toLower());
         const bool rewatching = !playedOut && path.compare(QDir::cleanPath(playing), Qt::CaseInsensitive) == 0;
         if (!path.startsWith(root, Qt::CaseInsensitive) || rewatching
-            || !(own.value(1).isNull() ? playedOut : own.value(1).toDouble() >= mark)) continue;
+            || !(own.isNull(1) ? playedOut : Progress::read(own, 1).mark() >= m_watchedFraction)) continue;
         if (const QFileInfo info(path); info.isFile()) files.append(QVariantMap{{"path", path}, {"size", info.size()}});
     }
     return files;
@@ -1419,27 +1296,26 @@ QVariantMap Library::watchStats(int days) const {
         return buckets;
     };
     const QVariantList types = grouped(
-        QStringLiteral("WITH kinds AS (SELECT link, COALESCE((SELECT NULLIF(show_type, 0) FROM shows WHERE shows.link = w.link), "
-                       "(SELECT NULLIF(show_type, 0) FROM history WHERE history.link = w.link), w.type) AS type "
-                       "FROM (SELECT show_link AS link, MAX(show_type) AS type FROM watch_time GROUP BY show_link) w) "
-                       "SELECT CASE WHEN provider <> '' THEN IFNULL(kinds.type, 0) WHEN %1 THEN -1 ELSE 0 END AS kind, "
-                       "SUM(seconds) AS spent FROM watch_time LEFT JOIN kinds ON kinds.link = show_link "
-                       "WHERE day >= ? GROUP BY kind HAVING spent > 0 ORDER BY spent DESC").arg(QLatin1String(kLocalRow)),
+        QStringLiteral("SELECT CASE WHEN s.provider <> '' THEN s.show_type WHEN %1 THEN -1 ELSE 0 END AS kind, "
+                       "SUM(w.seconds) AS spent FROM watch_time w LEFT JOIN shows s ON s.link = w.show_link "
+                       "WHERE w.day >= ? GROUP BY kind HAVING spent > 0 ORDER BY spent DESC").arg(QLatin1String(kLocalRow)),
         {QStringLiteral("type"), QStringLiteral("seconds")});
     const QVariantList shows = grouped(QStringLiteral(
-        "SELECT show_link, MAX(title), MAX(provider), SUM(seconds) AS spent, SUM(finished) AS done FROM watch_time "
-        "WHERE day >= ? GROUP BY show_link HAVING spent > 0 OR done > 0 ORDER BY spent DESC, done DESC LIMIT 5"),
+        "SELECT w.show_link, IFNULL(s.title, ''), IFNULL(s.provider, ''), SUM(w.seconds) AS spent, SUM(w.finished) AS done "
+        "FROM watch_time w LEFT JOIN shows s ON s.link = w.show_link "
+        "WHERE w.day >= ? GROUP BY w.show_link HAVING spent > 0 OR done > 0 ORDER BY spent DESC, done DESC LIMIT 5"),
         {QStringLiteral("link"), QStringLiteral("title"), QStringLiteral("provider"), QStringLiteral("seconds"),
          QStringLiteral("finished")});
     const QVariantList sources = grouped(
-        QStringLiteral("SELECT provider, %1 AS local, SUM(seconds) AS spent FROM watch_time WHERE day >= ? "
+        QStringLiteral("SELECT IFNULL(s.provider, ''), %1 AS local, SUM(w.seconds) AS spent FROM watch_time w "
+                       "LEFT JOIN shows s ON s.link = w.show_link WHERE w.day >= ? "
                        "GROUP BY 1, 2 HAVING spent > 0 ORDER BY spent DESC").arg(QLatin1String(kLocalRow)),
         {QStringLiteral("provider"), QStringLiteral("local"), QStringLiteral("seconds")});
     // a show starts on its first day of 5 minutes or a finished episode, if not played before
     const QVariant started = since.isEmpty() ? QVariant(0) : firstValue(m_db,
         "SELECT COUNT(*) FROM (SELECT show_link, MIN(day) AS first FROM (SELECT show_link, day FROM watch_time "
         "GROUP BY show_link, day HAVING SUM(seconds) >= 300 OR SUM(finished) > 0) GROUP BY show_link) s WHERE first >= ? "
-        "AND NOT EXISTS (SELECT 1 FROM episode_progress WHERE episode_progress.show_link = s.show_link "
+        "AND NOT EXISTS (SELECT 1 FROM episodes WHERE episodes.show_link = s.show_link "
         "AND last_played_at > 0 AND last_played_at < CAST(strftime('%s', s.first, '-1 day') AS INTEGER))",
         {std::max(from, since)});
     QDate first = QDate::fromString(since, Qt::ISODate);
@@ -1462,25 +1338,27 @@ void Library::addWatchTime(const QString &link, double seconds, double content, 
     countWatch(link, seconds, content, skipped, 0, 0);
 }
 
+void Library::nameShow(const QString &link, const QString &title, const QString &provider, const QString &cover, int type) {
+    QSqlQuery query = prepared(m_db,
+        "INSERT INTO shows (link, title, provider, cover, show_type) VALUES (?, ?, ?, ?, ?) ON CONFLICT(link) DO UPDATE SET "
+        "title = CASE WHEN title = '' THEN excluded.title ELSE title END, "
+        "provider = CASE WHEN provider = '' THEN excluded.provider ELSE provider END, "
+        "cover = CASE WHEN cover = '' THEN excluded.cover ELSE cover END, "
+        "show_type = CASE show_type WHEN 0 THEN excluded.show_type ELSE show_type END",
+        {link, title, provider, cover, type});
+    runQuery(query, "Failed to name a show:");
+}
+
 void Library::countWatch(const QString &link, double seconds, double content, double skipped, int finished,
                          int completed) {
     if (link.isEmpty() || !Settings::instance().keepStatistics()) return;
-    HistoryMeta meta = m_historyMeta.value(link);
-    if (meta.title.isEmpty()) {
-        const LibraryEntry known = historyEntry(link);
-        meta.title = known.title;
-        meta.provider = known.provider;
-    }
-    if (meta.type == 0)
-        meta.type = firstValue(m_db, "SELECT show_type FROM shows WHERE link = ? AND show_type > 0 UNION ALL "
-                                     "SELECT show_type FROM history WHERE link = ? AND show_type > 0", {link, link}).toInt();
+    const HistoryMeta meta = m_historyMeta.value(link);
     const QDateTime now = QDateTime::currentDateTime();
+    nameShow(link, meta.title, meta.provider, meta.cover, meta.type);
     QSqlQuery query = prepared(m_db, QLatin1String(
-        "INSERT INTO watch_time (day, hour, show_link, title, provider, show_type, seconds, content_seconds, "
-        "skipped_seconds, finished, completed) VALUES (?, ?, ?, IFNULL(?, ''), IFNULL(?, ''), ?, ?, ?, ?, ?, ?)")
-        + QLatin1String(kAddWatchTime),
-        {now.date().toString(Qt::ISODate), now.time().hour(), link, meta.title, meta.provider, meta.type,
-         seconds, content, skipped, finished, completed});
+        "INSERT INTO watch_time (day, hour, show_link, seconds, content_seconds, skipped_seconds, finished, completed) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?)") + QLatin1String(kAddWatchTime),
+        {now.date().toString(Qt::ISODate), now.time().hour(), link, seconds, content, skipped, finished, completed});
     if (runQuery(query, "Failed to count watch time:")) emit watchTimeChanged();
 }
 
@@ -1504,21 +1382,22 @@ int Library::trashFiles(const QStringList &paths, bool quiet) {
     return int(moved.size());
 }
 
-void Library::updateLocalProgress(const QString &path, const QString &folder, double progress) {
+void Library::updateLocalProgress(const QString &path, const QString &folder, double mark, double duration) {
     if (path.isEmpty() || folder.isEmpty() || !Settings::instance().keepHistory()) return;
+    const qint64 known = firstValue(m_db, "SELECT duration FROM files WHERE path = ?", {path}).toLongLong();
     QSqlQuery query = prepared(m_db,
-        "INSERT INTO local_progress (path, folder, progress, last_played_at) "
-        "VALUES (?, ?, ?, strftime('%s','now')) "
-        "ON CONFLICT(path) DO UPDATE SET folder = excluded.folder, progress = excluded.progress, "
-        "                                last_played_at = excluded.last_played_at",
-        {path, folder, markPercentage(progress)});
+        "INSERT INTO files (path, folder, last_played_at, watched, position, duration, uncounted) "
+        "VALUES (?, ?, strftime('%s','now'), ?, ?, ?, ?) ON CONFLICT(path) DO UPDATE SET folder = excluded.folder, "
+        "watched = excluded.watched, position = excluded.position, duration = excluded.duration, uncounted = excluded.uncounted, "
+        "last_played_at = excluded.last_played_at",
+        QVariantList{path, folder} + Progress::of(mark, duration, known).binds());
     runQuery(query, "Failed to save local progress:");
 }
 
 void Library::forgetLocalProgress(const QStringList &paths) {
     if (paths.isEmpty()) return;
     QSqlQuery query(m_db);
-    query.prepare("DELETE FROM local_progress WHERE path = ?");
+    query.prepare("DELETE FROM files WHERE path = ?");
     query.addBindValue(QVariantList(paths.cbegin(), paths.cend()));
     if (!query.execBatch()) {
         logError() << "Library" << "Failed to forget local progress:" << query.lastError().text();
@@ -1543,9 +1422,7 @@ void Library::recordHistory(const QString &link, int playedIndex, const QString 
     const HistoryMeta meta = m_historyMeta.value(link);
     const auto list = m_lists.value(link).toStrongRef();
     // a look back or ahead or an extra leaves History on the saved place, as each leaves Continue
-    const QVariant saved = firstValue(m_db, "SELECT last_watched_index FROM shows WHERE link = ? UNION ALL "
-                                            "SELECT last_watched_index FROM history WHERE link = ? LIMIT 1", {link, link});
-    const int place = saved.isNull() ? -1 : saved.toInt();
+    const int place = knownEntry(link).lastWatchedIndex;
     const auto played = list ? list->at(playedIndex) : nullptr;
     const bool extra = played && played->extra;
     // a jump ahead takes the place once it is more than a look (updatePlayedProgress)
@@ -1553,53 +1430,31 @@ void Library::recordHistory(const QString &link, int playedIndex, const QString 
                       && (place > playedIndex || extra || (place < playedIndex && !list->passedOver(place, playedIndex, m_watchedFraction).isEmpty()));
     // an extra alone starts no History row, since it never holds the place
     if (extra && !peek) return;
-    const int lastWatchedIndex = peek ? place : playedIndex;
-    const auto episode = list ? list->at(lastWatchedIndex) : nullptr;
-    const QString episodeTitle = peek ? episode->name : playedTitle;
-    const QVariant number = historyNumber(episode.data());
-    const qint64 aired = episode && episode->titled ? episode->airedAt : 0;
     const bool atomic = m_db.transaction();
-    QSqlQuery q = prepared(m_db,
-        "INSERT INTO history "
-        "(link, title, cover, provider, last_watched_index, total_episodes, episode_title, last_played_at, "
-        " place_count, episode_number, episode_aired, show_type, still) "
-        "VALUES (?, ?, ?, ?, ?, ?, IFNULL(?, ''), strftime('%s','now'), ?, ?, ?, ?, IFNULL(?, '')) "
-        "ON CONFLICT(link) DO UPDATE SET "
-        "  duration = CASE WHEN last_watched_index = excluded.last_watched_index THEN duration ELSE 0 END,"
-        "  progress = CASE WHEN last_watched_index = excluded.last_watched_index THEN progress"
-        "    ELSE IFNULL((SELECT progress FROM episode_progress WHERE show_link = excluded.link"
-        "                 AND episode_index = excluded.last_watched_index), 0) END,"
-        "  title = CASE WHEN excluded.title != '' THEN excluded.title ELSE title END,"
-        "  cover = CASE WHEN excluded.cover != '' THEN excluded.cover ELSE cover END,"
-        "  provider = CASE WHEN excluded.provider != '' THEN excluded.provider ELSE provider END,"
-        "  total_episodes = CASE WHEN excluded.total_episodes > 0 THEN excluded.total_episodes ELSE total_episodes END,"
-        "  last_watched_index = excluded.last_watched_index,"
-        "  episode_title = excluded.episode_title,"
-        "  last_played_at = excluded.last_played_at,"
-        "  place_count = excluded.place_count,"
-        "  episode_number = excluded.episode_number,"
-        "  episode_aired = excluded.episode_aired,"
-        "  still = excluded.still,"
-        "  hidden = 0,"
-        "  show_type = CASE WHEN excluded.show_type <> 0 THEN excluded.show_type ELSE show_type END",
-        {link, meta.title, meta.cover, meta.provider, lastWatchedIndex, meta.total, episodeTitle,
-         list ? list->placeCount(lastWatchedIndex, m_watchedFraction) : -1, number, aired,
-         meta.type, episode ? episode->thumbnail : QString()});
-    if (!runQuery(q, "Failed to record History:")) {
-        if (atomic) m_db.rollback();
-        return;
-    }
-    auto stamp = prepared(m_db, "INSERT INTO episode_progress(show_link,episode_index,progress,last_played_at,"
-        "episode_link,episode_number) VALUES(?,?,0,strftime('%s','now'),IFNULL(?, ''),IFNULL(?, '')) "
-        "ON CONFLICT(show_link,episode_index) DO UPDATE SET last_played_at=excluded.last_played_at, "
-        "episode_link=CASE WHEN excluded.episode_link <> '' THEN excluded.episode_link ELSE episode_link END, "
-        "episode_number=CASE WHEN excluded.episode_link <> '' THEN excluded.episode_number ELSE episode_number END",
-        QVariantList{link, playedIndex} + episodeKeysAt(link, playedIndex));
-    if (!runQuery(stamp, "Failed to record episode history:") && atomic) {
-        m_db.rollback();
-        return;
-    }
-    if (atomic && !m_db.commit()) {
+    const auto run = [this](const QString &sql, const QVariantList &binds) {
+        QSqlQuery query = prepared(m_db, sql, binds);
+        return runQuery(query, "Failed to record History:");
+    };
+    const QString episode = saveEpisode(link, playedIndex, std::nullopt);
+    bool ok = !episode.isEmpty()
+              && run(QStringLiteral("UPDATE episodes SET last_played_at = strftime('%s','now'), title = CASE WHEN ? THEN ? ELSE title END "
+                                    "WHERE show_link = ? AND link = ?"), {!played && !playedTitle.isEmpty(), playedTitle, link, episode});
+    // a library show keeps the name, picture and type it was added with
+    ok = ok && run(QStringLiteral(
+        "INSERT INTO shows (link, title, cover, provider, show_type, total_episodes, last_played_at) "
+        "VALUES (?, ?, ?, ?, ?, ?, strftime('%s','now')) ON CONFLICT(link) DO UPDATE SET "
+        "title = CASE WHEN excluded.title <> '' AND (library_type < 0 OR title = '') THEN excluded.title ELSE title END, "
+        "cover = CASE WHEN excluded.cover <> '' AND (library_type < 0 OR cover = '') THEN excluded.cover ELSE cover END, "
+        "provider = CASE WHEN excluded.provider <> '' AND (library_type < 0 OR provider = '') THEN excluded.provider ELSE provider END, "
+        "show_type = CASE WHEN excluded.show_type <> 0 AND (library_type < 0 OR show_type = 0) THEN excluded.show_type ELSE show_type END, "
+        "total_episodes = CASE WHEN excluded.total_episodes > 0 AND (library_type < 0 OR excluded.total_episodes > total_episodes) "
+        "THEN excluded.total_episodes ELSE total_episodes END, "
+        "last_played_at = excluded.last_played_at, hidden = 0"),
+        {link, meta.title, meta.cover, meta.provider, meta.type, meta.total});
+    if (ok && !peek)
+        ok = run(QStringLiteral("UPDATE shows SET place = ?, place_count = ? WHERE link = ?"),
+                 {episode, list ? list->placeCount(playedIndex, m_watchedFraction) : -1, link});
+    if (atomic && (!ok || !m_db.commit())) {
         logError() << "Library" << "Could not record history:" << m_db.lastError().text();
         m_db.rollback();
         return;
@@ -1607,16 +1462,15 @@ void Library::recordHistory(const QString &link, int playedIndex, const QString 
     // a first play in the middle passes over those before it, as a jump ahead does
     if (place < 0 && list) setPassedOver(link, *list, list->passedOver(-1, playedIndex, m_watchedFraction), false);
     reloadHistory();
+    refreshEntry(link);
     emit marksChanged();
 }
 
 // History only hides rows, which keep Last played and sync's place; a play shows them again
 QVariantList Library::clearHistory() {
-    QVariantList rows;
-    for (const QVariant &row : rowsOf(QStringLiteral("history")))
-        if (row.toMap().value(QStringLiteral("hidden")).toInt() == 0) rows.append(row);
+    const QVariantList rows = rowsWhere(QStringLiteral("shows"), QStringLiteral("last_played_at > 0 AND hidden = 0"));
     QSqlQuery q(m_db);
-    if (!q.exec("UPDATE history SET hidden = 1 WHERE hidden = 0")) return {};
+    if (!q.exec("UPDATE shows SET hidden = 1 WHERE last_played_at > 0 AND hidden = 0")) return {};
     m_history.clear();
     emit ongoingChanged();
     return rows;
@@ -1626,8 +1480,8 @@ QVariantList Library::removeFromHistory(const QStringList &links) {
     QVariantList rows;
     for (const QString &link : links) {
         if (link.isEmpty()) continue;
-        const QVariantList found = rowsOf(QStringLiteral("history"), link);
-        QSqlQuery q = prepared(m_db, "UPDATE history SET hidden = 1 WHERE link = ? AND hidden = 0", {link});
+        const QVariantList found = rowsWhere(QStringLiteral("shows"), QStringLiteral("link = ? AND last_played_at > 0"), {link});
+        QSqlQuery q = prepared(m_db, "UPDATE shows SET hidden = 1 WHERE link = ? AND last_played_at > 0 AND hidden = 0", {link});
         if (!q.exec() || q.numRowsAffected() <= 0) continue;
         rows += found;
         m_history.removeLink(link);
@@ -1648,12 +1502,25 @@ bool Library::dropRows(QVariantMap &dropped, const char *table, const QString &w
     return true;
 }
 
-bool Library::finishDrop(const QVariantMap &dropped, bool ok) {
+bool Library::finishDrop(QVariantMap &dropped, bool ok) {
+    // a show nothing kept needs any more goes too, and comes back with what is put back
+    if (ok) {
+        const QString which = QString::fromLatin1(Store::kUnreferenced);
+        QVariantList shows = dropped.value(QStringLiteral("history")).toList();
+        QSet<QString> held;
+        for (const QVariant &row : std::as_const(shows)) held.insert(row.toMap().value(QStringLiteral("link")).toString());
+        if (!dropped.isEmpty())
+            for (const QVariant &row : rowsWhere(QStringLiteral("shows"), which))
+                if (!held.contains(row.toMap().value(QStringLiteral("link")).toString())) shows << row;
+        QSqlQuery drop(m_db);
+        ok = drop.exec(QStringLiteral("DELETE FROM shows WHERE ") + which);
+        if (!shows.isEmpty()) dropped.insert(QStringLiteral("history"), shows);
+    }
     if (ok && m_db.commit()) {
         reread(dropped);
         return true;
     }
-    if (ok) logError() << "Library" << "Could not delete:" << m_db.lastError().text();
+    logError() << "Library" << "Could not delete:" << m_db.lastError().text();
     m_db.rollback();
     return false;
 }
@@ -1663,29 +1530,26 @@ QVariantMap Library::dropHistory(const QStringList &ids, qint64 before) {
     if (!m_db.transaction()) return {};
     QVariantMap dropped;
     bool ok = true;
-    const auto dropMarks = [&](const QString &which, const QVariantList &binds) {
-        const QString marks = QStringLiteral("show_link NOT IN (SELECT link FROM shows) AND ") + which;
-        ok = ok && dropRows(dropped, "sync_state", QStringLiteral("episode_link IN (SELECT episode_link FROM episode_progress "
-                                                                  "WHERE episode_link <> '' AND %1)").arg(marks), binds)
-             && dropRows(dropped, "episode_progress", marks, binds);
+    const auto drop = [&](const QString &marksOf, const QVariantList &markBinds, const QString &shows, const QString &files, const QVariantList &binds) {
+        const QString marks = QStringLiteral("show_link NOT IN (SELECT link FROM shows WHERE library_type >= 0) AND ") + marksOf;
+        ok = ok && dropRows(dropped, "sync_state", QStringLiteral("episode_link IN (SELECT link FROM episodes WHERE %1)").arg(marks), markBinds)
+             && dropRows(dropped, "episodes", marks, markBinds) && dropRows(dropped, "files", files, binds);
+        const QString played = QStringLiteral("last_played_at > 0 AND ") + shows;
+        const QVariantList rows = rowsWhere(QStringLiteral("shows"), played, binds);
+        if (!rows.isEmpty()) dropped.insert(QStringLiteral("history"), dropped.value(QStringLiteral("history")).toList() + rows);
+        QSqlQuery outside = prepared(m_db, QLatin1String(Store::kForgetPlay) + QLatin1String("library_type < 0 AND ") + played, binds);
+        QSqlQuery library = prepared(m_db, QStringLiteral("UPDATE shows SET last_played_at = 0, hidden = 0 WHERE ") + played, binds);
+        ok = ok && runQuery(outside, "Failed to delete History:") && runQuery(library, "Failed to delete History:");
     };
-    if (!ids.isEmpty()) {
-        for (const QString &id : ids) {
-            dropMarks(QStringLiteral("show_link = ?"), {id});
-            ok = ok && dropRows(dropped, "history", QStringLiteral("link = ?"), {id})
-                 && dropRows(dropped, "local_progress", QStringLiteral("path = ?"), {id});
-        }
-    } else if (before > 0) {
+    for (const QString &id : ids)
+        drop(QStringLiteral("show_link = ?"), {id}, QStringLiteral("link = ?"), QStringLiteral("path = ?"), {id});
+    if (ids.isEmpty() && before > 0)
         // a mark without a play has no time (0), so it is never old
-        dropMarks(QStringLiteral("(show_link IN (SELECT link FROM history WHERE last_played_at < ?) OR "
-                                 "(show_link NOT IN (SELECT link FROM history) AND last_played_at BETWEEN 1 AND ?))"),
-                  {before, before});
-        ok = ok && dropRows(dropped, "history", QStringLiteral("last_played_at < ?"), {before})
-             && dropRows(dropped, "local_progress", QStringLiteral("last_played_at < ?"), {before});
-    } else {
-        dropMarks(QStringLiteral("1"), {});
-        ok = ok && dropRows(dropped, "history", QStringLiteral("1")) && dropRows(dropped, "local_progress", QStringLiteral("1"));
-    }
+        drop(QStringLiteral("(show_link IN (SELECT link FROM shows WHERE last_played_at BETWEEN 1 AND ?) OR "
+                            "(show_link NOT IN (SELECT link FROM shows WHERE last_played_at > 0) AND last_played_at BETWEEN 1 AND ?))"),
+             {before - 1, before}, QStringLiteral("last_played_at < ?"), QStringLiteral("last_played_at < ?"), {before});
+    else if (ids.isEmpty())
+        drop(QStringLiteral("1"), {}, QStringLiteral("1"), QStringLiteral("1"), {});
     return finishDrop(dropped, ok) ? dropped : QVariantMap();
 }
 
@@ -1704,48 +1568,44 @@ QVariantMap Library::dropShow(const QString &asked) {
     const QString link = rowLink(asked);
     if (link.isEmpty() || !m_db.transaction()) return {};
     QVariantMap dropped;
-    const QVariantList place = rowsOf(QStringLiteral("shows"), link), marks = [&] {
-        QSqlQuery read = prepared(m_db, "SELECT * FROM episode_progress WHERE show_link = ?", {link});
-        return read.exec() ? records(read) : QVariantList();
-    }();
-    bool ok = dropRows(dropped, "sync_state", QStringLiteral("episode_link IN (SELECT episode_link FROM episode_progress "
-                                                             "WHERE episode_link <> '' AND show_link = ?)"), {link})
-              && dropRows(dropped, "history", QStringLiteral("link = ?"), {link})
+    const QVariantList show = rowsWhere(QStringLiteral("shows"), QStringLiteral("link = ?"), {link}),
+                       marks = rowsWhere(QStringLiteral("episodes"), QStringLiteral("show_link = ?"), {link});
+    bool ok = dropRows(dropped, "sync_state", QStringLiteral("episode_link IN (SELECT link FROM episodes WHERE show_link = ?)"), {link})
               && dropRows(dropped, "watch_time", QStringLiteral("show_link = ?"), {link})
               && dropRows(dropped, "notes", QStringLiteral("show_link = ?"), {link})
               && dropRows(dropped, "photos", QStringLiteral("show_link = ?"), {link})
               && dropRows(dropped, "stickers", QStringLiteral("why = ? AND kind = 'season'"), {link});
     // the phone learns of it by marks at zero, which a later start drops
     const bool shared = firstValue(m_db, "SELECT 1 FROM mangayomi_rows WHERE show = ? AND entity = 'chapters' LIMIT 1", {link}).toBool();
-    QSqlQuery unmark = prepared(m_db, shared ? "UPDATE episode_progress SET progress = 0, last_played_at = 1 WHERE show_link = ?"
-                                             : "DELETE FROM episode_progress WHERE show_link = ?", {link});
-    QSqlQuery unplace = prepared(m_db, "UPDATE shows SET last_watched_index = -1, progress = 0, place_count = -1 WHERE link = ?", {link});
+    QSqlQuery unmark = prepared(m_db, shared ? "UPDATE episodes SET watched = 0, position = 0, uncounted = 0, last_played_at = 1 WHERE show_link = ?"
+                                             : "DELETE FROM episodes WHERE show_link = ?", {link});
+    QSqlQuery unplace = prepared(m_db, QLatin1String(Store::kForgetPlay) + QLatin1String("link = ?"), {link});
     ok = ok && runQuery(unmark, "Failed to delete a show's marks:") && runQuery(unplace, "Failed to clear the place:");
     // a show never played has a row and zeroed marks, which are nothing to forget
-    const bool kept = !dropped.isEmpty() || std::ranges::any_of(marks, [](const QVariant &row) {
-        const QVariantMap mark = row.toMap();
-        return mark.value(QStringLiteral("progress")).toDouble() != 0 || mark.value(QStringLiteral("last_played_at")).toLongLong() > 1;
-    }) || std::ranges::any_of(place, [](const QVariant &row) {
-        const QVariantMap show = row.toMap();
-        return show.value(QStringLiteral("last_watched_index")).toInt() >= 0 || show.value(QStringLiteral("progress")).toDouble() > 0;
-    });
-    if (kept && !marks.isEmpty()) dropped.insert(QStringLiteral("episode_progress"), marks);
-    if (kept && !place.isEmpty()) dropped.insert(QStringLiteral("place"), place);
+    const auto any = [](const QVariantList &rows, const QStringList &names) {
+        return std::ranges::any_of(rows, [&](const QVariant &row) {
+            const QVariantMap one = row.toMap();
+            return std::ranges::any_of(names, [&](const QString &name) { return one.value(name).toLongLong() != 0; })
+                   || one.value(QStringLiteral("last_played_at")).toLongLong() > 1 || !one.value(QStringLiteral("place")).toString().isEmpty();
+        });
+    };
+    if (!dropped.isEmpty() || any(marks, {QStringLiteral("watched"), QStringLiteral("position"), QStringLiteral("uncounted")}) || any(show, {})) {
+        if (!marks.isEmpty()) dropped.insert(QStringLiteral("episodes"), marks);
+        if (!show.isEmpty()) dropped.insert(QStringLiteral("history"), show);
+    }
     return finishDrop(dropped, ok) ? dropped : QVariantMap();
 }
 
 void Library::putBack(const QVariantMap &dropped) {
     // the stickers first, or the watched time that earned them earns them anew
-    for (const char *table : {"stickers", "history", "episode_progress", "local_progress", "sync_state", "watch_time", "notes", "photos"})
+    for (const char *table : {"stickers", "history", "episodes", "files", "sync_state", "watch_time", "notes", "photos"})
         restoreRows(QLatin1String(table), dropped.value(QLatin1String(table)).toList());
-    for (const QVariant &row : dropped.value(QStringLiteral("place")).toList())
-        restorePlace(row.toMap().value(QStringLiteral("link")).toString(), {{QStringLiteral("shows"), row}});
     reread(dropped);
 }
 
 void Library::reread(const QVariantMap &rows) {
     if (rows.contains(QStringLiteral("watch_time")) || rows.contains(QStringLiteral("stickers"))) emit watchTimeChanged();
-    static constexpr std::pair<const char *, const char *> kShows[] = {{"history", "link"}, {"episode_progress", "show_link"}, {"place", "link"}};
+    static constexpr std::pair<const char *, const char *> kShows[] = {{"history", "link"}, {"episodes", "show_link"}};
     QStringList shows;
     for (const auto &[table, column] : kShows)
         for (const QVariant &row : rows.value(QLatin1String(table)).toList())
@@ -1756,6 +1616,7 @@ void Library::reread(const QVariantMap &rows) {
 }
 
 void Library::rereadAll() {
+    Choices::instance().open(m_db);
     emit historyLimitChanged();
     emit watchTimeChanged();
     rereadLists(m_lists.keys());
@@ -1792,32 +1653,28 @@ void Library::rereadLists(const QStringList &shows) {
 
 QString Library::titleOf(const QString &link) const {
     if (const QString title = m_historyMeta.value(link).title; !title.isEmpty()) return title;
-    return firstValue(m_db, "SELECT title FROM shows WHERE link = ? AND title <> '' UNION ALL "
-                            "SELECT title FROM history WHERE link = ? AND title <> '' UNION ALL "
-                            "SELECT title FROM watch_time WHERE show_link = ? AND title <> '' LIMIT 1", {link, link, link}).toString();
+    return firstValue(m_db, "SELECT title FROM shows WHERE link = ?", {link}).toString();
 }
 
-static QVariant markOf(const QSqlDatabase &db, const QString &showLink, const QString &episodeLink, int index) {
-    return firstValue(db, "SELECT MAX(progress) FROM episode_progress WHERE show_link = ? "
-                          "AND CASE WHEN ? <> '' THEN episode_link = ? ELSE episode_index = ? END",
-                      {showLink, episodeLink, episodeLink, index});
+std::optional<double> Library::markOf(const QString &showLink, const QString &episodeLink, int index) const {
+    QSqlQuery query = prepared(m_db, QLatin1String("SELECT ") + QLatin1String(Store::kProgress) + QLatin1String(" FROM episodes WHERE show_link = ? AND link = ?"),
+                               {showLink, episodeLink.isEmpty() ? episodeLinkAt(showLink, index) : episodeLink});
+    return runQuery(query, "Failed to read a mark:") && query.next() ? std::optional(Progress::read(query, 0).mark()) : std::nullopt;
 }
 
 double Library::episodeProgress(const QString &showLink, const QString &episodeLink, int index) const {
-    const QVariant mark = markOf(m_db, showLink, episodeLink, index);
-    return mark.isNull() ? -1 : progressFromPercentage(mark.toDouble());
+    const std::optional<double> mark = markOf(showLink, episodeLink, index);
+    return mark ? progressFraction(*mark) : -1;
 }
 
 double Library::storedMark(const QString &showLink, const QString &episodeLink, int index) const {
-    return markFromPercentage(markOf(m_db, showLink, episodeLink, index).toDouble());
+    return markOf(showLink, episodeLink, index).value_or(0);
 }
 
 bool Library::markOne(const QString &link, int row, bool extra, bool watched, bool onward) {
     if (link.isEmpty() || row < 0 || !(Settings::instance().keepHistory() || linkExists(link))) return false;
     const auto list = openList(link);
-    const QVariant saved = firstValue(m_db, "SELECT last_watched_index FROM shows WHERE link = ? UNION ALL "
-                                            "SELECT last_watched_index FROM history WHERE link = ? LIMIT 1", {link, link});
-    const int place = list ? list->placeIndex() : saved.isNull() ? -1 : saved.toInt();
+    const int place = list ? list->placeIndex() : knownEntry(link).lastWatchedIndex;
     if (!extra && (row == place || (watched && onward && row > place))) updateProgress(link, row, watched ? 1 : 0);
     // the place alone would still count one before it
     markEpisodes(link, {row}, watched ? 1 : !extra && row < place ? -1 : 0);
@@ -1830,10 +1687,8 @@ QVariantList Library::setHistoryLimit(int limit) {
     limit = qMax(0, limit);
     QVariantList dropped;
     if (limit > 0) {
-        QSqlQuery over = prepared(m_db, QLatin1String("SELECT * ") + QLatin1String(Store::kHistoryPastLimit), {limit, limit});
-        if (!runQuery(over, "Failed to read the history past its limit:")) return {};
-        dropped = records(over);
-        QSqlQuery drop = prepared(m_db, QLatin1String("DELETE ") + QLatin1String(Store::kHistoryPastLimit), {limit, limit});
+        dropped = rowsWhere(QStringLiteral("shows"), QString::fromLatin1(Store::kPastLimit), {limit, limit});
+        QSqlQuery drop = prepared(m_db, QLatin1String(Store::kForgetPlay) + QLatin1String(Store::kPastLimit), {limit, limit});
         if (!runQuery(drop, "Failed to shorten the history:")) return {};
     }
     if (limit != historyLimit()) {
@@ -1844,63 +1699,26 @@ QVariantList Library::setHistoryLimit(int limit) {
     return dropped;
 }
 
-LibraryEntry Library::historyEntry(const QString &link) const {
-    LibraryEntry e;
-    QSqlQuery q = prepared(m_db, QLatin1String("SELECT title, cover, provider, last_watched_index, total_episodes, progress, "
-                                               "show_type") + placeColumns("history") + QLatin1String("FROM history WHERE link = ?"),
-                           {link});
-    if (q.exec() && q.next()) {
-        e.link = link;
-        e.title = q.value(0).toString();
-        e.cover = q.value(1).toString();
-        e.provider = q.value(2).toString();
-        e.lastWatchedIndex = q.value(3).toInt();
-        e.totalEpisodes = q.value(4).toInt();
-        e.progress = progressFromPercentage(q.value(5).toDouble());
-        e.showType = q.value(6).toInt();
-        e.lastWatchedLink = q.value(7).toString();
-        e.placeNumber = placeNumber(q.value(8));
-        e.placeSeason = placeSeason(q.value(8));
-        e.valid = true;
-    }
-    return e;
+bool Library::describe(const QString &link, const char *column, const QVariant &value) {
+    QSqlQuery query = prepared(m_db, QStringLiteral("UPDATE shows SET %1 = ? WHERE link = ? AND %1 IS NOT ?").arg(QLatin1String(column)),
+                               {value, link, value});
+    if (!runQuery(query, "Failed to update a show:") || query.numRowsAffected() <= 0) return false;
+    reloadHistory();
+    refreshEntry(link);
+    return linkExists(link);
 }
 
 void Library::updateShowCover(const QString &link, const QString &cover) {
     // a search result or a site without posters would blank the card
-    if (cover.isEmpty()) return;
-    QSqlQuery played = prepared(m_db, "UPDATE history SET cover = ? WHERE link = ? AND cover IS NOT ?", {cover, link, cover});
-    if (runQuery(played, "Failed to update History's cover:") && played.numRowsAffected() > 0) reloadHistory();
-    QSqlQuery query = prepared(m_db, "UPDATE shows SET cover = ? WHERE link = ? AND cover IS NOT ?", {cover, link, cover});
-    if (!runQuery(query, "Failed to update show cover:") || query.numRowsAffected() <= 0) return;
-    int idx = indexOf(link);
-    if (idx >= 0) {
-        m_displayCache[idx].cover = cover;
-        emit dataChanged(index(idx), index(idx));
-    }
-    emit libraryChanged();
+    if (!cover.isEmpty() && describe(link, "cover", cover)) emit libraryChanged();
 }
 
 void Library::updateShowType(const QString &link, int type) {
-    if (type == 0) return;
-    QSqlQuery query = prepared(m_db, "UPDATE shows SET show_type = ? WHERE link = ? AND show_type = 0", {type, link});
-    if (!runQuery(query, "Failed to update show type:") || query.numRowsAffected() <= 0) return;
-    if (const int idx = indexOf(link); idx >= 0) {
-        m_displayCache[idx].showType = type;
-        emit dataChanged(index(idx), index(idx));
-    }
+    if (type != 0 && knownEntry(link).showType == 0) describe(link, "show_type", type);
 }
 
 void Library::updateShowTitle(const QString &link, const QString &title) {
-    if (title.isEmpty()) return;
-    QSqlQuery played = prepared(m_db, "UPDATE history SET title = ? WHERE link = ? AND title IS NOT ?", {title, link, title});
-    if (runQuery(played, "Failed to update History's title:") && played.numRowsAffected() > 0) reloadHistory();
-    QSqlQuery query = prepared(m_db, "UPDATE shows SET title = ? WHERE link = ? AND title IS NOT ?", {title, link, title});
-    if (!runQuery(query, "Failed to update show title:") || query.numRowsAffected() <= 0) return;
-    if (const int idx = indexOf(link); idx >= 0) {
-        m_displayCache[idx].title = title;
-        emit dataChanged(index(idx), index(idx));
-    }
+    if (!title.isEmpty()) describe(link, "title", title);
 }
 
 EpisodeCount::EpisodeCount(const QString &link, int total, const PlaylistItem *list) : link(link), total(total) {
@@ -1914,8 +1732,12 @@ EpisodeCount::EpisodeCount(const QString &link, int total, const PlaylistItem *l
             continue;
         }
         if (item->preview) continue;
-        newest = item->titled ? QString() : item->seasonNumber();
-        if (item->titled) label = item->name;
+        if (item->titled) {
+            label = item->name;
+        } else {
+            newestSeason = item->season;
+            newestNumber = item->number;
+        }
         break;
     }
 }
@@ -1945,7 +1767,7 @@ QVariantList Library::changeLibraryType(const QString &asked, int libraryType) {
     const int oldLibraryType = libraryTypeOf(link);
     if (oldLibraryType < 0 || oldLibraryType == libraryType) return {};
 
-    const QVariantList before = rowsOf(QStringLiteral("shows"), link);
+    const QVariantList before = rowsWhere(QStringLiteral("shows"), QStringLiteral("link = ?"), {link});
     const int oldIndex = indexOf(link);
     QSqlQuery update = prepared(m_db, "UPDATE shows SET library_type = ?, sort_order = "
                                       "(SELECT IFNULL(MAX(sort_order), -1) + 1 FROM shows WHERE library_type = ?) "
@@ -1978,10 +1800,7 @@ QVariantList Library::changeLibraryType(const QString &asked, int libraryType) {
     return before;
 }
 
-int Library::libraryTypeOf(const QString &link) const {
-    const QVariant type = firstValue(m_db, "SELECT library_type FROM shows WHERE link = ?", {rowLink(link)});
-    return type.isValid() ? type.toInt() : -1;
-}
+int Library::libraryTypeOf(const QString &link) const { return libraryTypeIn(rowLink(link)); }
 
 static QThreadPool &countPool() {
     static QThreadPool pool;
@@ -2027,7 +1846,7 @@ void Library::fetchEpisodeCount(const QString &link, const QString &providerName
             relink(asked, count.link);
             updateShowType(count.link, type);
             if (scheduled && count.total > 0 && next) applyAiringTimes({{count.link, *next}});
-            applyEpisodeCounts({count});
+            applyEpisodeCounts({count}, false);
             recountPlace(count.link, list);
             emit fetchedAllEpCounts();
         }, Qt::QueuedConnection);
@@ -2182,7 +2001,7 @@ void Library::recountPlace(const QString &link, const QSharedPointer<PlaylistIte
     restoreEpisodeProgress(list);
 }
 
-void Library::applyEpisodeCounts(const QList<EpisodeCount> &counts) {
+void Library::applyEpisodeCounts(const QList<EpisodeCount> &counts, bool news) {
     QList<EpisodeCount> valid;
     valid.reserve(counts.size());
     for (const EpisodeCount &count : counts)
@@ -2211,7 +2030,8 @@ void Library::applyEpisodeCounts(const QList<EpisodeCount> &counts) {
         if (added > 0 || extras > 0)
             grown.append(QVariantMap{{"title", it->title}, {"link", count.link}, {"provider", it->provider}, {"cover", it->cover},
                                      {"total", count.total}, {"added", added}, {"extras", extras}, {"label", count.label},
-                                     {"extraLabel", count.extraLabel}, {"newest", count.newest}});
+                                     {"extraLabel", count.extraLabel},
+                                     {"newest", PlaylistItem::seasonNumber(count.newestSeason, count.newestNumber)}});
     }
 
     persistEpisodeCounts(valid);
@@ -2222,18 +2042,16 @@ void Library::applyEpisodeCounts(const QList<EpisodeCount> &counts) {
             emit dataChanged(index(idx), index(idx));
         }
     }
-    if (!grown.isEmpty()) emit newEpisodesFound(grown);
+    if (news && !grown.isEmpty()) emit newEpisodesFound(grown);
 }
 
 void Library::applyAiringTimes(const QList<QPair<QString, qint64>> &times) {
     const bool atomic = m_db.transaction();
-    QSqlQuery store = prepared(m_db, "INSERT OR REPLACE INTO airing (link, next_at) VALUES (?, ?)");
-    QSqlQuery drop = prepared(m_db, "DELETE FROM airing WHERE link = ?");
+    QSqlQuery store = prepared(m_db, "UPDATE shows SET next_at = ? WHERE link = ?");
     for (const auto &[link, at] : times) {
-        QSqlQuery &query = at != 0 ? store : drop;
-        query.addBindValue(link);
-        if (at != 0) query.addBindValue(at);
-        if (!query.exec()) logError() << "Library" << "Could not store the airing time of" << link << query.lastError().text();
+        store.addBindValue(at);
+        store.addBindValue(link);
+        runQuery(store, "Could not store an airing time:");
     }
     if (atomic && !m_db.commit()) {
         logError() << "Library" << "Could not commit airing times:" << m_db.lastError().text();
@@ -2243,16 +2061,16 @@ void Library::applyAiringTimes(const QList<QPair<QString, qint64>> &times) {
 
 QVariantList Library::airingSchedule() const {
     QSqlQuery query = prepared(m_db,
-        "SELECT s.link, s.title, s.provider, s.total_episodes, a.next_at, s.newest, s.extras FROM airing a JOIN shows s ON s.link = a.link "
-        "WHERE s.library_type = ? AND (a.next_at > ? OR a.next_at <= ?) ORDER BY ABS(a.next_at)",
+        "SELECT link, title, provider, total_episodes, next_at, newest_number, extras FROM shows "
+        "WHERE library_type = ? AND (next_at > ? OR next_at <= ?) ORDER BY ABS(next_at)",
         {int(Watching), QDateTime::currentSecsSinceEpoch() - 3600, -QDate::currentDate().startOfDay().toSecsSinceEpoch()});
     QVariantList shows;
     if (!query.exec()) return shows;
     while (query.next()) {
         const qint64 at = query.value(4).toLongLong();
         // by the newest one's own number, since a count goes wrong with seasons and gaps
-        const QString newest = query.value(5).toString();
-        const int episode = !newest.isEmpty() ? int(placeNumber(newest)) + 1 : query.value(6).toInt() >= 0 ? 0 : query.value(3).toInt() + 1;
+        const double newest = query.value(5).toDouble();
+        const int episode = newest >= 0 ? int(newest) + 1 : query.value(6).toInt() >= 0 ? 0 : query.value(3).toInt() + 1;
         shows.append(QVariantMap{{"link", query.value(0)}, {"title", query.value(1)}, {"provider", query.value(2)},
                                  {"episode", episode}, {"guess", at < 0},
                                  {"at", QDateTime::fromSecsSinceEpoch(qAbs(at))}});
@@ -2269,40 +2087,26 @@ void Library::persistEpisodeCounts(const QList<EpisodeCount> &counts) {
         logError() << "Library" << "Could not open a transaction for episode counts:" << m_db.lastError().text();
         return;
     }
-    QSqlQuery update(m_db);
     // an unchanged count is not rewritten, since a refresh covers every show
-    update.prepare(QStringLiteral("UPDATE shows SET total_episodes = ? WHERE link = ? AND total_episodes IS NOT ?"));
+    QSqlQuery update(m_db), listed(m_db);
+    update.prepare(QStringLiteral("UPDATE shows SET total_episodes = ? WHERE link = ? AND total_episodes <> ?"));
     // a count without its list says nothing of extras or numbers
-    QSqlQuery listed(m_db);
-    listed.prepare(QStringLiteral("UPDATE shows SET extras = ?, newest = IFNULL(?, '') WHERE link = ? AND (extras <> ? OR newest <> IFNULL(?, ''))"));
-    QSqlQuery raiseHistory(m_db);
-    raiseHistory.prepare(QStringLiteral("UPDATE history SET total_episodes = ? WHERE link = ? AND IFNULL(total_episodes, 0) < ?"));
-    bool historyChanged = false;
+    listed.prepare(QStringLiteral("UPDATE shows SET (extras, newest_season, newest_number) = (?, ?, ?) WHERE link = ?"));
+    bool changed = false;
     for (const EpisodeCount &count : counts) {
-        const QString &link = count.link;
-        const int total = count.total;
         if (count.extras >= 0) {
-            for (const QVariant &bind : QVariantList{count.extras, count.newest, link, count.extras, count.newest}) listed.addBindValue(bind);
+            for (const QVariant &bind : QVariantList{count.extras, count.newestSeason, double(count.newestNumber), count.link}) listed.addBindValue(bind);
             runQuery(listed, "Could not keep what a list says of its episodes:");
         }
-        update.bindValue(0, total);
-        update.bindValue(1, link);
-        update.bindValue(2, total);
-        if (!update.exec())
-            logError() << "Library" << "Could not set total_episodes for" << link << ":" << update.lastError().text();
-        raiseHistory.bindValue(0, total);
-        raiseHistory.bindValue(1, link);
-        raiseHistory.bindValue(2, total);
-        if (raiseHistory.exec()) historyChanged |= raiseHistory.numRowsAffected() > 0;
-        else logError() << "Library" << "Could not raise History's total for" << link << ":" << raiseHistory.lastError().text();
+        for (const QVariant &bind : QVariantList{count.total, count.link, count.total}) update.addBindValue(bind);
+        if (runQuery(update, "Could not keep an episode count:")) changed |= update.numRowsAffected() > 0;
     }
-
     if (!m_db.commit()) {
         logError() << "Library" << "Could not commit episode counts:" << m_db.lastError().text();
         m_db.rollback();
         return;
     }
-    if (historyChanged) reloadHistory();
+    if (changed) reloadHistory();
 }
 
 void Library::setDisplayLibraryType(int newLibraryType) {
@@ -2323,18 +2127,7 @@ QSharedPointer<PlaylistItem> Library::episodeAt(const QString &showLink, int row
     return list ? list->at(row) : nullptr;
 }
 
-QVariantList Library::episodeKeysAt(const QString &showLink, int row) const {
-    if (const auto item = episodeAt(showLink, row)) return {item->link, item->seasonNumber()};
-    // a download's row may be another episode's by now, so it names only a mark without a link
-    QSqlQuery file = prepared(m_db, "SELECT episode_link, season, episode_number FROM finished_downloads AS f "
-                                    "WHERE show_link = ? AND episode_index = ? AND NOT EXISTS (SELECT 1 FROM episode_progress AS e "
-                                    "WHERE e.show_link = f.show_link AND e.episode_index = f.episode_index AND e.episode_link <> '')",
-                              {showLink, row});
-    if (!file.exec() || !file.next()) return {QString(), QString()};
-    return {file.value(0).toString(), PlaylistItem::seasonNumber(file.value(1).toInt(), file.value(2).toFloat())};
-}
-
-// marks follow episodes the site moves; a gone one waits at a negative row, all-new links keep rows
+// marks follow episodes the site moves or gives a new link; all-new links keep their rows
 void Library::restoreEpisodeProgress(const QSharedPointer<PlaylistItem> &playlist) {
     if (!playlist || playlist->link.isEmpty()) return;
     const QString show = playlist->link;
@@ -2343,18 +2136,15 @@ void Library::restoreEpisodeProgress(const QSharedPointer<PlaylistItem> &playlis
     const bool folder = playlist->isLocalDir();
     if (!folder) emit progressRestoring(playlist);
 
-    struct Mark {
-        int row; QString link, number; QVariant progress, playedAt;
-        std::optional<int> to; QString newLink, newNumber;
-    };
+    // to is the row now, -1 for one the list lacks, and as the link it goes by from here on
+    struct Mark { QString link, number, title; int row; Progress progress; int to = -1; QString as; };
     QList<Mark> marks;
-    auto query = prepared(m_db, "SELECT episode_index,episode_link,episode_number,progress,last_played_at "
-                                "FROM episode_progress WHERE show_link=? ORDER BY episode_index", {show});
-    if (!query.exec()) return;
-    while (query.next()) {
-        const QString link = query.value(1).toString(), number = query.value(2).toString();
-        marks.append({query.value(0).toInt(), link, number, query.value(3), query.value(4), std::nullopt, link, number});
-    }
+    auto query = prepared(m_db, QLatin1String("SELECT link, season, number, title, row, ") + QLatin1String(Store::kProgress)
+                                    + QLatin1String(" FROM episodes WHERE show_link = ? ORDER BY row"), {show});
+    if (!runQuery(query, "Failed to read a show's marks:")) return;
+    while (query.next())
+        marks.append({query.value(0).toString(), PlaylistItem::seasonNumber(query.value(1).toInt(), query.value(2).toFloat()),
+                      query.value(3).toString(), query.value(4).toInt(), Progress::read(query, 5), -1, query.value(0).toString()});
 
     QHash<QString, QList<int>> rowsByLink, rowsNumbered;
     for (int i = 0; i < playlist->count(); ++i) {
@@ -2362,156 +2152,101 @@ void Library::restoreEpisodeProgress(const QSharedPointer<PlaylistItem> &playlis
         if (!item->link.isEmpty()) rowsByLink[item->link].append(i);
         if (const QString number = item->seasonNumber(); !number.isEmpty()) rowsNumbered[number].append(i);
     }
-    const auto stamp = [&](Mark &m, int row) {
+    QSet<int> taken;
+    const auto place = [&](Mark &m, int row) {
         m.to = row;
-        if (const auto item = playlist->at(row)) {
-            m.newLink = item->link;
-            m.newNumber = item->seasonNumber();
-        }
+        if (const auto item = playlist->at(row); item && !item->link.isEmpty()) m.as = item->link;
+        taken.insert(row);
     };
+    // of rows with one link, the one nearest to where it was
+    for (Mark &m : marks)
+        for (const int row : rowsByLink.value(m.link))
+            if (m.to < 0 || std::abs(row - m.row) < std::abs(m.to - m.row)) place(m, row);
+    const bool linked = std::any_of(marks.cbegin(), marks.cend(), [](const Mark &m) { return m.to >= 0; });
+    const auto follows = [](const Mark &m) { return m.to >= 0 && m.row >= 0 && !isRowName(m.link) && m.as == m.link; };
     // where an episode went if it moved as the nearest linked mark did
     const auto shifted = [&](int row) {
         const Mark *near = nullptr;
         for (const Mark &n : std::as_const(marks))
-            if (n.to && *n.to >= 0 && !n.link.isEmpty() && n.row >= 0
-                && (!near || std::abs(n.row - row) < std::abs(near->row - row)))
-                near = &n;
-        return row + (near ? *near->to - near->row : 0);
+            if (follows(n) && (!near || std::abs(n.row - row) < std::abs(near->row - row))) near = &n;
+        return row + (near ? near->to - near->row : 0);
     };
-    const bool linked = std::any_of(marks.cbegin(), marks.cend(),
-                                    [&](const Mark &m) { return rowsByLink.value(m.link).size() == 1; });
-    if (linked) {
-        QSet<int> taken;
-        const auto place = [&](Mark &m, int row) {
-            stamp(m, row);
-            taken.insert(row);
-        };
-        // a mark already on a row of its episode keeps it, so of two with one link the moved one goes
-        for (Mark &m : marks)
-            if (rowsByLink.value(m.link).contains(m.row) && !taken.contains(m.row)) place(m, m.row);
-        for (Mark &m : marks) {
-            int best = -1;
-            for (const int row : rowsByLink.value(m.link))
-                if (!taken.contains(row) && (best < 0 || std::abs(row - m.row) < std::abs(best - m.row))) best = row;
-            if (!m.to && best >= 0) place(m, best);
+    // numbers alone mislead in a list numbered by position, so linked neighbours must move alike
+    const auto between = [&](const Mark &m) -> std::optional<int> {
+        const Mark *below = nullptr, *above = nullptr;
+        for (const Mark &n : std::as_const(marks)) {
+            if (!follows(n)) continue;
+            if (n.row < m.row && (!below || n.row > below->row)) below = &n;
+            if (n.row > m.row && (!above || n.row < above->row)) above = &n;
         }
-        // numbers alone mislead in a list numbered by position, so linked neighbours must move alike
-        const auto between = [&](const Mark &m) -> std::optional<int> {
-            const Mark *below = nullptr, *above = nullptr;
-            for (const Mark &n : std::as_const(marks)) {
-                if (!n.to || n.link.isEmpty() || n.row < 0) continue;
-                if (n.row < m.row && (!below || n.row > below->row)) below = &n;
-                if (n.row > m.row && (!above || n.row < above->row)) above = &n;
-            }
-            if (!below || !above || *below->to - below->row != *above->to - above->row) return std::nullopt;
-            return m.row + *below->to - below->row;
-        };
-        QSet<QString> known;
-        for (const Mark &m : std::as_const(marks)) known.insert(m.link);
-        for (Mark &m : marks) {
-            const QList<int> rows = rowsNumbered.value(m.number);
-            const int row = rows.size() == 1 ? rows.constFirst() : -1;
-            if (!m.to && m.row >= 0 && row >= 0 && row == between(m) && !taken.contains(row)
-                && !known.contains(playlist->at(row)->link))
-                place(m, row);
-        }
-        // a mark without a link moves as the nearest linked one did, or waits past the list's end
-        for (Mark &m : marks) {
-            if (m.to || !m.link.isEmpty() || m.row < 0) continue;
+        if (!below || !above || below->to - below->row != above->to - above->row) return std::nullopt;
+        return m.row + below->to - below->row;
+    };
+    for (Mark &m : marks) {
+        if (m.to >= 0 || m.row < 0) continue;
+        if (!linked) {
+            if (playlist->at(m.row) && !taken.contains(m.row)) place(m, m.row);
+        } else if (isRowName(m.link)) {
             for (const int row : {shifted(m.row), m.row})
-                if (!m.to && row >= 0 && !taken.contains(row)) place(m, row);
+                if (m.to < 0 && row >= 0 && playlist->at(row) && !taken.contains(row)) place(m, row);
+        } else if (const QList<int> rows = rowsNumbered.value(m.number);
+                   rows.size() == 1 && rows.constFirst() == between(m) && !taken.contains(rows.constFirst())) {
+            place(m, rows.constFirst());
         }
-        // below -1, which stands for no saved place
-        int park = -2;
-        for (const Mark &m : std::as_const(marks)) park = qMin(park, m.row - 1);
-        for (Mark &m : marks)
-            if (!m.to) m.to = m.row < 0 ? m.row : park--;
-    } else {
-        for (Mark &m : marks) stamp(m, m.row);
     }
 
-    QHash<int, int> moved;
-    QSet<int> parked;
-    bool changed = false;
+    const LibraryEntry before = knownEntry(show);
+    const QString stood = firstValue(m_db, "SELECT place FROM shows WHERE link = ?", {show}).toString();
+    QString stands = stood;
+    bool ok = m_db.transaction(), moved = false;
+    const auto run = [&](const QString &sql, const QVariantList &binds) {
+        QSqlQuery step = prepared(m_db, sql, binds);
+        ok = ok && runQuery(step, "Failed to move episode progress:");
+        moved = moved || step.numRowsAffected() > 0;
+    };
     for (const Mark &m : std::as_const(marks)) {
-        changed = changed || m.to != m.row || m.newLink != m.link || m.newNumber != m.number;
-        if (m.to && *m.to >= 0 && m.row >= 0 && *m.to != m.row) moved.insert(m.row, *m.to);
-        if (m.to && *m.to < 0 && m.row >= 0) parked.insert(m.row);
+        // a list with none of the links tells nothing of one past its end
+        if (!linked && m.to < 0) continue;
+        const auto item = playlist->at(m.to);
+        // one waiting for its episode keeps the row it waits for
+        const int row = m.to < 0 && isRowName(m.link) ? m.row : m.to;
+        if (m.as == m.link && row == m.row && (!item || (item->seasonNumber() == m.number && item->name == m.title))) continue;
+        // the link that came is another mark's only where two marks were one episode's
+        run(QStringLiteral("UPDATE OR IGNORE episodes SET link = ?, row = ? WHERE show_link = ? AND link = ?"), {m.as, row, show, m.link});
+        if (item)
+            run(QStringLiteral("UPDATE episodes SET season = ?, number = ?, title = ?, titled = ?, aired_at = ?, still = ? "
+                               "WHERE show_link = ? AND link = ?"),
+                {item->season, double(item->number), item->name, item->titled, item->airedAt, item->thumbnail, show, m.as});
+        if (m.link == stood) stands = m.as;
     }
     // a place whose episode is gone moves to the nearest earlier mark still listed, else to none
-    const auto earlierThan = [&marks](int row) {
-        int to = -1, from = -1;
+    if (const auto gone = std::find_if(marks.cbegin(), marks.cend(), [&](const Mark &m) { return m.link == stood && m.to < 0; });
+        linked && gone != marks.cend() && gone->row >= 0 && !isRowName(stood)) {
+        stands.clear();
+        int from = -1;
         for (const Mark &m : std::as_const(marks))
-            if (m.row >= 0 && m.row < row && m.row > from && m.to && *m.to >= 0) {
+            if (m.to >= 0 && m.row < gone->row && m.row > from) {
                 from = m.row;
-                to = *m.to;
+                stands = m.as;
             }
-        return to;
-    };
-    std::optional<int> shelfRow;
-    bool historyMoved = false;
-    if (changed && m_db.transaction()) {
-        auto clear = prepared(m_db, "DELETE FROM episode_progress WHERE show_link=?", {show});
-        bool ok = runQuery(clear, "Failed to move episode progress:");
-        QSqlQuery insert(m_db);
-        insert.prepare("INSERT INTO episode_progress(show_link,episode_index,episode_link,episode_number,progress,"
-                       "last_played_at) VALUES(?,?,IFNULL(?, ''),IFNULL(?, ''),?,?)");
-        for (const Mark &m : std::as_const(marks)) {
-            if (!ok || !m.to) continue;
-            for (const QVariant &bind : QVariantList{show, *m.to, m.newLink, m.newNumber, m.progress, m.playedAt})
-                insert.addBindValue(bind);
-            ok = runQuery(insert, "Failed to move episode progress:");
-        }
-        for (const char *table : {"shows", "history"}) {
-            const QVariant at = firstValue(m_db, QStringLiteral("SELECT last_watched_index FROM %1 WHERE link = ?")
-                                                     .arg(QLatin1String(table)), {show});
-            const int row = at.isNull() ? -1 : at.toInt();
-            const bool gone = parked.contains(row);
-            const int to = gone ? earlierThan(row) : moved.value(row, -1);
-            if (!ok || (to < 0 && !gone)) continue;
-            const bool shelf = qstrcmp(table, "shows") == 0;
-            // the dropped episode's progress and details no longer describe the place
-            const QString reset = !gone ? QString()
-                : shelf ? QStringLiteral(", progress = IFNULL((SELECT progress FROM episode_progress "
-                                         "WHERE show_link = shows.link AND episode_index = ?), 0)")
-                        : QStringLiteral(", progress = IFNULL((SELECT progress FROM episode_progress "
-                                         "WHERE show_link = history.link AND episode_index = ?), 0), "
-                                         "duration = 0, episode_title = '', episode_number = NULL, "
-                                         "episode_aired = 0, still = ''");
-            auto update = prepared(m_db, QStringLiteral("UPDATE %1 SET last_watched_index = ?%2 WHERE link = ?")
-                                             .arg(QLatin1String(table), reset),
-                                   gone ? QVariantList{to, to, show} : QVariantList{to, show});
-            ok = runQuery(update, "Failed to move the saved place:");
-            if (shelf) shelfRow = to;
-            else historyMoved = true;
-        }
-        if (!ok || !m_db.commit()) {
-            m_db.rollback();
-            shelfRow.reset();
-            historyMoved = false;
-        } else {
-            emit marksChanged();
-        }
     }
-    if (const int idx = shelfRow ? indexOf(show) : -1; idx >= 0) {
-        m_displayCache[idx].lastWatchedIndex = *shelfRow;
-        if (const QVariant at = firstValue(m_db, QStringLiteral("SELECT progress FROM shows WHERE link = ?"), {show});
-            !at.isNull())
-            m_displayCache[idx].progress = progressFromPercentage(at.toDouble());
-        emit dataChanged(index(idx), index(idx));
-    }
-    if (historyMoved) reloadHistory();
+    if (stands != stood) run(QStringLiteral("UPDATE shows SET place = ? WHERE link = ?"), {stands, show});
+    if (!ok || !m_db.commit()) m_db.rollback();
+    else if (moved) emit marksChanged();
 
     for (const Mark &m : std::as_const(marks))
-        if (const auto item = m.to && !folder ? playlist->at(*m.to) : nullptr)
-            item->setMark(markFromPercentage(m.progress.toDouble()));
+        if (const auto item = folder ? nullptr : playlist->at(m.to)) item->setMark(m.progress.mark());
     countPlace(show, *playlist);
+    if (const LibraryEntry after = knownEntry(show); after.lastWatchedIndex != before.lastWatchedIndex || stands != stood) {
+        refreshEntry(show);
+        reloadHistory();
+    }
 
     // downloads' rows and links follow the list as marks do, since folder plays count by them
     struct File { QString path, title, link, number; int row; };
     QList<File> files;
-    auto saved = prepared(m_db, "SELECT path, title, episode_link, season, episode_number, episode_index "
-                                "FROM finished_downloads WHERE show_link = ? AND (episode_link <> '' OR episode_index >= 0)", {show});
+    auto saved = prepared(m_db, "SELECT path, title, episode_link, season, number, row "
+                                "FROM finished_downloads WHERE show_link = ? AND (episode_link <> '' OR row >= 0)", {show});
     if (saved.exec())
         while (saved.next())
             files.append({saved.value(0).toString(), saved.value(1).toString(), saved.value(2).toString(),
@@ -2526,14 +2261,8 @@ void Library::restoreEpisodeProgress(const QSharedPointer<PlaylistItem> &playlis
         }
         if (const QList<int> rows = rowsByLink.value(f.link); !rows.isEmpty())
             return rows.contains(f.row) ? f.row : rows.constFirst();
-        int row = -1;
-        bool marked = false;
-        for (const Mark &m : std::as_const(marks)) {
-            if (m.link != f.link) continue;
-            marked = true;
-            row = qMax(row, m.to.value_or(-1));
-        }
-        if (marked) return row;
+        for (const Mark &m : std::as_const(marks))
+            if (m.link == f.link) return m.to;
         // a number alone may be the next episode's by now, in a list numbered by position
         const auto item = playlist->at(shifted(f.row));
         return item && item->seasonNumber() == f.number && f.title.endsWith(item->name) ? item->row() : -1;
@@ -2544,7 +2273,7 @@ void Library::restoreEpisodeProgress(const QSharedPointer<PlaylistItem> &playlis
         const auto item = playlist->at(row);
         const QString link = item ? item->link : f.link;
         if (row == f.row && link == f.link) continue;
-        auto update = prepared(m_db, "UPDATE finished_downloads SET episode_index = ?, episode_link = ? WHERE path = ?",
+        auto update = prepared(m_db, "UPDATE finished_downloads SET row = ?, episode_link = ? WHERE path = ?",
                                {row, link, f.path});
         if (runQuery(update, "Failed to move a download's episode:") && link != f.link) relinked = true;
     }
@@ -2552,28 +2281,15 @@ void Library::restoreEpisodeProgress(const QSharedPointer<PlaylistItem> &playlis
 }
 
 void Library::countPlace(const QString &show, const PlaylistItem &playlist) {
-    bool historyChanged = false;
+    const LibraryEntry known = knownEntry(show);
+    if (!known.valid) return;
     // the total only rises, as from Details, or a dip would come back as new episodes
-    const int total = playlist.episodeCount();
-    for (const char *table : {"shows", "history"}) {
-        const bool shows = qstrcmp(table, "shows") == 0;
-        const QVariant at = firstValue(m_db, QStringLiteral("SELECT last_watched_index FROM %1 WHERE link = ?")
-                                                 .arg(QLatin1String(table)), {show});
-        if (at.isNull()) continue;
-        const int count = playlist.placeCount(at.toInt(), m_watchedFraction);
-        auto update = prepared(m_db, QStringLiteral("UPDATE %1 SET place_count = ?, total_episodes = MAX(IFNULL(total_episodes, 0), ?) "
-                                                    "WHERE link = ? AND (place_count <> ? OR IFNULL(total_episodes, 0) < ?)")
-                                         .arg(QLatin1String(table)),
-                               {count, total, show, count, total});
-        if (!runQuery(update, "Failed to count the saved place:") || update.numRowsAffected() == 0) continue;
-        if (!shows) historyChanged = true;
-        else if (const int idx = indexOf(show); idx >= 0) {
-            m_displayCache[idx].placeCount = count;
-            m_displayCache[idx].totalEpisodes = qMax(m_displayCache[idx].totalEpisodes, total);
-            emit dataChanged(index(idx), index(idx));
-        }
-    }
-    if (historyChanged) reloadHistory();
+    const int count = playlist.placeCount(known.lastWatchedIndex, m_watchedFraction), total = qMax(known.totalEpisodes, playlist.episodeCount());
+    if (count == known.placeCount && total == known.totalEpisodes) return;
+    auto update = prepared(m_db, "UPDATE shows SET place_count = ?, total_episodes = ? WHERE link = ?", {count, total, show});
+    if (!runQuery(update, "Failed to count the saved place:")) return;
+    refreshEntry(show);
+    reloadHistory();
 }
 
 void LibraryProxyModel::setSourceModel(QAbstractItemModel *source) {

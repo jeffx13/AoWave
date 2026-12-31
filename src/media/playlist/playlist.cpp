@@ -12,6 +12,7 @@
 #include "net/cloudflare.h"
 #include "media/playlist/localmedia.h"
 #include "media/player/danmaku.h"
+#include "library/choices.h"
 #include "app/settings.h"
 #include "media/playlist/ytdlp.h"
 #include <QtConcurrent/QtConcurrentRun>
@@ -1060,9 +1061,9 @@ QString Playlist::fileOf(const PlaylistItem &item, const PlaylistItem &list) con
 }
 
 // downloads report as local files, in any list
-void Playlist::reportLocalProgress(const PlaylistItem &item, const PlaylistItem &list, double progress) const {
+void Playlist::reportLocalProgress(const PlaylistItem &item, const PlaylistItem &list, double progress, double duration) const {
     if (const QString file = fileOf(item, list); !file.isEmpty())
-        emit localProgressUpdated(file, list.isLocalDir() ? list.link : QFileInfo(file).absolutePath(), progress);
+        emit localProgressUpdated(file, list.isLocalDir() ? list.link : QFileInfo(file).absolutePath(), progress, duration);
 }
 
 bool Playlist::playDownloaded(const QSharedPointer<PlaylistItem> &item, const QString &file) {
@@ -1303,7 +1304,7 @@ void Playlist::saveProgress(bool quiet) {
     currentItem->setProgress(progress);
     const QModelIndex shown = indexFor(currentItem.data());
     emit dataChanged(shown, shown, {ProgressRole});
-    reportLocalProgress(*currentItem, *playlist, progress);
+    reportLocalProgress(*currentItem, *playlist, progress, duration);
     const Counted counted = countedAs(currentItem);
     reportProgress(currentItem, counted, progress, duration);
     if (mpv->endSkipped() && !std::exchange(m_currentCompleted, true) && counted.number > 0)
@@ -2548,7 +2549,7 @@ DanmakuFind::Wanted Playlist::danmakuVideoOf(PlaylistItem &item) {
     }
     const auto list = item.parent();
     if (!list) return video;
-    video.malId = Settings::instance().choice(list->link, Choice::SkipShow).toInt();
+    video.malId = Choices::instance().of(list->link, Choice::SkipShow).toInt();
     for (const auto &row : list->children()) {
         if (row->extra || row->preview || row->season != item.season || row->number < 1 || row->number != std::floor(row->number)) continue;
         const int number = int(row->number);

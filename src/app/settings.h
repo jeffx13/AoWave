@@ -182,18 +182,6 @@ QString linkKey(const char *prefix, const QString &link);
 
 }
 
-namespace Choice {
-inline constexpr char Tracks[]     = "tracks";
-inline constexpr char Skips[]      = "skips";       // the opening and ending set by hand
-inline constexpr char SkipShow[]   = "skipShow";    // the MyAnimeList entry AniSkip is asked about
-inline constexpr char SkipSearch[] = "skipSearch";
-inline constexpr char SkipOffset[] = "skipOffset";
-inline constexpr char Reversed[]   = "reversed";
-inline constexpr char NoRewatch[]  = "noRewatch";   // an offer to count one went by
-// the subtitles added to one episode, which were on when it was last watched
-inline QString episodeSubtitles(const QString &episodeLink) { return Config::linkKey("subtitles/", episodeLink); }
-}
-
 class Settings : public QObject
 {
     Q_OBJECT
@@ -337,23 +325,6 @@ public:
     }
     QMap<QString, QString> section(const Config::Section &path) const;
     void setSection(const Config::Section &path, const QMap<QString, QString> &values);
-
-    QVariant choice(const QString &show, const QString &what) const;
-    // an empty value drops it
-    void setChoice(const QString &show, const QString &what, const QVariant &value);
-    struct ShowChoices {
-        QString key, link, title;
-        qint64 changedAt = 0;
-        QStringList kinds;
-    };
-    QList<ShowChoices> choices() const;
-    QVariantMap takeChoices(const QStringList &keys);
-    void restoreChoices(const QVariantMap &taken);
-    // the old list's season and order stay behind; tracks is what Tracks becomes
-    void moveChoices(const QString &from, const QString &to, const QString &tracks);
-    static QString choiceKey(const QString &show) { return Config::linkKey("", show); }
-    // names the show of a link, set by Application
-    std::function<QString(const QString &link)> showTitle;
 
     // QSettings gives a one-entry list back as a string and an empty one as nothing
     Q_INVOKABLE QStringList history(const QString &key) const { return m_settings.value(key).toStringList(); }
@@ -785,11 +756,9 @@ private:
 
     Settings();
 
-    void tidyChoices(const QString &key);
 
     mutable QSettings m_settings;
     // picks made while they are not kept, which hold until AoWave closes
-    QVariantMap m_unkept;
     // the font pickers read the list once a row, and the system's fonts are fixed for a session
     mutable QHash<QString, QStringList> m_fontFamilies;
     inline static std::atomic<bool> s_lenientTls{true};

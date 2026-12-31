@@ -7,6 +7,7 @@
 #include "providers/provider.h"
 #include "app/mainwindow.h"
 #include "app/logger.h"
+#include "library/choices.h"
 #include "app/settings.h"
 #include <QtConcurrent/QtConcurrentRun>
 #include <QRegularExpression>
@@ -518,7 +519,7 @@ void EpisodeListModel::setPlaylist(const QSharedPointer<PlaylistItem> &playlist)
     const int before = m_season;
     const bool onlyWasSet = !again && m_only != QLatin1String("all");
     const bool filterWasSet = !again && !m_filterText.isEmpty();
-    m_isReversed = Settings::instance().choice(showLink(), Choice::Reversed).toBool();
+    m_isReversed = Choices::instance().of(showLink(), Choice::Reversed).toBool();
     if (!again) {
         m_only = QStringLiteral("all");
         m_filterText.clear();
@@ -667,7 +668,7 @@ void EpisodeListModel::setReversed(bool isReversed) {
     beginResetModel();
     m_isReversed = isReversed;
     endResetModel();
-    Settings::instance().setChoice(showLink(), Choice::Reversed, isReversed);
+    Choices::instance().set(showLink(), Choice::Reversed, isReversed);
     emit reversedChanged();
     emit partsChanged();
 }
