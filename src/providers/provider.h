@@ -6,6 +6,7 @@
 #include <QDateTime>
 #include <QMutex>
 #include <QVariantMap>
+#include <algorithm>
 #include <qqmlintegration.h>
 
 class Account : public QObject {
@@ -151,8 +152,12 @@ struct Comment {
     QString more;  // what else the site needs to fetch its replies
 };
 
+// where the tests' stand-in sites keep their pictures
+inline QStringList standInPictures;
+
 // the only picture urls site data may load, since file:// opens a local or shared file
 inline bool webAddress(const QUrl &url) {
+    if (std::any_of(standInPictures.cbegin(), standInPictures.cend(), [&](const QString &place) { return url.toString().startsWith(place); })) return true;
     return (url.scheme() == QLatin1String("https") || url.scheme() == QLatin1String("http")) && !url.host().isEmpty();
 }
 

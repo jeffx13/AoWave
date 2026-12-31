@@ -231,12 +231,15 @@ if(BUILD_TYPE_UPPER STREQUAL "RELEASE")
             resources/qtwebengine_devtools_resources.pak
             bin/Qt6VirtualKeyboard.dll qml/QtQuick/VirtualKeyboard plugins/platforminputcontexts/qtvirtualkeyboardplugin.dll
             bin/Qt6Lottie.dll bin/Qt6LottieVectorImageGenerator.dll)
-        foreach(style FluentWinUI3 Fusion Imagine Material Windows)
+        foreach(style FluentWinUI3 Fusion Imagine Material Universal Windows)
             list(APPEND unshipped qml/QtQuick/Controls/${style}
                  bin/Qt6QuickControls2${style}.dll bin/Qt6QuickControls2${style}StyleImpl.dll)
         endforeach()
         foreach(format qicns qtga qtiff qwbmp)
             list(APPEND unshipped plugins/imageformats/${format}.dll)
+        endforeach()
+        foreach(driver ibase mimer oci odbc psql)
+            list(APPEND unshipped plugins/sqldrivers/qsql${driver}.dll)
         endforeach()
         foreach(path IN LISTS unshipped)
             file(REMOVE_RECURSE "${app}/${path}")
