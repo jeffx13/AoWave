@@ -413,9 +413,11 @@ bool Platform::resolves(const QString &host, int ms, const std::function<bool()>
     ADDRINFOEXW hints{}, *found = nullptr;
     hints.ai_socktype = SOCK_STREAM;
     HANDLE lookup = nullptr;
+    // the call itself can hold for a second on a busy PC
+    const QDeadlineTimer until(ms);
     int result = GetAddrInfoExW(qUtf16Printable(host), nullptr, NS_ALL, nullptr, &hints, &found, nullptr, &wait, nullptr, &lookup);
     if (result == WSA_IO_PENDING) {
-        for (const QDeadlineTimer until(ms); WaitForSingleObject(wait.hEvent, 25) == WAIT_TIMEOUT;) {
+        while (WaitForSingleObject(wait.hEvent, 25) == WAIT_TIMEOUT) {
             if (!until.hasExpired() && !(cancelled && cancelled())) continue;
             // it still writes to what is on this stack until it has ended
             GetAddrInfoExCancel(&lookup);

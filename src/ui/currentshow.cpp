@@ -185,8 +185,9 @@ void CurrentShow::setShow(const ShowData &show, const ShowData::WatchState &watc
         m_pendingInfo = watchState;
         m_pendingPage = navigate;
         m_hasPending = true;
-        m_cancel.cancel();
     }
+    // a load that has just ended may still be on its way here
+    if (busy || show.link != m_loadingLink) m_cancel.cancel();
     if (m_show.link == show.link && isLoaded()) {
         if (isStale()) reload(watchState, true);
         if (!navigate) return;

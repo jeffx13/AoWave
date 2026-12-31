@@ -30,16 +30,16 @@ QString day(const QJsonValue &moment) {
     return at.isValid() ? at.toLocalTime().toString(u"yyyy-MM-dd") : QString();
 }
 // noon stays the same day in nearly every time zone
-QJsonValue moment(const QString &day) { return day.isEmpty() ? QJsonValue() : day + QStringLiteral("T12:00:00.000Z"); }
+QJsonValue moment(const QString &day) {
+    // a year or a month alone begins with its first day
+    return day.isEmpty() ? QJsonValue() : day + QStringLiteral("-01-01").right(10 - day.size()) + QStringLiteral("T12:00:00.000Z");
+}
 }
 
 Kitsu::Kitsu(QObject *parent) : Tracker(parent) { loadToken(); }
 
 Tracker::Grant Kitsu::grantFor(Client &client, const QMap<QString, QString> &form) {
-    const QJsonObject json = client.post(Tracker::api(kAuth) + QStringLiteral("/token"), form, {{"User-Agent", kAgent}})
-                                 .toJsonObject();
-    return {json.value("access_token").toString(), json.value("refresh_token").toString(),
-            QDateTime::currentSecsSinceEpoch() + json.value("expires_in").toInt()};
+    return grantOf(client.post(Tracker::api(kAuth) + QStringLiteral("/token"), form, {{"User-Agent", kAgent}}).toJsonObject());
 }
 
 void Kitsu::signIn(const QString &account, const QString &secret) {

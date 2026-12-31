@@ -198,6 +198,9 @@ void ShowData::nameFilm() {
 void ShowData::tidy() {
     const auto plain = [](auto &...texts) { ((texts = Html::plain(texts)), ...); };
     const auto clean = [](auto &...texts) { ((texts = known(texts)), ...); };
+    const auto picture = [](QString &url) { if (!webAddress(QUrl(url))) url.clear(); };
+    picture(coverUrl);
+    picture(wideCover);
     plain(title, subtitle);
     clean(latestTxt, releaseDate, status, updateTime, score, figure, views);
     // 0 stands for no ratings yet
@@ -210,8 +213,16 @@ void ShowData::tidy() {
     for (QString &genre : genres) clean(genre);
     genres.removeAll(QString());
     for (QList<Credit> *people : {&cast, &crew})
-        for (Credit &person : *people) plain(person.name, person.role);
-    for (RelatedShow &show : related) plain(show.title, show.note);
+        for (Credit &person : *people) {
+            plain(person.name, person.role);
+            picture(person.photo);
+        }
+    for (RelatedShow &show : related) {
+        plain(show.title, show.note);
+        picture(show.cover);
+    }
+    if (m_playlist)
+        for (const auto &row : m_playlist->children()) picture(row->thumbnail);
     nameFilm();
 }
 

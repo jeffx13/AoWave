@@ -1,6 +1,5 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import QtQuick.Controls
 import App
 import "scenes.js" as Scenes
 
@@ -129,10 +128,9 @@ Skin {
         }
         Repeater {
             model: look.beside
-            delegate: AbstractButton {
+            delegate: ContinueStrip.Tile {
                 id: photo
-                required property int index
-                readonly property var show: look.strip.rows[photo.index + 1] ?? look.strip.last
+                strip: look.strip
                 readonly property var peg: line3.hangs[photo.index + 1] ?? [0, 0]
                 readonly property real home: [-1.6, 1.2, -1.1][index]
                 property real angle: home
@@ -142,15 +140,6 @@ Skin {
                 width: Ui.sp(134)
                 height: Ui.sp(178)
                 containmentMask: print_.poster
-                focusPolicy: Qt.TabFocus
-                hoverEnabled: true
-                Accessible.name: [Ui.playLabel(show), show.title, Ui.episodeLine(show), Ui.stateLine(show)].filter(part => part !== "").join(", ")
-                onClicked: Ui.playHistory(photo.show)
-                onActiveFocusChanged: if (activeFocus) look.strip.reached()
-                Keys.onPressed: event => {
-                    if (Ui.isMenuKey(event)) { look.strip.openMenu(photo.show, photo); event.accepted = true }
-                    else Ui.clickOnEnter(event, photo)
-                }
                 transform: Rotation { origin.x: photo.width / 2; origin.y: -Ui.sp(4); angle: photo.angle }
 
                 FrameAnimation {

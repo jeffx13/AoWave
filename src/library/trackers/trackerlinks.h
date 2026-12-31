@@ -54,7 +54,7 @@ public:
     Q_INVOKABLE void setBegins(const QString &service, const QString &show, const QString &remoteId, int episode);
     Q_INVOKABLE void undo(int change);
 
-    // the entries before the one the user is in that are not completed there
+    // how many before the one the user is in are not completed there
     Q_INVOKABLE int unfinished(const QString &show, const QString &service) const;
     Q_INVOKABLE void complete(const QString &show, const QString &service);
 
@@ -93,6 +93,10 @@ private:
     struct Before { QString show, service; Rows rows; bool unlinked = false; std::optional<Rows> along; };
     int remember(const QString &show, const QString &service, bool alone = false);
     void store(const QString &show, const QString &service, const Rows &rows, bool unlinked = false);
+    // take links the entry picked by hand, once its site has told it, and says whether others may follow from it
+    void pick(const QString &service, const QString &show, const QString &remoteId, std::function<bool(const Tracker::Entry &)> take);
+    // those before the one the user is in that are not completed there
+    Rows toComplete(const QString &show, const QString &service) const;
     // MyAnimeList takes AniList's entries by their numbers, unless one was picked by hand
     bool follows(const QString &show, const QString &service) const;
     void follow(const QString &show);

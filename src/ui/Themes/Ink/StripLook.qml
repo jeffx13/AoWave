@@ -1,6 +1,5 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import QtQuick.Controls
 import App
 import "scenes.js" as Scenes
 
@@ -81,10 +80,9 @@ Skin {
         spacing: Ui.sp(16)
         Repeater {
             model: look.beside
-            delegate: AbstractButton {
+            delegate: ContinueStrip.Tile {
                 id: tile
-                required property int index
-                readonly property var show: look.strip.rows[tile.index + 1] ?? look.strip.last
+                strip: look.strip
                 property real come: 1
                 function arrive() { if (Scenes.fresh()) coming.restart() }
                 onVisibleChanged: if (visible) Qt.callLater(arrive)
@@ -99,15 +97,6 @@ Skin {
                 width: Ui.sp(80)
                 height: Ui.sp(178) * come
                 containmentMask: small
-                focusPolicy: Qt.TabFocus
-                hoverEnabled: true
-                Accessible.name: [Ui.playLabel(show), show.title, Ui.episodeLine(show), Ui.stateLine(show)].filter(part => part !== "").join(", ")
-                onClicked: Ui.playHistory(tile.show)
-                onActiveFocusChanged: if (activeFocus) look.strip.reached()
-                Keys.onPressed: event => {
-                    if (Ui.isMenuKey(event)) { look.strip.openMenu(tile.show, tile); event.accepted = true }
-                    else Ui.clickOnEnter(event, tile)
-                }
                 contentItem: Item {
                     ShowItem {
                         id: small

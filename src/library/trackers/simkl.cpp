@@ -54,11 +54,9 @@ Client::Response Simkl::askForToken(Client &client, const QString &clientId, con
 }
 
 Tracker::Grant Simkl::refreshGrant(Client *client, const QString &refreshToken) {
-    const QJsonObject json = client->post(Tracker::api(kApi) + QStringLiteral("/oauth2/token"),
-                                          {{"client_id", clientId()}, {"refresh_token", refreshToken},
-                                           {"grant_type", "refresh_token"}}, {{"User-Agent", kAgent}}).toJsonObject();
-    return {json.value("access_token").toString(), json.value("refresh_token").toString(),
-            QDateTime::currentSecsSinceEpoch() + json.value("expires_in").toInt()};
+    return grantOf(client->post(Tracker::api(kApi) + QStringLiteral("/oauth2/token"),
+                                {{"client_id", clientId()}, {"refresh_token", refreshToken},
+                                 {"grant_type", "refresh_token"}}, {{"User-Agent", kAgent}}).toJsonObject());
 }
 
 void Simkl::fetchViewer() {

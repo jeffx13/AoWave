@@ -65,10 +65,7 @@ void Trakt::fetchViewer() {
 Tracker::Grant Trakt::refreshGrant(Client *client, const QString &refreshToken) {
     const QByteArray body = json({{"refresh_token", refreshToken}, {"client_id", clientId()},
                                   {"grant_type", "refresh_token"}, {"redirect_uri", kRedirectUri}});
-    const auto response = client->post(Tracker::api(kAuth) + QStringLiteral("/oauth/token"), body, kJson);
-    const QJsonObject json = response.toJsonObject();
-    return {json.value("access_token").toString(), json.value("refresh_token").toString(),
-            QDateTime::currentSecsSinceEpoch() + json.value("expires_in").toInt()};
+    return grantOf(client->post(Tracker::api(kAuth) + QStringLiteral("/oauth/token"), body, kJson).toJsonObject());
 }
 
 Tracker::Entry Trakt::entryFor(Client *client, const QString &remoteId) {

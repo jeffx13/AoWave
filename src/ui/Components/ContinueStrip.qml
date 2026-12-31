@@ -63,6 +63,24 @@ Item {
         }
     }
 
+    // a show beside the last one
+    component Tile: AbstractButton {
+        id: tile
+        required property int index
+        required property var strip
+        readonly property var show: strip.rows[index + 1] ?? strip.last
+
+        focusPolicy: Qt.TabFocus
+        hoverEnabled: true
+        Accessible.name: [Ui.playLabel(show), show.title, Ui.episodeLine(show), Ui.stateLine(show)].filter(part => part !== "").join(", ")
+        onClicked: Ui.playHistory(show)
+        onActiveFocusChanged: if (activeFocus) strip.reached()
+        Keys.onPressed: event => {
+            if (Ui.isMenuKey(event)) { strip.openMenu(show, tile); event.accepted = true }
+            else Ui.clickOnEnter(event, tile)
+        }
+    }
+
     Keys.onPressed: event => {
         if (!Ui.isMenuKey(event)) return
         event.accepted = true

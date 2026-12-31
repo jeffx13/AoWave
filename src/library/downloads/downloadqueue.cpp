@@ -467,7 +467,12 @@ void DownloadQueue::restoreQueue() {
         auto task = DownloadTask::restore(query.value(0).toString(), query.value(1).toString(),
                                           query.value(2).toString(), query.value(3).toString(), origin,
                                           query.value(13).toBool());
-        if (!task || alreadyDownloaded(task->basePath())) continue;
+        if (!task) continue;
+        if (alreadyDownloaded(task->basePath())) {
+            // the app ended between placing the video and noting it
+            if (!owns(task->path())) insertFinished(*task);
+            continue;
+        }
         task->maxHeight = query.value(9).toInt();
         task->setProgressValue(query.value(16).toInt());
         restored.append(task);
@@ -1145,7 +1150,7 @@ void DownloadQueue::applyPruned(const Pruned &result) {
             statement.addBindValue(entry.path);
             if (statement.exec() && entry.variant.isEmpty()) ++removed;
         }
-        db.commit();
+        if (!db.commit()) db.rollback();
         logInfo() << "Downloads" << QStringLiteral("forgot %1 finished downloads whose files are gone, kept %2 moved to the other container")
                                         .arg(removed).arg(gone.size() - removed);
         m_keptByShow.clear();

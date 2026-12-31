@@ -111,11 +111,6 @@ void SkipTimes::onCurrentItemChanged(PlaylistItem *item) {
     rebuildEpisodeCount();
     emit selectedEpisodeIndexChanged();
 
-    if (!m_showLink.isEmpty() && !m_malIdCache.contains(m_showLink)) {
-        int saved = Settings::instance().choice(m_showLink, Choice::SkipShow).toInt();
-        if (saved > 0) m_malIdCache.insert(m_showLink, saved);
-    }
-
     if (!m_showLink.isEmpty()) {
         loadProfile(m_showLink);
         applyReset();
@@ -252,7 +247,7 @@ void SkipTimes::runSearch() {
     m_searchCancel = CancelToken{};
 
     const QString query = m_searchQuery, showLink = m_showLink;
-    const int preferMal = m_malIdCache.value(showLink, 0);
+    const int preferMal = Settings::instance().choice(showLink, Choice::SkipShow).toInt();
 
     m_runs.add(QtConcurrent::run([this, query, preferMal, cancel = m_searchCancel]() {
         Client client = Client(cancel, false).withSession(QStringLiteral("anilist"));
@@ -314,10 +309,7 @@ void SkipTimes::setSelectedShowIndex(int i) {
     if (i == m_selectedShowIndex || i < 0 || i >= m_candidates.size()) return;
     m_selectedShowIndex = i;
     emit selectedShowIndexChanged();
-    if (!m_showLink.isEmpty()) {
-        m_malIdCache.insert(m_showLink, m_candidates[i].malId);
-        Settings::instance().setChoice(m_showLink, Choice::SkipShow, m_candidates[i].malId);
-    }
+    Settings::instance().setChoice(m_showLink, Choice::SkipShow, m_candidates[i].malId);
     if (m_episodeOffset != 0) {
         m_episodeOffset = 0;
         Settings::instance().setChoice(m_showLink, Choice::SkipOffset, {});

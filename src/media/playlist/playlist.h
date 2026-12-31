@@ -161,7 +161,6 @@ public:
     Q_PROPERTY(QVariantList coming READ coming NOTIFY comingChanged)
     QVariantList coming() const;
     Q_INVOKABLE QString currentShowLink() const;
-    Q_INVOKABLE QString currentShowProvider() const;
     Q_INVOKABLE QVariantMap subtitleHints() const;
     static DanmakuFind::Wanted danmakuVideoOf(PlaylistItem &item);
     Q_INVOKABLE bool isFilteredOut(const QModelIndex &index, const QString &filter) const;

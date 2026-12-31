@@ -264,8 +264,7 @@ QtObject {
         }
         return out + escapeHtml(text.slice(from))
     }
-    property real now: Date.now()
-    property Timer clock: Timer { interval: 60000; repeat: true; running: true; onTriggered: Ui.now = Date.now() }
+    readonly property real now: Theme.now.getTime()
     // one 30 Hz sweep from 0 to 1 over 2.4 s for all that waits, running only while something does
     property int shimmerUsers: 0
     property real shimmer: 0
@@ -341,8 +340,8 @@ QtObject {
         const account = site ? App.providers.accounts.find(entry => entry.label.startsWith(site)) : null
         root.showWarning(qsTr("%1 is for members only.").arg(locked), site, account && account.signedIn ? "" : "openAccounts")
     }
-    // the sites that count a comment's likes, by player.danmakuSite
-    readonly property var danmakuSites: ["", "Bilibili", qsTr("Tencent Video"), "iQIYI", qsTr("Mango TV"), qsTr("Youku"), "AcFun", qsTr("Douyin"), qsTr("Sohu Video")]
+    // by player.danmakuSite, then the two that count no likes
+    readonly property var danmakuSites: ["", "Bilibili", qsTr("Tencent Video"), "iQIYI", qsTr("Mango TV"), qsTr("Youku"), "AcFun", qsTr("Douyin"), qsTr("Sohu Video"), qsTr("LeTV"), qsTr("Bahamut")]
     // a site's colour among several, by its name; Theme names them in the order of danmakuSites
     function danmakuInk(site) {
         const at = danmakuSites.indexOf(site)

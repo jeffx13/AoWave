@@ -97,6 +97,13 @@ public:
         return copy;
     }
 
+    // one of several at once, whose failure is its own
+    Client withOwnErrors() const {
+        Client copy = *this;
+        copy.m_error = std::make_shared<ErrorSlot>();
+        return copy;
+    }
+
     Client &setProvider(const QString &name) { m_provider = name; return *this; }
 
     Client &setTimeout(int ms) { m_timeoutMs = ms; return *this; }

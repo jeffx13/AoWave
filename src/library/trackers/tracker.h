@@ -163,6 +163,7 @@ protected:
         QString refresh;
         qint64  expiresAt = 0;
     };
+    static Grant grantOf(const QJsonObject &answer);
 
     void storeToken(const Grant &grant);
     void saveUnsaved();
@@ -615,5 +616,10 @@ private:
     CancelToken m_pushCancel;
     RunSet m_pushes;
     static constexpr int kQuitGraceMs = 5000;
+    void stop();
+
     QDeadlineTimer m_quitGrace{QDeadlineTimer::Forever};
+    // tells of each failed push that waits to be sent again
+    QHash<int, std::function<void()>> m_retries;
+    int m_lastRetry = 0;
 };

@@ -123,7 +123,6 @@ private:
     bool m_connected = false;
     bool m_applying  = false;
 
-    QHash<QString, int> m_malIdCache;
     CancelToken m_searchCancel;
     CancelToken m_skipCancel;
     RunSet m_runs;

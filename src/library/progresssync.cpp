@@ -30,7 +30,7 @@ void ProgressSync::finish() {
     m_reconciles.waitAll("Progress reconcile");
     disconnect(&m_watcher, nullptr, this, nullptr);
     waitFor(m_watcher, "Progress sync");
-    if (!m_applied && m_watcher.future().resultCount() > 0) apply(m_watcher.result());
+    if (!std::exchange(m_applied, true) && m_watcher.future().resultCount() > 0) apply(m_watcher.result());
 }
 
 void ProgressSync::push(const QSharedPointer<PlaylistItem> &item, double seconds, double duration) {
@@ -49,8 +49,8 @@ void ProgressSync::push(const QSharedPointer<PlaylistItem> &item, double seconds
         m_queuedSince.insert(link);
         return;
     }
-    // the outbox keeps it across a quit; the follow-up sends it once the running push ends
-    if (m_watcher.isRunning()) {
+    // the outbox keeps it across a quit; the follow-up sends it once the last push is taken in
+    if (!m_applied) {
         if (m_hooks.queue) m_hooks.queue(link, service, seconds, duration);
         m_queuedSince.insert(link);
         m_followUp = {item, seconds, duration};

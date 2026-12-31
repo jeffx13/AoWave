@@ -2589,12 +2589,6 @@ void Playlist::tellPlayer(PlaylistItem &item) {
                                     show ? show->provider()->name() : QString());
 }
 
-QString Playlist::currentShowProvider() const {
-    auto cur = m_currentItem.toStrongRef();
-    PlaylistItem *show = cur ? providerShowOf(cur.data()) : nullptr;
-    return show && show->provider() ? show->provider()->name() : QString();
-}
-
 int Playlist::rowCount(const QModelIndex &parent) const {
     if (parent.column() > 0) return 0;
     PlaylistItem *parentItem = parent.isValid()

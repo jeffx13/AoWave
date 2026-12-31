@@ -88,7 +88,7 @@ QtObject {
     readonly property color overlayScrimMid:   Qt.alpha(over.paper, 0.72)
     readonly property color overlayLine:       over.line
     // in the order of Ui.danmakuSites, the first for the show's own site and any unlisted one
-    readonly property var siteInks: ["#8fa3bf", "#fb7299", "#ff9a2e", "#35c75a", "#ffd23f", "#3aa6ff", "#ff5a4d", "#25d8d3", "#c08cff"]
+    readonly property var siteInks: ["#8fa3bf", "#fb7299", "#ff9a2e", "#35c75a", "#ffd23f", "#3aa6ff", "#ff5a4d", "#25d8d3", "#c08cff", "#b9855c", "#a9dc34"]
     readonly property color overlayFillSoft:   Qt.alpha(over.text, 0.04)
     readonly property color overlayFill:       Qt.alpha(over.text, 0.07)
     readonly property color overlayFillActive: Qt.alpha(over.text, 0.22)

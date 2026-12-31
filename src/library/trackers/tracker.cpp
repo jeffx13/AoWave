@@ -23,6 +23,11 @@
 
 QString Tracker::settingsGroup() const { return QStringLiteral("trackers/") + name(); }
 
+Tracker::Grant Tracker::grantOf(const QJsonObject &answer) {
+    return {answer.value("access_token").toString(), answer.value("refresh_token").toString(),
+            QDateTime::currentSecsSinceEpoch() + answer.value("expires_in").toInt()};
+}
+
 void Tracker::storeToken(const Grant &grant) {
     Settings &s = Settings::instance();
     const QString sealed = Platform::protect(grant.token);
@@ -407,8 +412,7 @@ void CodeTracker::pollForToken(const QString &deviceCode, int intervalSecs, int 
                     MainWindow::instance().reportError(tr("%1 refused the sign-in.").arg(name()), name());
                     return;
                 }
-                storeToken({answer.value("access_token").toString(), answer.value("refresh_token").toString(),
-                            QDateTime::currentSecsSinceEpoch() + answer.value("expires_in").toInt()});
+                storeToken(grantOf(answer));
                 fetchViewer();
             }, Qt::QueuedConnection);
         });
@@ -569,11 +573,19 @@ int LoopbackAuth::listen(int port, int timeoutMs) {
     return port;
 }
 
+// nobody is told here, as the links may be gone by now
 TrackerList::~TrackerList() {
-    finish();
+    stop();
 }
 
 void TrackerList::finish() {
+    stop();
+    // no retry comes any more, so the bell hears of what did not go through
+    QCoreApplication::sendPostedEvents(this, QEvent::MetaCall);
+    for (const auto &tell : std::exchange(m_retries, {})) tell();
+}
+
+void TrackerList::stop() {
     m_cancel.cancel();
     // a push made while quitting, such as for the episode just watched, gets a few seconds
     const QDeadlineTimer grace = m_quitGrace.isForever() ? QDeadlineTimer(kQuitGraceMs) : m_quitGrace;
@@ -786,13 +798,14 @@ void TrackerList::sendEpisode(const Episode &sent, int attempt) {
         out.insert(QStringLiteral("through"), sent.place.through);
         QMetaObject::invokeMethod(this, [=, this]() {
             static constexpr int kRetryMinutes[] = {1, 5};
-            if (automatic && !error.isEmpty() && retry && attempt < int(std::size(kRetryMinutes))) {
-                QTimer::singleShot(kRetryMinutes[attempt] * retryMinuteMs, this, [=, this] {
-                    if (sent.stands()) sendEpisode(sent, attempt + 1);
-                });
-                return;
-            }
-            emit pushFinished(name, sent.showLink, error.isEmpty(), error, out, automatic);
+            const auto tell = [=, this] { emit pushFinished(name, sent.showLink, error.isEmpty(), error, out, automatic); };
+            if (!automatic || error.isEmpty() || !retry || attempt >= int(std::size(kRetryMinutes))) return tell();
+            const int id = ++m_lastRetry;
+            m_retries.insert(id, [=] { if (sent.stands()) tell(); });
+            QTimer::singleShot(kRetryMinutes[attempt] * retryMinuteMs, this, [=, this] {
+                m_retries.remove(id);
+                if (sent.stands()) sendEpisode(sent, attempt + 1);
+            });
         }, Qt::QueuedConnection);
     });
 }

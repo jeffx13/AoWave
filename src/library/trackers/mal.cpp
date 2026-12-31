@@ -51,11 +51,8 @@ void Mal::authenticate() {
             // an app of MyAnimeList's web type has a secret, which its token endpoint then asks for
             if (!secret.isEmpty()) form.insert("client_secret", secret);
             const auto response = client.post(QStringLiteral("https://myanimelist.net/v1/oauth2/token"), form);
-            const QJsonObject json = response.toJsonObject();
-            const QString token = json.value("access_token").toString();
-            const QString refresh = json.value("refresh_token").toString();
-            const qint64 expires = json.value("expires_in").toInt();
-            if (token.isEmpty()) {
+            const Grant grant = grantOf(response.toJsonObject());
+            if (grant.token.isEmpty()) {
                 // a refusal's reason comes in the error body
                 const QJsonObject error = QJsonDocument::fromJson(response.errorBody.toUtf8()).object();
                 const QString why = error.value("message").toString(error.value("error").toString());
@@ -69,8 +66,8 @@ void Mal::authenticate() {
                 }, Qt::QueuedConnection);
                 return;
             }
-            QMetaObject::invokeMethod(this, [this, token, refresh, expires]() {
-                storeToken({token, refresh, QDateTime::currentSecsSinceEpoch() + expires});
+            QMetaObject::invokeMethod(this, [this, grant]() {
+                storeToken(grant);
                 fetchViewer();
             }, Qt::QueuedConnection);
         });
@@ -98,10 +95,7 @@ Tracker::Grant Mal::refreshGrant(Client *client, const QString &refreshToken) {
         {"refresh_token", refreshToken},
     };
     if (const QString secret = clientSecret(); !secret.isEmpty()) form.insert("client_secret", secret);
-    const auto response = client->post(QStringLiteral("https://myanimelist.net/v1/oauth2/token"), form);
-    const QJsonObject json = response.toJsonObject();
-    return {json.value("access_token").toString(), json.value("refresh_token").toString(),
-            QDateTime::currentSecsSinceEpoch() + json.value("expires_in").toInt()};
+    return grantOf(client->post(QStringLiteral("https://myanimelist.net/v1/oauth2/token"), form).toJsonObject());
 }
 
 QList<Tracker::Result> Mal::search(Client *client, const QString &query) {

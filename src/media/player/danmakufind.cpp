@@ -1322,10 +1322,8 @@ YoukuToken youkuToken(Client &client) {
     return kept;
 }
 
-QList<DanmakuComment> youkuPart(Client &client, const QString &id, int minute) {
+QList<DanmakuComment> youkuPart(Client &client, const YoukuToken &token, const QString &id, int minute) {
     const auto md5 = [](const QByteArray &of) { return QString::fromLatin1(QCryptographicHash::hash(of, QCryptographicHash::Md5).toHex()); };
-    const YoukuToken token = youkuToken(client);
-    if (token.token.isEmpty()) return {};
     const QString now = QString::number(QDateTime::currentMSecsSinceEpoch());
     QJsonObject asked{{"ctime", now.toLongLong()}, {"ctype", 10004}, {"cver", "v1.0"}, {"guid", "x"}, {"mat", minute}, {"mcount", 2},
                       {"pid", 0}, {"sver", "3.1.0"}, {"type", 1}, {"vid", id}};
@@ -1400,50 +1398,65 @@ QList<DanmakuComment> DanmakuFind::comments(Client &client, const Episode &episo
     const QStringList id = episode.id.split(QLatin1Char(' '));
     if (episode.site == kBilibili)
         return Bilibili::fetchDanmaku(&client, id[0].toLongLong(), id.value(1).toLongLong(), id.value(2).toInt(), Bilibili::anonymousHeaders(&client));
-    QList<std::function<QList<DanmakuComment>()>> parts;
+    QList<std::function<QList<DanmakuComment>(Client &)>> parts;
     client.setLastError({});
     if (episode.site == kTencent) {
         const QJsonObject index = ask(client, QStringLiteral("https://dm.video.qq.com/barrage/base/") + id[0])[u"segment_index"].toObject();
         for (const QJsonValue &part : index)
-            parts << [client, id = id[0], name = part[u"segment_name"].toString()]() mutable { return tencentPart(client, id, name); };
+            parts << [id = id[0], name = part[u"segment_name"].toString()](Client &own) { return tencentPart(own, id, name); };
     } else if (episode.site == kIqiyi) {
         for (int part = 1; (part - 1) * 300 < seconds; ++part)
-            parts << [client, id = id[0], part]() mutable { return iqiyiPart(client, id, part); };
+            parts << [id = id[0], part](Client &own) { return iqiyiPart(own, id, part); };
     } else if (episode.site == kYouku) {
+        const YoukuToken token = youkuToken(client);
+        if (token.token.isEmpty()) throw std::runtime_error(client.lastError().isEmpty() ? "no token" : client.lastError().toStdString());
         for (int part = 0; part * 60 < seconds; part += 2)
-            parts << [client, id = id[0], part]() mutable { return youkuPart(client, id, part); };
+            parts << [token, id = id[0], part](Client &own) { return youkuPart(own, token, id, part); };
     } else if (episode.site == kMango) {
         for (int part = 0; part * 60 < seconds; ++part)
-            parts << [client, id, part]() mutable { return mangoPart(client, id[0], id.value(1), part); };
+            parts << [id, part](Client &own) { return mangoPart(own, id[0], id.value(1), part); };
     } else if (episode.site == kSohu) {
         for (int part = 0; part * 300 < seconds; ++part)
-            parts << [client, id, part]() mutable { return sohuPart(client, id[0], id.value(1), part); };
+            parts << [id, part](Client &own) { return sohuPart(own, id[0], id.value(1), part); };
     } else if (episode.site == kLetv) {
         for (int part = 0; part * 300 < seconds; ++part)
-            parts << [client, id = id[0], part]() mutable { return letvPart(client, id, part); };
+            parts << [id = id[0], part](Client &own) { return letvPart(own, id, part); };
     } else if (episode.site == kDouyin) {
         for (int part = 0; part * 300 < seconds + 300; ++part)
-            parts << [client, id = id[0], part]() mutable { return douyinPart(client, id, part); };
+            parts << [id = id[0], part](Client &own) { return douyinPart(own, id, part); };
     } else if (episode.site == kGamer) {
-        parts << [client, id = id[0]]() mutable { return gamerPart(client, id); };
+        parts << [id = id[0]](Client &own) { return gamerPart(own, id); };
     } else if (episode.site == kAcfun) {
         const int total = ask(client, QLatin1String(kAcfunList), acfunPage(id[0], 1))[u"totalCount"].toInt();
         for (int page = 1; (page - 1) * 200 < total; ++page)
-            parts << [client, id = id[0], page]() mutable { return acfunPart(client, id, page); };
+            parts << [id = id[0], page](Client &own) { return acfunPart(own, id, page); };
     }
+    struct Fetched { QList<DanmakuComment> comments; QString failure; };
+    QList<std::function<Fetched()>> jobs;
+    for (const auto &part : std::as_const(parts))
+        jobs << [part, own = client.withOwnErrors()]() mutable {
+            Fetched fetched{part(own), {}};
+            // 404 is just a part nobody wrote in
+            if (own.lastStatus() != 404) fetched.failure = own.lastError();
+            return fetched;
+        };
     QList<DanmakuComment> all;
     // some give whole seconds, and a second's comments would come in one column
     const bool whole = episode.site == kTencent || episode.site == kIqiyi || episode.site == kSohu;
     QHash<int, int> sharing;
-    for (const QList<DanmakuComment> &part : together(parts)) {
-        for (DanmakuComment comment : part) {
+    QStringList failures;
+    for (const Fetched &part : together(jobs)) {
+        if (!part.failure.isEmpty()) failures << part.failure;
+        for (DanmakuComment comment : part.comments) {
             if (comment.text.trimmed().isEmpty()) continue;
             if (whole) comment.timeMs += sharing[comment.timeMs]++ * 97 % 1000;
             all << comment;
         }
     }
-    // 404 is just a part nobody wrote in; any other failure leaves the episode unread
-    if (all.isEmpty() && !client.lastError().isEmpty() && client.lastStatus() != 404) throw std::runtime_error(client.lastError().toStdString());
+    if (!client.lastError().isEmpty() && client.lastStatus() != 404) failures << client.lastError();
+    if (failures.isEmpty()) return all;
+    if (all.isEmpty()) throw std::runtime_error(failures.first().toStdString());
+    logWarn() << "Danmaku" << siteName(episode.site) << "lacks" << failures.size() << "of" << parts.size() << "parts:" << failures.first();
     return all;
 }
 

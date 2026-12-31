@@ -1196,7 +1196,11 @@ void MpvPlayer::onCommandReply(const mpv_event *event) {
         const quint64 ask = event->reply_userdata - kAddReply;
         const QUrl subtitle = m_subsAsked.take(ask), track = m_tracksAsked.take(ask);
         if (event->error >= 0) return;
-        if (!subtitle.isEmpty()) m_subtitles.mpvRefused(subtitle);
+        if (!subtitle.isEmpty()) {
+            m_addedSubs.remove(subtitle);
+            if (subtitle == m_danmakuFile) m_danmakuFile.clear();
+            m_subtitles.mpvRefused(subtitle);
+        }
         if (!track.isEmpty()) trackRefused(track);
         return;
     }

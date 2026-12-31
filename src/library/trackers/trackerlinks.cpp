@@ -257,7 +257,8 @@ void TrackerLinks::follow(const QString &show) {
         if (row.readAt == 0) m_trackers.load(kMal, show, row.remoteId);
 }
 
-void TrackerLinks::link(const QString &service, const QString &show, const QString &remoteId, const QString &instead) {
+void TrackerLinks::pick(const QString &service, const QString &show, const QString &remoteId,
+                        std::function<bool(const Tracker::Entry &)> take) {
     Tracker *tracker = TrackerList::byName(service);
     if (!tracker) return;
     const QString at = key(show, service);
@@ -271,67 +272,50 @@ void TrackerLinks::link(const QString &service, const QString &show, const QStri
             if (!self || m_picked.value(at) != remoteId) return;
             m_picked.remove(at);
             emit busyChanged(show);
-            const auto waiting = qScopeGuard([=, this] { sendWaiting(show); });
-            if (!entry.valid) {
-                emit entryLoaded(service, show, TrackerList::toMap(entry));
-                return;
-            }
-            const Show known = showOf(show);
-            Rows rows = m_library.trackerRows(show, service);
-            const auto old = std::ranges::find(rows, instead, &Row::remoteId);
-            Row row = rowOf(entry, known, 1);
-            if (rows.size() > 1 && old != rows.end()) {
-                // it has a place of its own already
-                if (remoteId != instead && has(rows, remoteId)) {
-                    emit entryLoaded(service, show, TrackerList::toMap(entry));
-                    return;
-                }
-                row.begins = old->begins;
-                *old = row;
-            } else {
-                // of a season listed on from others that are not here, 13 to 24 of 12
-                if (numberedOn(row, known.first) || (entry.total > 0 && known.last > entry.total && known.last - known.first < entry.total))
-                    row.begins = known.first;
-                rows = {row};
-            }
-            const int change = remember(show, service);
-            store(show, service, rows);
-            emit told(tr("Linked to “%1” on %2.").arg(row.title, service), change);
+            const bool linked = entry.valid && take(entry);
             emit entryLoaded(service, show, TrackerList::toMap(entry));
-            settle(show);
+            if (linked) settle(show);
+            sendWaiting(show);
         }, Qt::QueuedConnection);
     });
 }
 
+void TrackerLinks::link(const QString &service, const QString &show, const QString &remoteId, const QString &instead) {
+    pick(service, show, remoteId, [=, this](const Tracker::Entry &entry) {
+        const Show known = showOf(show);
+        Rows rows = m_library.trackerRows(show, service);
+        const auto old = std::ranges::find(rows, instead, &Row::remoteId);
+        Row row = rowOf(entry, known, 1);
+        if (rows.size() > 1 && old != rows.end()) {
+            // it has a place of its own already
+            if (remoteId != instead && has(rows, remoteId)) return false;
+            row.begins = old->begins;
+            *old = row;
+        } else {
+            // of a season listed on from others that are not here, 13 to 24 of 12
+            if (numberedOn(row, known.first) || (entry.total > 0 && known.last > entry.total && known.last - known.first < entry.total))
+                row.begins = known.first;
+            rows = {row};
+        }
+        const int change = remember(show, service);
+        store(show, service, rows);
+        emit told(tr("Linked to “%1” on %2.").arg(row.title, service), change);
+        return true;
+    });
+}
+
 void TrackerLinks::add(const QString &service, const QString &show, const QString &remoteId) {
-    Tracker *tracker = TrackerList::byName(service);
-    if (!tracker) return;
-    const QString at = key(show, service);
-    m_picked.insert(at, remoteId);
-    emit busyChanged(show);
-    m_trackers.run(false, [=, this, list = &m_trackers, self = QPointer(this)](const CancelToken &cancel) {
-        Client client(cancel, false);
-        const Tracker::Entry entry = tracker->entryFor(&client, remoteId);
-        if (cancel.isCancelled()) return;
-        QMetaObject::invokeMethod(list, [=, this] {
-            if (!self || m_picked.value(at) != remoteId) return;
-            m_picked.remove(at);
-            emit busyChanged(show);
-            const auto waiting = qScopeGuard([=, this] { sendWaiting(show); });
-            Rows rows = m_library.trackerRows(show, service);
-            if (!entry.valid || has(rows, remoteId)) {
-                emit entryLoaded(service, show, TrackerList::toMap(entry));
-                return;
-            }
-            const int change = remember(show, service);
-            const Show known = showOf(show);
-            const Row last = rows.isEmpty() ? Row{} : rows.last();
-            for (Row &row : rows) row.alone = false;
-            rows << rowOf(entry, known, rows.isEmpty() ? 1 : last.ends() > 0 ? last.ends() + 1 : qMax(last.begins + 1, known.watched.through));
-            store(show, service, rows);
-            emit told(tr("Linked to “%1” on %2.").arg(rows.last().title, service), change);
-            emit entryLoaded(service, show, TrackerList::toMap(entry));
-        }, Qt::QueuedConnection);
+    pick(service, show, remoteId, [=, this](const Tracker::Entry &entry) {
+        Rows rows = m_library.trackerRows(show, service);
+        if (has(rows, remoteId)) return false;
+        const int change = remember(show, service);
+        const Show known = showOf(show);
+        const Row last = rows.isEmpty() ? Row{} : rows.last();
+        for (Row &row : rows) row.alone = false;
+        rows << rowOf(entry, known, rows.isEmpty() ? 1 : last.ends() > 0 ? last.ends() + 1 : qMax(last.begins + 1, known.watched.through));
+        store(show, service, rows);
+        emit told(tr("Linked to “%1” on %2.").arg(rows.last().title, service), change);
+        return false;
     });
 }
 
@@ -375,27 +359,27 @@ void TrackerLinks::setBegins(const QString &service, const QString &show, const 
     emit told(tr("“%1” begins at episode %2 now.").arg(title).arg(episode), change);
 }
 
-int TrackerLinks::unfinished(const QString &show, const QString &service) const {
+TrackerLinks::Rows TrackerLinks::toComplete(const QString &show, const QString &service) const {
     const Tracker *tracker = TrackerList::byName(service);
+    if (!tracker) return {};
     const Rows rows = m_library.trackerRows(show, service);
-    const QStringList vocabulary = tracker ? tracker->statusVocabulary() : QStringList{};
-    const int now = placeOf(rows, showOf(show).watched.through);
+    const QStringList vocabulary = tracker->statusVocabulary();
     // completed, dropped and rewatched ones stay as they are
     const QStringList settled{vocabulary.value(2), vocabulary.value(3), vocabulary.value(5, vocabulary.value(2))};
-    return int(std::count_if(rows.cbegin(), rows.cbegin() + qMax(now, 0), [&](const Row &row) {
-        return row.readAt > 0 && row.total > 0 && !settled.contains(row.status);
-    }));
+    Rows open;
+    for (int i = 0, now = placeOf(rows, showOf(show).watched.through); i < now; ++i)
+        if (const Row &row = rows.at(i); row.readAt > 0 && row.total > 0 && !settled.contains(row.status)) open << row;
+    return open;
+}
+
+int TrackerLinks::unfinished(const QString &show, const QString &service) const {
+    return int(toComplete(show, service).size());
 }
 
 void TrackerLinks::complete(const QString &show, const QString &service) {
-    const Tracker *tracker = TrackerList::byName(service);
-    if (!tracker) return;
-    const Rows rows = m_library.trackerRows(show, service);
-    const QStringList vocabulary = tracker->statusVocabulary();
-    const QStringList settled{vocabulary.value(2), vocabulary.value(3), vocabulary.value(5, vocabulary.value(2))};
-    for (int i = 0, now = placeOf(rows, showOf(show).watched.through); i < now; ++i)
-        if (const Row &row = rows.at(i); row.readAt > 0 && row.total > 0 && !settled.contains(row.status))
-            m_trackers.pushEntry(service, show, {{"remoteId", row.remoteId}, {"onList", true}, {"status", vocabulary.at(2)}, {"progress", row.total}});
+    for (const Row &row : toComplete(show, service))
+        m_trackers.pushEntry(service, show, {{"remoteId", row.remoteId}, {"onList", true},
+                                             {"status", TrackerList::byName(service)->statusVocabulary().at(2)}, {"progress", row.total}});
 }
 
 void TrackerLinks::sync(const QString &service, const QString &show, const QString &remoteId) {

@@ -375,9 +375,10 @@ struct Source {
     bool holed = false;  // pieces of the video are lost, as its probe found
     QString ifSilent;    // what to tell the user when none of it plays
 
-    // never an mpv protocol (av://, edl://, ytdl://)
+    // never an mpv protocol (av://, edl://, ytdl://) nor a share, whose server Windows would offer the user's sign-in
     static bool trusted(const QUrl &url) {
-        return url.scheme() == QLatin1String("https") || url.scheme() == QLatin1String("http") || url.isLocalFile();
+        return url.scheme() == QLatin1String("https") || url.scheme() == QLatin1String("http")
+               || (url.isLocalFile() && url.toLocalFile().mid(1, 1) == QLatin1String(":"));
     }
     void keepTrustedTracks() {
         const auto keep = [](auto &tracks) {

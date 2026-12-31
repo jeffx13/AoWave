@@ -60,9 +60,10 @@ QSharedPointer<DownloadTask> DownloadTask::restore(const QString &savedName, con
         task->m_provider = provider;
         task->link.clear();
     }
-    // a whole video whose move failed, in the container it was made in
+    // a whole video whose move failed, or was not noted, in the container it was made in
     task->keepPart = keptPart;
-    if (keptPart) task->m_useMkv.store(QFile::exists(task->basePath() + ".part.mkv"), std::memory_order_release);
+    task->m_useMkv.store((keptPart && QFile::exists(task->basePath() + ".part.mkv")) || QFile::exists(task->basePath() + ".mkv"),
+                         std::memory_order_release);
     task->m_status.store(Paused, std::memory_order_release);
     task->m_isPaused.store(true, std::memory_order_release);
     task->m_progressText = tr("Paused");
