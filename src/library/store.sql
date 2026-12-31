@@ -34,9 +34,9 @@ CREATE TABLE episodes (
     changed_at INTEGER NOT NULL DEFAULT (CAST(unixepoch('subsec') * 1000 AS INTEGER)),
     PRIMARY KEY (show_link, link));
 
--- a file's own progress, whichever show it counts for
+-- a file's own progress, whichever show it counts for; Windows' paths are one however they are spelled
 CREATE TABLE files (
-    path TEXT PRIMARY KEY, folder TEXT NOT NULL,
+    path TEXT COLLATE NOCASE PRIMARY KEY, folder TEXT NOT NULL COLLATE NOCASE,
     watched INTEGER NOT NULL DEFAULT 0, position INTEGER NOT NULL DEFAULT 0,
     duration INTEGER NOT NULL DEFAULT 0, uncounted INTEGER NOT NULL DEFAULT 0,
     last_played_at INTEGER NOT NULL DEFAULT 0);

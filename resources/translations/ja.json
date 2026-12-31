@@ -2162,5 +2162,20 @@
   "Private viewing off": "プライベート視聴オフ",
   "%1 that don't fit": "合わないもの %1 件",
   "No answer from %1.": "%1 から応答がありません。",
-  "It was saved by a newer version of AoWave. Install the newest one to use it.": "新しいバージョンの AoWave で保存されています。使うには最新版をインストールしてください。"
+  "It was saved by a newer version of AoWave. Install the newest one to use it.": "新しいバージョンの AoWave で保存されています。使うには最新版をインストールしてください。",
+  "Backups made by Mangayomi": "Mangayomi のバックアップ",
+  "Mangayomi backup": "Mangayomi のバックアップファイル",
+  "Shows, watched episodes and History": "作品、視聴済みのエピソード、履歴",
+  "Save a backup": "バックアップを保存",
+  "Open a backup": "バックアップを開く",
+  "Could not save the backup.\n%1": "バックアップを保存できませんでした。\n%1",
+  "Could not open the backup.\n%1": "バックアップを開けませんでした。\n%1",
+  "Saved %1. Choose Merge when you open it in Mangayomi.": "%1 を保存しました。Mangayomi で開くときは「統合」を選んでください。",
+  "Read 1 show from the backup.": "バックアップから 1 件の作品を読み込みました。",
+  "Read %1 shows from the backup.": "バックアップから %1 件の作品を読み込みました。",
+  "1 more is from a site AoWave does not have.": "ほかに AoWave にないサイトの作品が 1 件あります。",
+  "%1 more are from sites AoWave does not have.": "ほかに AoWave にないサイトの作品が %1 件あります。",
+  "It has a password. Save one without a password in Mangayomi and open that.": "パスワードが付いています。Mangayomi でパスワードなしのバックアップを保存して、それを開いてください。",
+  "This is no backup made by a present version of Mangayomi.": "現在のバージョンの Mangayomi が作ったバックアップではありません。",
+  "No show in it is from a site AoWave has.": "AoWave にあるサイトの作品が入っていません。"
 }

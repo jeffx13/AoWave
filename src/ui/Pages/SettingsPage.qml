@@ -477,6 +477,36 @@ Item {
         }
     }
 
+    readonly property string backupFilter: qsTr("Backups made by Mangayomi") + " (*.backup)"
+    Later {
+        id: saveBackupDialog
+        FileDialog {
+            id: saveBackupDialogBox
+            title: qsTr("Save a backup")
+            fileMode: FileDialog.SaveFile
+            defaultSuffix: "backup"
+            nameFilters: [settingsPage.backupFilter]
+            onAccepted: App.stored.saveBackup(selectedFile)
+            // Mangayomi knows its files by this name
+            function ask() {
+                selectedFile = currentFolder + "/mangayomi_" + Qt.formatDate(new Date(), "yyyy-MM-dd") + ".backup"
+                open()
+            }
+        }
+    }
+    Later {
+        id: readBackupDialog
+        FileDialog {
+            id: readBackupDialogBox
+            title: qsTr("Open a backup")
+            nameFilters: [settingsPage.backupFilter]
+            onAccepted: {
+                const read = App.stored.readBackup(selectedFile)
+                if (read.message) Ui.offerStored(read.message, read.dropped)
+            }
+        }
+    }
+
     Later {
         id: ageMenu
         anchors.fill: parent
@@ -4366,6 +4396,15 @@ Item {
                             RowButtons {
                                 AppButton { Layout.fillWidth: true; text: qsTr("Save a copy"); iconName: "save"; secondary: true; onClicked: saveCopyDialog.made().ask() }
                                 AppButton { Layout.fillWidth: true; text: qsTr("Read one back"); iconName: "folder-open"; secondary: true; onClicked: readCopyDialog.made().open() }
+                            }
+                        }
+                        SettingRow {
+                            label: qsTr("Mangayomi backup")
+                            also: "tabiyomi " + qsTr("backup export import restore")
+                            sublabel: qsTr("Shows, watched episodes and History")
+                            RowButtons {
+                                AppButton { Layout.fillWidth: true; text: qsTr("Save a backup"); iconName: "save"; secondary: true; onClicked: saveBackupDialog.made().ask() }
+                                AppButton { Layout.fillWidth: true; text: qsTr("Open a backup"); iconName: "folder-open"; secondary: true; onClicked: readBackupDialog.made().open() }
                             }
                         }
                         SettingRow {

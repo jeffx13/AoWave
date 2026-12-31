@@ -2162,5 +2162,20 @@
   "Private viewing off": "私密觀看已關閉",
   "%1 that don't fit": "%1 個不相符",
   "No answer from %1.": "%1 沒有回應。",
-  "It was saved by a newer version of AoWave. Install the newest one to use it.": "它由較新版本的 AoWave 儲存。請安裝最新版本後再使用。"
+  "It was saved by a newer version of AoWave. Install the newest one to use it.": "它由較新版本的 AoWave 儲存。請安裝最新版本後再使用。",
+  "Backups made by Mangayomi": "Mangayomi 的備份",
+  "Mangayomi backup": "Mangayomi 備份",
+  "Shows, watched episodes and History": "作品、看過的集數和歷史",
+  "Save a backup": "儲存備份",
+  "Open a backup": "開啟備份",
+  "Could not save the backup.\n%1": "無法儲存備份。\n%1",
+  "Could not open the backup.\n%1": "無法開啟備份。\n%1",
+  "Saved %1. Choose Merge when you open it in Mangayomi.": "已儲存 %1。在 Mangayomi 中開啟時請選擇「合併」。",
+  "Read 1 show from the backup.": "已從備份讀取 1 部作品。",
+  "Read %1 shows from the backup.": "已從備份讀取 %1 部作品。",
+  "1 more is from a site AoWave does not have.": "另有 1 部來自 AoWave 沒有的網站。",
+  "%1 more are from sites AoWave does not have.": "另有 %1 部來自 AoWave 沒有的網站。",
+  "It has a password. Save one without a password in Mangayomi and open that.": "它設有密碼。請在 Mangayomi 中儲存一份沒有密碼的備份，再開啟它。",
+  "This is no backup made by a present version of Mangayomi.": "這不是目前版本的 Mangayomi 產生的備份。",
+  "No show in it is from a site AoWave has.": "其中沒有來自 AoWave 所支援網站的作品。"
 }

@@ -537,15 +537,16 @@ bool Library::migrate(const QString &oldLink, const QString &newLink, const QStr
                                 "OR (new.hidden = shows.hidden AND new.last_played_at > shows.last_played_at)))"), {newLink, oldLink, newLink})
              && run(QStringLiteral("DELETE FROM shows WHERE link = ?"), {newLink});
     }
-    // the place's own progress goes along where it stays on the same episode
+    // the place's progress goes along to the same episode, unless that got further under the new link
     const auto episode = list ? list->at(lastWatchedIndex) : nullptr;
-    const std::optional<double> progress = !keepProgress ? std::optional(0.0) : played.lastWatchedIndex >= 0 ? std::nullopt : std::optional(was.progress);
+    const bool brought = keepProgress && played.lastWatchedIndex < 0
+                         && was.progress > storedMark(newLink, episode ? episode->link : QString(), lastWatchedIndex);
     const bool sameList = !list && was.provider == provider && was.lastWatchedIndex == lastWatchedIndex;
     ok = ok && run(QStringLiteral("UPDATE shows SET link = ?, title = ?, cover = ?, provider = ?, show_type = ?, total_episodes = ?, "
                                   "place = '', place_count = -1 WHERE link = ?"),
                    {newLink, title, cover, provider, showType, totalEpisodes, oldLink});
     const QString place = !ok || lastWatchedIndex < 0 ? QString()
-                                                      : saveEpisode(newLink, lastWatchedIndex, progress, 0, episode.data(),
+                                                      : saveEpisode(newLink, lastWatchedIndex, brought ? std::optional(was.progress) : std::nullopt, 0, episode.data(),
                                                                     sameList ? was.lastWatchedLink : QString());
     ok = ok && (lastWatchedIndex < 0 || !place.isEmpty())
          && run(QStringLiteral("UPDATE shows SET place = ? WHERE link = ?"), {place, newLink})
@@ -2150,6 +2151,8 @@ void Library::restoreEpisodeProgress(const QSharedPointer<PlaylistItem> &playlis
     for (int i = 0; i < playlist->count(); ++i) {
         const auto item = playlist->at(i);
         if (!item->link.isEmpty()) rowsByLink[item->link].append(i);
+        // as a backup from Mangayomi names a Bilibili episode
+        if (const QString brief = item->link.section(QLatin1Char('&'), 0, 1); brief != item->link) rowsByLink[brief].append(i);
         if (const QString number = item->seasonNumber(); !number.isEmpty()) rowsNumbered[number].append(i);
     }
     QSet<int> taken;

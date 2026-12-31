@@ -2,6 +2,7 @@
 #include "app/logger.h"
 #include "app/settings.h"
 #include "library/library.h"
+#include "library/mangayomi.h"
 #include "library/store.h"
 #include "providers/provider.h"
 #include "system/platform.h"
@@ -20,6 +21,11 @@
 #include <algorithm>
 
 namespace {
+
+using Mangayomi::byProvider;
+using Mangayomi::EpisodeState;
+using Mangayomi::Extension;
+using Mangayomi::stateOf;
 
 const QString kHubKey = QStringLiteral("mangayomisync/hub");
 const QString kPinKey = QStringLiteral("mangayomisync/pin");
@@ -42,44 +48,8 @@ const QString kHistories = QStringLiteral("histories");
 const QStringList kEntities{kCategories, kManga, kChapters, kHistories};
 const QString kAnime = QStringLiteral("ANIME");
 
-// Library::LibraryType's order
-const QStringList kLists{QStringLiteral("Watching"), QStringLiteral("Planned"), QStringLiteral("Paused"),
-                         QStringLiteral("Dropped"), QStringLiteral("Completed")};
-
-struct Extension { QString provider, name, lang; };
-// dev/mangayomi's extensions, by the names the app finds a title's source by
-const QList<Extension> &sources() {
-    static const QList<Extension> list{
-        {QStringLiteral("爱壹帆"), QStringLiteral("爱壹帆 iyf.tv"), QStringLiteral("zh")},
-        {QStringLiteral("哔哩哔哩"), QStringLiteral("哔哩哔哩"), QStringLiteral("zh")},
-        {QStringLiteral("OleVod"), QStringLiteral("OleVod 欧乐影院"), QStringLiteral("zh")},
-        {QStringLiteral("Duboku"), QStringLiteral("Duboku 独播库"), QStringLiteral("zh")},
-        {QStringLiteral("Anikoto"), QStringLiteral("Anikoto"), QStringLiteral("en")},
-        {QStringLiteral("AnimePahe"), QStringLiteral("AnimePahe"), QStringLiteral("en")},
-        {QStringLiteral("AllAnime"), QStringLiteral("AllAnime"), QStringLiteral("en")},
-        {QStringLiteral("P-Stream"), QStringLiteral("P-Stream"), QStringLiteral("en")},
-    };
-    return list;
-}
-
-const Extension *byProvider(const QString &provider) {
-    for (const Extension &source : sources())
-        if (source.provider == provider) return &source;
-    return nullptr;
-}
-
 const Extension *siteOf(const QJsonObject &manga) {
-    const QString name = manga.value(QLatin1String("source")).toString();
-    for (const Extension &source : sources())
-        if (source.name == name) return &source;
-    return nullptr;
-}
-
-// the extension's url drops AnimePahe's leading slash and keeps two of Bilibili's four fields
-QString wireUrl(const QString &provider, const QString &link) {
-    if (provider == QLatin1String("AnimePahe")) return link.startsWith(QLatin1Char('/')) ? link.mid(1) : link;
-    if (provider == QStringLiteral("哔哩哔哩")) return link.section(QLatin1Char('&'), 0, 1);
-    return link;
+    return Mangayomi::byName(manga.value(QLatin1String("source")).toString());
 }
 
 QString mapKey(const QString &entity, const QString &key) { return entity + QLatin1Char('\n') + key; }
@@ -97,21 +67,6 @@ qint64 now() { return QDateTime::currentMSecsSinceEpoch(); }
 QJsonObject parsed(const QString &json) { return QJsonDocument::fromJson(json.toUtf8()).object(); }
 QString compact(const QJsonObject &object) {
     return QString::fromUtf8(QJsonDocument(object).toJson(QJsonDocument::Compact));
-}
-
-// fraction is -1 without a length; touched if that device ever marked, unmarked or played it
-struct EpisodeState { bool read = false; double fraction = -1; double seconds = 0; bool touched = false; };
-EpisodeState stateOf(const QJsonObject &chapter) {
-    EpisodeState state;
-    state.read = chapter.value(QLatin1String("isRead")).toBool();
-    // "1" stands for a mark or an unmark with no position; a list refresh there leaves it empty
-    const QString page = chapter.value(QLatin1String("lastPageRead")).toString();
-    state.touched = !page.isEmpty();
-    const qint64 position = page.toLongLong();
-    const qint64 length = chapter.value(QLatin1String("duration")).toInteger();
-    if (length > 0) state.seconds = double(length) / 1000.0;
-    if (position >= 1000 && length > 0) state.fraction = std::clamp(double(position) / double(length), 0.0, 1.0);
-    return state;
 }
 
 // the phone sorts Last watched by it, so a play here moves it up
@@ -154,9 +109,6 @@ bool changedThere(const QString &entity, const QJsonObject &wire, const QJsonObj
         const EpisodeState theirs = stateOf(wire), was = stateOf(agreed);
         return theirs.read != was.read || theirs.fraction != was.fraction;
     }
-    if (entity == kManga)
-        return wire.value(QLatin1String("favorite")) != agreed.value(QLatin1String("favorite"))
-               || wire.value(QLatin1String("categoryClientIds")) != agreed.value(QLatin1String("categoryClientIds"));
     return entity == kHistories;
 }
 
@@ -167,12 +119,6 @@ qint64 changedAtThere(const QString &entity, const QJsonObject &wire) {
 
 using Store::prepared;
 using Store::Progress;
-
-// a name until the app lists the show itself
-QString episodeName(double number, const QString &title) {
-    if (number >= 0) return QStringLiteral("Episode %1").arg(number);
-    return title.isEmpty() ? QStringLiteral("Episode") : title.left(500);
-}
 
 }
 
@@ -771,9 +717,9 @@ QList<MangayomiSync::Local> MangayomiSync::locals(const QString &onlyShow, bool 
         return read = false;
     };
     if (onlyShow.isEmpty())
-        for (int i = 0; i < kLists.size(); ++i)
-            out.append({kCategories, {}, kLists[i], {},
-                        QJsonObject{{QStringLiteral("name"), kLists[i]}, {QStringLiteral("forItemType"), kAnime},
+        for (int i = 0; i < Mangayomi::lists().size(); ++i)
+            out.append({kCategories, {}, Mangayomi::lists().at(i), {},
+                        QJsonObject{{QStringLiteral("name"), Mangayomi::lists().at(i)}, {QStringLiteral("forItemType"), kAnime},
                                     {QStringLiteral("pos"), i}, {QStringLiteral("hide"), false},
                                     {QStringLiteral("shouldUpdate"), true}}});
 
@@ -791,7 +737,7 @@ QList<MangayomiSync::Local> MangayomiSync::locals(const QString &onlyShow, bool 
             const QString cover = query.value(2).toString();
             out.append({kManga, link, link,
                         QJsonObject{{QStringLiteral("favorite"), type >= 0},
-                                    {QStringLiteral("list"), type >= 0 ? kLists.value(type) : QString()}},
+                                    {QStringLiteral("list"), type >= 0 ? Mangayomi::lists().value(type) : QString()}},
                         QJsonObject{{QStringLiteral("source"), source->name},
                                     {QStringLiteral("lang"), source->lang}, {QStringLiteral("link"), link},
                                     {QStringLiteral("itemType"), kAnime},
@@ -836,7 +782,7 @@ QList<MangayomiSync::Local> MangayomiSync::locals(const QString &onlyShow, bool 
             const double mark = qMax(0.0, stored.mark());
             const auto place = places.find(show);
             const bool atPlace = place != places.end() && place->link == query.value(1).toString();
-            const QString url = wireUrl(source->provider, query.value(1).toString());
+            const QString url = Mangayomi::episodeUrl(source->provider, query.value(1).toString());
             const QString key = chapterKey(show, url);
             if (url.size() > kMaxText) continue;
             // one the hub knows goes back unwatched as well
@@ -852,7 +798,7 @@ QList<MangayomiSync::Local> MangayomiSync::locals(const QString &onlyShow, bool 
                 }
             }
             out.append({kChapters, show, key, fields,
-                        QJsonObject{{QStringLiteral("name"), episodeName(query.value(2).toDouble(), query.value(3).toString())},
+                        QJsonObject{{QStringLiteral("name"), Mangayomi::episodeName(query.value(2).toDouble(), query.value(3).toString())},
                                     {QStringLiteral("url"), url}, {QStringLiteral("lastPageRead"), QString()},
                                     {QStringLiteral("isFiller"), false},
                                     {QStringLiteral("isBookmarked"), false}},
@@ -937,7 +883,7 @@ bool MangayomiSync::applyPulled(qint64 syncedAt) {
             QString show, key;
             if (entity == kCategories) {
                 key = wire.value(QLatin1String("name")).toString();
-                if (wire.value(QLatin1String("forItemType")).toString() != kAnime || !kLists.contains(key)) continue;
+                if (wire.value(QLatin1String("forItemType")).toString() != kAnime || !Mangayomi::lists().contains(key)) continue;
                 // of two lists with one name, the one known first; one made here and not sent yet gives way
                 if (const Row *same = row(entity, key); same && same->id != id && !same->json.isEmpty()) continue;
             } else if (entity == kManga) {
@@ -994,7 +940,7 @@ bool MangayomiSync::applyPulled(qint64 syncedAt) {
             if (known && here && entity == kManga) {
                 const int list = listOf(wire);
                 const bool favorite = local->fields.value(QLatin1String("favorite")).toBool();
-                if (list != (favorite ? int(kLists.indexOf(local->fields.value(QLatin1String("list")).toString())) : -1)) {
+                if (list != (favorite ? int(Mangayomi::lists().indexOf(local->fields.value(QLatin1String("list")).toString())) : -1)) {
                     // dateAdded is kept by a move or Remove, 0 after the heart, absent if only opened, else new
                     const QJsonValue added = wire.value(QLatin1String("dateAdded"));
                     const bool same = added.isDouble() && agreedAdded.isDouble()
@@ -1027,7 +973,9 @@ bool MangayomiSync::applyPulled(qint64 syncedAt) {
             bool keep = false;
             if (known)
                 keep = here && changedHere(entity, local->fields, target->base)
-                       && !(local->changedAt > 0 && changedThere(entity, wire, target->json) && changedAtThere(entity, wire) > local->changedAt);
+                       && !(local->changedAt > 0 && changedAtThere(entity, wire) > local->changedAt
+                            // the phone's own categories are nothing to AoWave
+                            && (entity == kManga ? listOf(wire) != listOf(target->json) : changedThere(entity, wire, target->json)));
             else if (here && entity == kManga) keep = local->fields.value(QLatin1String("favorite")).toBool();
             else if (here && entity == kChapters) keep = local->fields.value(QLatin1String("read")).toBool() || !m_first;
             else if (here && entity == kHistories)
@@ -1092,7 +1040,7 @@ bool MangayomiSync::applyPulled(qint64 syncedAt) {
 int MangayomiSync::listOf(const QJsonObject &manga) {
     if (!manga.value(QLatin1String("favorite")).toBool()) return -1;
     for (const QJsonValue &id : manga.value(QLatin1String("categoryClientIds")).toArray())
-        if (const Row *category = rowById(kCategories, id.toInteger())) return int(kLists.indexOf(category->key));
+        if (const Row *category = rowById(kCategories, id.toInteger())) return int(Mangayomi::lists().indexOf(category->key));
     return Library::Watching;
 }
 
@@ -1112,7 +1060,7 @@ bool MangayomiSync::applyManga(const Row &manga) {
         return true;
     }
     if (was == type) return false;
-    const QString list = tr(qUtf8Printable(kLists.at(type)));
+    const QString list = tr(qUtf8Printable(Mangayomi::lists().at(type)));
     m_library.nameShow(manga.key, title, source->provider, manga.json.value(QLatin1String("imageUrl")).toString());
     QSqlQuery move = prepared(db, QStringLiteral("UPDATE shows SET library_type = ?, changed_at = ?, sort_order = "
                                                  "(SELECT IFNULL(MAX(sort_order), -1) + 1 FROM shows WHERE library_type = ?) "
@@ -1141,7 +1089,7 @@ bool MangayomiSync::applyChapter(Row &chapter, bool &reset, bool &played) {
     if (!exec(marks)) return false;
     while (marks.next()) {
         const QString link = marks.value(0).toString();
-        if (wireUrl(source->provider, link) != url) continue;
+        if (Mangayomi::episodeUrl(source->provider, link) != url) continue;
         chapter.pending = false;
         const Progress was = Progress::read(marks, 2);
         const double stored = was.mark();
@@ -1210,7 +1158,7 @@ bool MangayomiSync::placeHistory(const Row &history) {
         {history.show});
     if (!exec(marks)) return false;
     while (marks.next())
-        if (wireUrl(source->provider, marks.value(1).toString()) == url) {
+        if (Mangayomi::episodeUrl(source->provider, marks.value(1).toString()) == url) {
             // extras and trailers never move the place; unnumbered ones wait for the list to say which
             const auto list = m_library.openList(history.show);
             const auto item = list ? list->at(marks.value(0).toInt()) : nullptr;
@@ -1258,7 +1206,7 @@ void MangayomiSync::onRestoring(const QSharedPointer<PlaylistItem> &list) {
     if (!source) return;
     QHash<QString, int> rowOf;
     for (int i = 0; i < list->count(); ++i)
-        if (const auto item = list->at(i); !item->link.isEmpty()) rowOf.insert(wireUrl(source->provider, item->link), i);
+        if (const auto item = list->at(i); !item->link.isEmpty()) rowOf.insert(Mangayomi::episodeUrl(source->provider, item->link), i);
     const auto rowFor = [&](const Row &chapter) { return rowOf.value(chapter.key.mid(show.size() + 1), -1); };
 
     const double watched = Settings::instance().watchedFraction();
@@ -1283,7 +1231,9 @@ void MangayomiSync::onRestoring(const QSharedPointer<PlaylistItem> &list) {
         // a mark without a link belongs to its row's own episode
         QSqlQuery named = prepared(db, QStringLiteral("UPDATE OR IGNORE episodes SET link = ? WHERE show_link = ? AND link = ?"),
                                    {item->link, show, QStringLiteral("row:%1").arg(at)});
-        const double was = exec(named) ? m_library.storedMark(show, item->link, at) : 0;
+        QSqlQuery stood = prepared(db, QStringLiteral("UPDATE shows SET place = ? WHERE link = ? AND place = ?"),
+                                   {item->link, show, QStringLiteral("row:%1").arg(at)});
+        const double was = exec(named) && exec(stood) ? m_library.storedMark(show, item->link, at) : 0;
         const double there = state.read ? 1.0 : qMax(0.0, state.fraction);
         // the higher of the two, as both are marks or plays of this episode, but one unmarked stays so
         const double mark = was < 0 && there < watched && at < placeOf(show) ? -1 : std::max(was, there);

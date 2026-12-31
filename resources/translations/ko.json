@@ -2162,5 +2162,20 @@
   "Private viewing off": "비공개 시청 꺼짐",
   "%1 that don't fit": "맞지 않는 결과 %1개",
   "No answer from %1.": "%1에서 응답이 없습니다.",
-  "It was saved by a newer version of AoWave. Install the newest one to use it.": "더 새로운 버전의 AoWave에서 저장했습니다. 사용하려면 최신 버전을 설치하세요."
+  "It was saved by a newer version of AoWave. Install the newest one to use it.": "더 새로운 버전의 AoWave에서 저장했습니다. 사용하려면 최신 버전을 설치하세요.",
+  "Backups made by Mangayomi": "Mangayomi 백업",
+  "Mangayomi backup": "Mangayomi 백업 파일",
+  "Shows, watched episodes and History": "작품, 시청한 에피소드, 기록",
+  "Save a backup": "백업 저장",
+  "Open a backup": "백업 열기",
+  "Could not save the backup.\n%1": "백업을 저장할 수 없습니다.\n%1",
+  "Could not open the backup.\n%1": "백업을 열 수 없습니다.\n%1",
+  "Saved %1. Choose Merge when you open it in Mangayomi.": "%1을(를) 저장했습니다. Mangayomi에서 열 때 '병합'을 선택하세요.",
+  "Read 1 show from the backup.": "백업에서 작품 1개를 불러왔습니다.",
+  "Read %1 shows from the backup.": "백업에서 작품 %1개를 불러왔습니다.",
+  "1 more is from a site AoWave does not have.": "나머지 1개는 AoWave에 없는 사이트의 작품입니다.",
+  "%1 more are from sites AoWave does not have.": "나머지 %1개는 AoWave에 없는 사이트의 작품입니다.",
+  "It has a password. Save one without a password in Mangayomi and open that.": "비밀번호가 걸려 있습니다. Mangayomi에서 비밀번호 없이 백업을 저장한 뒤 그 파일을 여세요.",
+  "This is no backup made by a present version of Mangayomi.": "현재 버전의 Mangayomi가 만든 백업이 아닙니다.",
+  "No show in it is from a site AoWave has.": "AoWave에 있는 사이트의 작품이 없습니다."
 }

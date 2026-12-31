@@ -47,6 +47,9 @@ public:
     Q_INVOKABLE void saveCopy(const QUrl &file);
     // takes the place of what is there; a number for undo and settle, 0 when it could not be read
     Q_INVOKABLE int readCopy(const QUrl &file);
+    // Mangayomi's file; reading adds to what is here and gives the message and its undo number, dropped
+    Q_INVOKABLE void saveBackup(const QUrl &file);
+    Q_INVOKABLE QVariantMap readBackup(const QUrl &file);
 
     // bytes under a data folder by part, without skipped; what emptied names is deleted on the way
     static QVariantMap sweep(const QString &dataDir, const QString &skipped, const QStringList &emptied = {}, const QString &site = {},
@@ -68,6 +71,8 @@ private:
     int keep(const QVariantMap &dropped);
     QString writeCopy(const QString &path) const;
     QString takeCopy(const QString &path);
+    // a change that a copy made before it takes back; failed says why it did not come about
+    int undoable(const QString &failed, const std::function<QString()> &change);
 
     Library &m_library;
     QVariantMap m_bytes;

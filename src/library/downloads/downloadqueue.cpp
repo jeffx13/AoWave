@@ -1683,7 +1683,7 @@ void DownloadList::rebuild() {
     // an episode's own mark decides, and a file without one counts by its own play
     if (query.exec(QLatin1String("SELECT d.path, d.title, d.finished_at, d.show_title, d.cover, d.number, d.season, d.show_link, d.still, "
                                  "e.link IS NULL, f.watched, f.position, f.duration, f.uncounted, ") + QLatin1String(Store::kEpisodeProgress)
-                   + QLatin1String(" FROM finished_downloads d LEFT JOIN files f ON f.path = d.path COLLATE NOCASE")
+                   + QLatin1String(" FROM finished_downloads d LEFT JOIN files f ON f.path = d.path")
                    + QLatin1String(Store::kEpisodeOfFile) + QLatin1String("ORDER BY d.finished_at DESC")))
         while (query.next()) {
             const QString path = query.value(0).toString();

@@ -2279,13 +2279,13 @@ void Playlist::applyLocalResume(const QSharedPointer<PlaylistItem> &playlist) {
         QHash<QString, int> indexByPath;
         const auto &children = node->children();
         for (int i = 0; i < children.size(); ++i)
-            if (!children[i]->isList()) indexByPath.insert(children[i]->link, i);
+            if (!children[i]->isList()) indexByPath.insert(children[i]->link.toLower(), i);
         if (indexByPath.isEmpty()) return;
 
         QStringList stale;
         int resumeIndex = -1;
         for (const auto &[path, progress] : rows) {
-            const auto it = indexByPath.constFind(path);
+            const auto it = indexByPath.constFind(path.toLower());
             if (it == indexByPath.constEnd()) { stale << path; continue; }
             children[*it]->setMark(progress);
             if (resumeIndex < 0) resumeIndex = *it;

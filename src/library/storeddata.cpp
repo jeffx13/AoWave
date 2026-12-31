@@ -4,6 +4,7 @@
 #include "app/settings.h"
 #include "library/choices.h"
 #include "library/library.h"
+#include "library/mangayomi.h"
 #include "library/store.h"
 #include "net/client.h"
 #include "net/cloudflare.h"
@@ -347,15 +348,45 @@ void StoredData::saveCopy(const QUrl &file) {
     MainWindow::instance().reportDone(tr("Saved %1.").arg(QFileInfo(path).fileName()));
 }
 
-int StoredData::readCopy(const QUrl &file) {
+int StoredData::undoable(const QString &failed, const std::function<QString()> &change) {
     // one for each, since several Undos may wait
     const QString before = Settings::tempDir() + QStringLiteral("/before-copy-%1.aowave").arg(m_last + 1);
     emit copying();
     QString problem = writeCopy(before);
-    if (problem.isEmpty()) problem = takeCopy(file.toLocalFile());
+    if (problem.isEmpty()) problem = change();
     if (problem.isEmpty()) return keep({{QStringLiteral("copy"), before}});
     emit copied(false);
     QFile::remove(before);
-    MainWindow::instance().reportWarning(tr("Could not read the copy.\n%1").arg(problem), tr("Your data"));
+    MainWindow::instance().reportWarning(failed.arg(problem), tr("Your data"));
     return 0;
+}
+
+int StoredData::readCopy(const QUrl &file) {
+    return undoable(tr("Could not read the copy.\n%1"), [&] { return takeCopy(file.toLocalFile()); });
+}
+
+void StoredData::saveBackup(const QUrl &file) {
+    const QString path = file.toLocalFile();
+    if (path.isEmpty()) return;
+    const Mangayomi::Backup saved = Mangayomi::writeBackup(m_library, path);
+    if (!saved.problem.isEmpty())
+        return MainWindow::instance().reportWarning(tr("Could not save the backup.\n%1").arg(saved.problem), tr("Your data"));
+    MainWindow::instance().reportDone(tr("Saved %1. Choose Merge when you open it in Mangayomi.").arg(QFileInfo(path).fileName()));
+}
+
+QVariantMap StoredData::readBackup(const QUrl &file) {
+    Mangayomi::Backup read;
+    const int number = undoable(tr("Could not open the backup.\n%1"), [&] {
+        read = Mangayomi::readBackup(m_library, file.toLocalFile());
+        return read.problem;
+    });
+    if (number == 0) return {};
+    m_library.rereadAll();
+    for (const auto &[link, provider, list] : std::as_const(read.added)) m_library.fetchEpisodeCount(link, provider, list);
+    emit countsChanged();
+    QString message = read.shows == 1 ? tr("Read 1 show from the backup.") : tr("Read %1 shows from the backup.").arg(read.shows);
+    if (read.others > 0)
+        message += QLatin1Char(' ') + (read.others == 1 ? tr("1 more is from a site AoWave does not have.")
+                                                        : tr("%1 more are from sites AoWave does not have.").arg(read.others));
+    return {{QStringLiteral("message"), message}, {QStringLiteral("dropped"), number}};
 }
