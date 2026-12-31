@@ -20,7 +20,7 @@
 
 namespace {
 
-// the parts by where they lie under the data folder; the first that fits counts a file
+// the first part that fits counts a file
 const QList<std::pair<QString, QStringList>> &places() {
     static const QList<std::pair<QString, QStringList>> list{
         {"sites",    {"browser/", "cache/browser/", "provider-cookies.json"}},
@@ -44,7 +44,6 @@ int number(QSqlQuery &query, const QString &sql) { return query.exec(sql) && que
 }
 
 StoredData::StoredData(Library &library, QObject *parent) : QObject(parent), m_library(library) {
-    // left by a quit before the Undo of a copy had passed
     QDir temp(Settings::tempDir());
     for (const QString &left : temp.entryList({QStringLiteral("before-copy-*")}, QDir::Files)) temp.remove(left);
     Choices &choices = Choices::instance();
@@ -79,7 +78,6 @@ QVariantMap StoredData::sweep(const QString &dataDir, const QString &skipped, co
         for (const auto &[place, under] : places())
             if (std::any_of(under.cbegin(), under.cend(), [&](const QString &at) { return name.startsWith(at); })) { part = place; break; }
         const bool goes = emptied.contains(part) && (site.isEmpty() || name.startsWith(one) || name.startsWith(QLatin1String("cache/") + one));
-        // one in use stays
         if (goes && QFile::remove(path)) continue;
         QStringList sums{part, QStringLiteral("all")};
         if (const QString folder = name.section(QLatin1Char('/'), name.startsWith(QLatin1String("cache/")) ? 2 : 1,
@@ -349,7 +347,6 @@ void StoredData::saveCopy(const QUrl &file) {
 }
 
 int StoredData::undoable(const QString &failed, const std::function<QString()> &change) {
-    // one for each, since several Undos may wait
     const QString before = Settings::tempDir() + QStringLiteral("/before-copy-%1.aowave").arg(m_last + 1);
     emit copying();
     QString problem = writeCopy(before);

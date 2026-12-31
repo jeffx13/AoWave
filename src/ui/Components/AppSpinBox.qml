@@ -9,7 +9,6 @@ SpinBox {
     implicitHeight: Ui.controlHeight
     implicitWidth: Ui.sp(110)
     hoverEnabled: true
-    // without its frame until the pointer or the keys are on it
     property bool bare: false
     readonly property bool overlay: Ui.inOverlay(spin)
     editable: true
@@ -41,7 +40,7 @@ SpinBox {
         selectedTextColor: color
         verticalAlignment: Text.AlignVCenter
         horizontalAlignment: Text.AlignHCenter
-        // after the box takes Enter, Enter and Escape hand the keys back, as AppTextField does
+        // after the box takes Enter, Enter and Escape hand the keys back
         Keys.priority: Keys.AfterItem
         Keys.onPressed: (event) => {
             if (event.key !== Qt.Key_Escape && event.key !== Qt.Key_Return && event.key !== Qt.Key_Enter) return

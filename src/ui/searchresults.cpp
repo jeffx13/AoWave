@@ -106,7 +106,7 @@ void SearchResults::onSearchFinished() {
     m_filterPaused = page.more && page.shows.isEmpty() && page.hidden > 0;
     m_failure.clear();
     m_moreFailure.clear();
-    // an empty first page still replaces the last list and the pages a filter change re-reads
+    // an empty first page still replaces the last list
     if (!m_landed && m_currentPage == 1) {
         m_raw.clear();
         m_rawMore = false;
@@ -122,7 +122,7 @@ void SearchResults::land(QList<ShowData> all, QList<ShowData> kept, int next) {
         m_hidden = 0;
     }
     m_hidden += int(all.size() - kept.size());
-    // a site repeating its last page would be asked for ever; reading ahead repeats two at most
+    // a site repeating its last page would be asked for ever, reading ahead repeats two at most
     bool repeated = !fresh && !all.isEmpty();
     if (repeated) {
         QSet<QString> known;
@@ -141,7 +141,7 @@ void SearchResults::land(QList<ShowData> all, QList<ShowData> kept, int next) {
 }
 
 void SearchResults::setResults(QList<ShowData> results, bool fresh) {
-    // a feed listed by release names a show again on a later page, also within the pages one fetch read
+    // a feed listed by release names a show again on a later page
     QSet<QString> shown;
     if (!fresh)
         for (const ShowData &show : std::as_const(m_list)) shown.insert(show.link);
@@ -219,7 +219,6 @@ void SearchResults::startPage(int page) {
     })));
 }
 
-// changed local filters re-filter the pages read, fetching on only below a page's worth
 void SearchResults::runSearch(const QString &key, const LocalFilter &local, SearchFunc &&func) {
     m_lastSearch = std::move(func);
     if (key != m_rawKey || m_raw.isEmpty() || m_running) {
@@ -242,7 +241,6 @@ void SearchResults::runSearch(const QString &key, const LocalFilter &local, Sear
     if (shown < 20) fetchMore();
 }
 
-// the app's own filters fetch on, up to 10 of the site's pages, until a page's worth is left
 SearchResults::Page SearchResults::fetchPages(const std::function<QList<ShowData>(int)> &fetch,
                                               const LocalFilter &local, int at, const Landed &landed) {
     Page page;

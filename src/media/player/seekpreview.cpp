@@ -26,7 +26,6 @@ constexpr qint64 kKeptBytes = 24 << 20;
 
 SeekPreview::SeekPreview(QQuickItem *parent) : QQuickPaintedItem(parent) {
     setAntialiasing(true);
-    // the file opens ahead of the first hover, once the player has video in hand
     m_warm.setSingleShot(true);
     m_warm.setInterval(3000);
     connect(&m_warm, &QTimer::timeout, this, [this] {
@@ -63,7 +62,7 @@ void SeekPreview::setPlayer(MpvPlayer *player) {
             m_warm.start();
         });
         connect(m_player, &MpvPlayer::previewSkipped, this, [this] {
-            // a broken stream tries every piece before failing and logs name none, so let the last end
+            // a broken stream tries every piece before failing and logs name none
             if (m_mpv && !m_loaded && m_ending == 0 && ++m_skipped == 3) giveUp();
         });
         connect(m_player, &MpvPlayer::mpvStateChanged, this, [this] {
@@ -251,7 +250,6 @@ void SeekPreview::settle() {
     if (!m_seeking) return;
     if (!m_loaded) {
         close();
-        // the next hover tries the next one
         if (m_player) m_player->nextPreviewUrl();
         return;
     }
@@ -261,7 +259,6 @@ void SeekPreview::settle() {
     else if (m_stripAt >= 0) m_strip.start();
 }
 
-// a local file's frames every few seconds, read while the pointer is away
 void SeekPreview::stepStrip() {
     if (m_active || !m_mpv || !m_loaded || m_seeking || m_stripAt < 0 || !Settings::instance().seekPreviewsEnabled()) return;
     while (m_stripAt < m_duration && m_frames.contains(m_stripAt)) m_stripAt += m_stripStep;

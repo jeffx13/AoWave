@@ -2,7 +2,6 @@
 #extension GL_GOOGLE_include_directive : enable
 #include "noise.glsl"
 
-// painted skies: rain in brush strokes, snow as bare paper, the dark round a moon
 layout(location = 0) in vec2 qt_TexCoord0;
 layout(location = 0) out vec4 fragColor;
 layout(std140, binding = 0) uniform buf {
@@ -18,7 +17,7 @@ layout(std140, binding = 0) uniform buf {
     float radius;
     float night;
     vec4 ink;
-    // the share of the height over which it thins away at the foot
+    // share of the height over which it thins away at the foot
     float foot;
 };
 

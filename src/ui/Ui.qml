@@ -14,14 +14,12 @@ QtObject {
     property real appHeight: root ? root.height : 0
 
     property int page: MainWindow.Browse
-    // shows with episodes found while their list was not on screen, until it is
     property var newEpisodeLinks: []
     readonly property int newEpisodeShows: newEpisodeLinks.length
     property bool recordingKey: false
-    // the player's control bar while it shows, which toasts sit above
     property real toastLift: 0
     property real toastAside: 0
-    // how many menus and cards have opened so far, each of which sends the tooltips away
+    // every menu or card that opens bumps this, which sends tooltips away
     property int popups: 0
     // where what plays stands in the title bar, measured across the page; both 0 where it does not
     property real playsFrom: 0
@@ -31,27 +29,23 @@ QtObject {
 
     property var root: null
     property var mpv: null
-    // buttons of toasts the bell took in, for this session only, like what they run
     property var bellActions: ({})
     function keepBellAction(id, text, run) { bellActions = Object.assign({}, bellActions, { [id]: { text: text, run: run } }) }
 
     property real scrolled: 0
     property real scrollRoom: 0
     property string lastSearch: ""
-    // what the title bar says once the page's own name has scrolled away
     property string barTitle: ""
     signal barTitleOpened(Item at)
-    // room the small player takes at a page's foot, so that lists can scroll clear of it
     property real miniRoom: 0
     readonly property var libraryTypeNames: [qsTr("Watching"), qsTr("Planned"), qsTr("Paused"),
                                              qsTr("Dropped"), qsTr("Completed")]
     readonly property var libraryTypeIcons: ["play-circle", "clock", "pause", "ban", "check"]
-    // the order they are listed in, which Library::cycleDisplayLibraryType repeats
+    // Library::cycleDisplayLibraryType repeats this order
     readonly property var libraryTypeOrder: [0, 1, 2, 4, 3]
     // indexed by show type, 0 being no filter
     readonly property var showTypeNames: [qsTr("All types"), qsTr("Anime"), qsTr("Movies"), qsTr("TV series"),
                                           qsTr("Variety shows"), qsTr("Documentaries"), qsTr("Videos")]
-    // a site and type's filters, kept for the session
     property var browseFilters: ({})
     property var browseFilterSets: ({})
     function setBrowseFilters(filters) {
@@ -65,7 +59,7 @@ QtObject {
             Ui.browseFilters = Ui.browseFilterSets[App.providers.currentName + "/" + App.providers.currentTypeIndex] ?? ({})
         }
     }
-    // {provider, genre, toggles} or {provider, uploader, uploaderName}; toggles ends a genre already set
+    // {provider, genre, toggles} or {provider, uploader, uploaderName}, toggles ends a genre already set
     property var pendingGenre: null
     function keyFor(action) {
         const keys = App.shortcuts.bindings[action] ?? []
@@ -80,21 +74,20 @@ QtObject {
         const genres = (groups || []).find(group => group.key === "genre")
         return (genres ? genres.options : []).find(option => key(option.label) === wanted || key(option.value) === wanted) || null
     }
-    // most sites' posters are 1.33 to 1.5 times as high as wide, and fill this frame with no bar
+    // most posters are 1.33 to 1.5 times as high as wide
     readonly property real coverAspect: 1.39
-    // height over width of each cover seen, for a page that shows one before it has loaded
+    // height over width
     readonly property var coverShapes: ({})
     readonly property real coverFoot: sp(10) + 2 * Math.ceil(tp(Theme.bodySize) * 1.36)
     readonly property real coverNote: Math.ceil(tp(Theme.captionSize) * 1.36)
     readonly property FontMetrics nameMetrics: FontMetrics { font { family: fontFamily; pixelSize: tp(Theme.bodySize) } }
     readonly property FontMetrics noteMetrics: FontMetrics { font { family: fontFamily; pixelSize: tp(Theme.captionSize) } }
-    // a name whose words each fit a line so wide: a longer one ends in an ellipsis, as it would be
-    // broken or run over the next poster; Chinese and Japanese may go on in the next line anywhere
+    // a word too wide for a line would run over the next poster, CJK breaks anywhere
     function nameFor(name, width) {
         void nameMetrics.font
         return name.replace(/[\u0021-\u002c\u002e-\u2e7f]{5,}/g, word => nameMetrics.advanceWidth(word) > width ? nameMetrics.elidedText(word, Qt.ElideRight, width) : word)
     }
-    // width of a poster and its gap on Browse and in Library, at 100 % of the size in Settings
+    // poster plus gap at 100 % UI size
     readonly property real posterCell: 143
 
     readonly property int minWidth: 960
@@ -114,7 +107,7 @@ QtObject {
     readonly property string fontFamily: App.settings.appFont || Application.font.family
 
     function sp(n) { return Math.round(n * uiScale) }
-    // a text's size, which has a slider of its own
+    // for text, which has a size slider of its own
     function tp(n) { return Math.round(n * uiScale * textScale) }
 
     readonly property int controlHeight: sp(38)
@@ -123,11 +116,9 @@ QtObject {
 
     function gotoPage(page)     { if (root) root.gotoPage(page) }
     function goBack()           { if (root) root.goHistory(-1) }
-    // leaves fullscreen first, for a page asked for outright
     function showPage(page)     { if (root) root.showPage(page) }
     function searchWeb(query) { Qt.openUrlExternally("https://www.google.com/search?q=" + encodeURIComponent(query)) }
     property string pendingSearch: ""
-    // typed by the user, so it joins the search history
     property bool pendingTyped: false
     function searchProviders(query, typed = false) {
         query = query.trim()
@@ -145,7 +136,6 @@ QtObject {
     // Browse shows a search or an uploader's videos, which Back leaves before the page
     property bool browseInside: false
     function offerUndo(message, undo, commit, lasts, cover) { if (root) root.offerUndo(message, undo, commit, lasts, cover) }
-    // what App.stored deleted, by the number it gave; a big deletion stays open longer
     function offerStored(message, dropped) {
         if (dropped > 0) offerUndo(message, () => App.stored.undo(dropped), () => App.stored.settle(dropped), 10000)
     }
@@ -184,7 +174,6 @@ QtObject {
         })
     }
     function trackerIcon(name) { return "qrc:/App/resources/images/links/" + (name === "MyAnimeList" ? "mal" : name.toLowerCase()) + ".png" }
-    // r is a row of History, wherever it is listed
     function siteGone(r) { return r.provider !== "" && !App.providers.has(r.provider) }
     function hasDetails(provider) { return provider !== "" && App.providers.has(provider) }
     function playLabel(r) {
@@ -198,17 +187,15 @@ QtObject {
         return ""
     }
     function playHistory(r) { if (playLabel(r) !== "") App.resumeFromHistory(r.link, r.watchState === "finished") }
-    // of a show that is under way, with its episode
     function resumeLabel(r) {
         const tag = episodeTag(r)
         return tag === "" ? playLabel(r) : (r.watchState === "next" ? qsTr("Play %1") : qsTr("Resume %1")).arg(tag)
     }
-    // the episode a row is at, as E07, or S02E05 where its show has seasons
     function tagOf(r) {
         if (r.titled || !(r.episode >= 0)) return ""
         return ((r.season ?? 0) > 1 ? "S" + String(r.season).padStart(2, "0") : "") + (r.episode < 10 ? "E0" : "E") + r.episode
     }
-    // the one it goes on with; where a season ends nobody knows before the next one is asked for
+    // nobody knows where a season ends before the next one is asked for
     function episodeTag(r) {
         if (r.watchState !== "next") return tagOf(r)
         return r.titled || !(r.episode >= 0) || (r.season ?? 0) > 1 ? "" : tagOf({ episode: Math.floor(r.episode) + 1 })
@@ -241,7 +228,6 @@ QtObject {
     function setHistoryLimit(limit) {
         const before = App.library.historyLimit, shown = App.library.historyModel.count
         const rows = App.library.setHistoryLimit(limit)
-        // a library show past the limit leaves the list too, though its row stays
         const gone = shown - App.library.historyModel.count
         if (gone <= 0) return
         offerUndo(gone === 1 ? qsTr("Removed the oldest show from History.")
@@ -265,7 +251,7 @@ QtObject {
         return out + escapeHtml(text.slice(from))
     }
     readonly property real now: Theme.now.getTime()
-    // one 30 Hz sweep from 0 to 1 over 2.4 s for all that waits, running only while something does
+    // one shared sweep for all that waits, running only while something does
     property int shimmerUsers: 0
     property real shimmer: 0
     property Timer shimmerClock: Timer {
@@ -300,9 +286,7 @@ QtObject {
                       : qsTr("MMM yyyy")
         return Qt.locale().toString(date, pattern.replace("HH:mm", Settings.clockForm))
     }
-    // a date or its milliseconds
     function clockText(at) { return Qt.locale().toString(new Date(at), Settings.clockForm) }
-    // whole days from today to a moment in ms
     function daysTo(at) { return Math.round((new Date(at).setHours(0, 0, 0, 0) - new Date(now).setHours(0, 0, 0, 0)) / 86400000) }
     // a kilobyte is 1024 bytes, as in Explorer
     function sizeText(bytes) {
@@ -320,7 +304,6 @@ QtObject {
         const n = Math.round(number * 10) / 10
         return count > 0 && count >= n ? qsTr("Episode %1 of %2").arg(n).arg(count) : qsTr("Episode %1").arg(n)
     }
-    // where a listed show stands, as Playlist::listAt tells of it
     function placeOf(r) { return r.number > -1 ? episodeOf(r.number, r.count) : r.name ?? "" }
     // an episode just started is not at 0%
     function percentPlayed(progress) { return Math.max(1, Math.round(progress * 100)) }
@@ -333,22 +316,19 @@ QtObject {
         }
         return App.settings.danmakuSteps(kind).map(least => least === 0 ? qsTr("Any") : qsTr("%L1 or more").arg(least))
     }
-    // locked names a members-only quality, which says so instead of playing
     function pickQuality(player, index, locked) {
         if (locked === "") { player.setVideoIndex(index); return }
         const site = App.playlist.nowPlaying().provider
         const account = site ? App.providers.accounts.find(entry => entry.label.startsWith(site)) : null
         root.showWarning(qsTr("%1 is for members only.").arg(locked), site, account && account.signedIn ? "" : "openAccounts")
     }
-    // by player.danmakuSite, then the two that count no likes
+    // indexed by player.danmakuSite, the last two count no likes
     readonly property var danmakuSites: ["", "Bilibili", qsTr("Tencent Video"), "iQIYI", qsTr("Mango TV"), qsTr("Youku"), "AcFun", qsTr("Douyin"), qsTr("Sohu Video"), qsTr("LeTV"), qsTr("Bahamut")]
-    // a site's colour among several, by its name; Theme names them in the order of danmakuSites
     function danmakuInk(site) {
         const at = danmakuSites.indexOf(site)
         return Theme.siteInks[at > 0 ? at : 0]
     }
     function timeText(seconds) {
-        // a time not known yet reads as zero, not NaN
         const s = Math.max(0, Math.floor(seconds)) || 0
         const pad = n => n < 10 ? "0" + n : "" + n
         const h = Math.floor(s / 3600)
@@ -365,16 +345,13 @@ QtObject {
         const text = String(url)
         return decodeURIComponent(text.startsWith("file:///") ? text.slice(8) : text.replace(/^file:/, ""))
     }
-    // whether notes and menus lie over the video, in a theme that has its night side there too
     readonly property bool film: Theme.look.filmAround && page === MainWindow.Player && !finished
-    // the page for a show that is seen lies over the player
     property bool finished: false
-    // shared controls over video take the overlay look; the surface marks itself Place.over
+    // a surface over video marks itself Place.over, so shared controls take the overlay look
     function inOverlay(item) { return sideOf(item) === 1 }
     readonly property real hang: sp(Theme.look.menu.drop)
-    // something small passes by, about every ten minutes, inside the painting at a page's top
     signal visit()
-    // 0 to 1 each, for themes to paint work under way, a trouble just met and a show just finished
+    // 0 to 1 each
     readonly property real busy: App.show.isLoading || App.playlist.isLoading || App.results.isLoading ? 1 : App.downloads.active > 0 ? 0.55 : 0
     property real swell: busy
     Behavior on swell { NumberAnimation { duration: 2600; easing.type: Easing.InOutSine } } // uilint: ok a mood, read by paintings that run anyway
@@ -392,19 +369,17 @@ QtObject {
         PauseAnimation { duration: 180000 }
         NumberAnimation { target: Ui; property: "joy"; to: 0; duration: 9000 } // uilint: ok a mood
     }
-    // cards leave the page the theme's way before act takes them off, and come back
     function vanish(cards, act) { if (root && cards && cards.length > 0) root.vanish(cards, act); else act() }
     function unvanish(links) {
         mended = mended.concat(links)
         if (root) root.unvanish()
     }
-    // shows Undo has brought back since the start, and those still returning with cards hidden
     property var mended: []
     property var returning: []
     function cardsOf(view, links) { return Array.from(view.contentItem.children).filter(card => links.includes(card.link)) }
     function pickTonight() { if (root) root.pickTonight() }
     function openSecrets() { if (root) root.openSettings("appearance", qsTr("Book of secrets")) }
-    // saved with the screenshots, at twice its size unless given; taken runs once item may change
+    // taken runs once item may change
     function savePicture(item, name, taken, size) {
         item.grabToImage(shot => {
             if (taken) taken()
@@ -416,7 +391,7 @@ QtObject {
     function shadesOf(item) { return [Theme.pal, Theme.over, Theme.slip][sideOf(item)] }
     function sideOf(item) { return item?.Place.side ?? 0 }
     readonly property SlipFrame plainSlip: SlipFrame {}
-    // what most controls never show is made for one while it does, and what is made is handed back
+    // made only while a control shows one, as most never do
     readonly property Component ring: FocusRing { shown: true }
     readonly property Component tip: AppToolTip {
         property var by: parent
@@ -429,8 +404,7 @@ QtObject {
         had?.destroy()
         return null
     }
-    // one button is pressed at a time, so one animation serves them all; the property is null once
-    // its button is gone, where the animation would keep a dead pointer
+    // pressed turns null with its button, so the shared animation never keeps a dead pointer
     property Item pressed: null
     property NumberAnimation pressing: NumberAnimation { target: Ui.pressed; property: "pressScale"; duration: Theme.dur(110); easing.type: Easing.OutCubic }
     function press(button, down) {
@@ -446,7 +420,6 @@ QtObject {
             if (typeof owner.label === "string" && owner.label !== "") return owner.label
         return ""
     }
-    // the switch a row's words flip, unless the row has more to press
     function flipOf(items) {
         const own = Array.from(items).filter(item => item instanceof T.Control || item instanceof TextInput)
         return own.length === 1 && (own[0] instanceof AppSwitch || own[0] instanceof AppCheckBox) ? own[0] : null

@@ -36,12 +36,10 @@ public:
     virtual QSize displaySize() const = 0;
     virtual QSize screenSize() const = 0;
     virtual bool steady() const = 0;
-    // nobody sees the picture or it is shown as it comes, so nothing is upscaled
     virtual bool resting() const = 0;
     // before a first file no video property exists, and a read waits on mpv's window
     virtual bool anyFileLoaded() const = 0;
     virtual void upscalerNote(const QString &text) = 0;
-    // fills in how the picture sits in the window, if not simply all of it
     virtual void placed(VideoFacts &video) const { Q_UNUSED(video); }
 };
 
@@ -51,7 +49,6 @@ struct VideoFacts {
     double speed = 1;
     QSize display;
     QSize screen;
-    // over the whole window, a quarter turned, and larger than it fits
     bool fills = false, turned = false;
     double zoom = 1;
 
@@ -116,7 +113,6 @@ struct LoadSample {
 };
 Q_DECLARE_METATYPE(LoadSample)
 
-// overloaded after 3 ticks over 90%, or from a third load, 3 lossy of 4 or 4 ticks 0.2 s late
 class LoadWatch : public QObject {
     Q_OBJECT
 public:
@@ -310,7 +306,6 @@ private:
     QString m_statusSubject;
     UpscalerState m_state;
     int64_t m_loadDrops = 0, m_loadDelayed = 0, m_loadMistimed = 0;
-    // a run is one video at one step and size
     struct LoadRun {
         QString subject;
         int samples = 0;
@@ -332,7 +327,7 @@ struct ShaderChain {
 namespace ShaderChains {
 std::span<const ShaderChain> all();
 
-// upstream gates start at 1.2x (Anime4K) or 1.3x (ArtCNN), these at 0.99x; empty if nothing changes
+// upstream gates start at 1.2x (Anime4K) or 1.3x (ArtCNN), these at 0.99x
 QString patched(const QString &glsl);
 
 QString list(std::initializer_list<const char *> files, const QString &configDir);

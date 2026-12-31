@@ -2,7 +2,6 @@
 #extension GL_GOOGLE_include_directive : enable
 #include "manga.glsl"
 
-// five panels of the next page slam down over the old one, each from its own side
 layout(location = 0) in vec2 qt_TexCoord0;
 layout(location = 0) out vec4 fragColor;
 layout(binding = 1) uniform sampler2D old;

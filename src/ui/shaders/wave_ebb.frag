@@ -1,6 +1,5 @@
 #version 440
 
-// water that runs out to nothing on its left, and on its right too where it has a tail
 layout(location = 0) in vec2 qt_TexCoord0;
 layout(location = 0) out vec4 fragColor;
 layout(binding = 1) uniform sampler2D source;

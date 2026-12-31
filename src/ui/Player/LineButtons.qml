@@ -8,7 +8,6 @@ Row {
     id: root
     // 3 is both, for a file with two languages
     property int slot: 0
-    // a picked one stays picked while subtitles are hidden
     property bool shown: true
     property string name: ""
     readonly property bool hovered: hover.hovered

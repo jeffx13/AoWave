@@ -5,7 +5,7 @@ ToolTip {
     id: tip
     delay: 450
     padding: Ui.sp(7)
-    // wraps a long text; a popup's contentWidth would feed back into itself
+    // a popup's contentWidth would feed back into itself
     implicitWidth: Math.min(implicitContentWidth, Ui.sp(420)) + leftPadding + rightPadding
 
     contentItem: Text {
@@ -21,7 +21,6 @@ ToolTip {
         target: tip.parent
         function onVisibleChanged() { if (!tip.parent.visible) tip.close() }
     }
-    // it would lie on the menu, until the pointer comes back
     Connections {
         target: Ui
         function onPopupsChanged() { tip.close() }

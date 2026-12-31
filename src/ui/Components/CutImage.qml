@@ -7,7 +7,6 @@ ShaderEffect {
     property var way: ({})
     property bool whole: false
     property real grey: 0
-    // at and under drive a seeping cut, where colour soaks into grey from the pointer
     property bool under: false
     property point at
     property real seep: way.seep && under && grey > 0 ? 1 : 0

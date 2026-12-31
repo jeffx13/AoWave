@@ -88,7 +88,6 @@ ProviderList::ProviderList(QObject *parent) : QAbstractListModel(parent) {
     connect(this, &ProviderList::currentTypeIndexChanged, this, &ProviderList::refreshFilterGroups);
     connect(this, &ProviderList::currentTypeIndexChanged, this, &ProviderList::sortChanged);
     connect(this, &ProviderList::currentTypeIndexChanged, this, &ProviderList::namesChanged);
-    // names and filters come in the app's language, so a switch reads them again
     connect(&Settings::instance(), &Settings::uiLanguageChanged, this, [this] {
         if (m_current) m_types = m_current->availableTypes();
         ++m_filterLanguage;
@@ -192,7 +191,6 @@ void ProviderList::askFilterGroups() {
         bool failed = false;
         try {
             options = provider->filterGroups(&client, type);
-            // a list that failed to come would be a chip with nothing in it
             options.removeIf([](const QVariant &group) { return group.toMap().value(QStringLiteral("options")).toList().isEmpty(); });
         } catch (const std::exception &e) {
             failed = true;
@@ -208,7 +206,6 @@ void ProviderList::askFilterGroups() {
             if (language != m_filterLanguage) return;
             if (!failed) m_filterCache.insert(key, options);
             if (key != filterKey()) return;
-            // the same options again keep the chip row as it is
             if (m_filterGroupsReady && options == m_filterGroups) return;
             m_filterGroups = options;
             m_filterGroupsReady = true;
@@ -217,7 +214,7 @@ void ProviderList::askFilterGroups() {
     }));
 }
 
-// the chips that came stay meanwhile: the browse that asks reads them at once
+// the old chips stay, as the browse that asks reads them at once
 void ProviderList::retryFilterOptions() {
     const QString key = filterKey();
     if (m_filterGroupsReady && !key.isEmpty() && !m_filterCache.contains(key) && !m_filterRun.isRunning()) askFilterGroups();
@@ -272,7 +269,6 @@ bool ProviderList::rebuildEnabledProviders() {
     m_providers.clear();
     for (Provider *provider : std::as_const(m_allProviders))
         if (providerEnabled(provider->name())) m_providers.append(provider);
-    // Browse needs a provider, so turning off the last one keeps the current or the first on
     if (m_providers.isEmpty() && !m_allProviders.isEmpty()) {
         Provider *kept = m_allProviders.contains(previous) ? previous : m_allProviders.first();
         Settings::instance().setValue(QStringLiteral("providers/enabled/") + kept->name(), true);
@@ -303,7 +299,6 @@ void ProviderList::setProviderEnabled(const QString &name, bool enabled) {
     rebuildSaying();
 }
 
-// a switch that turns itself back on says why
 void ProviderList::rebuildSaying() {
     if (rebuildEnabledProviders()) MainWindow::instance().reportInfo(tr("At least one provider stays on."));
 }

@@ -11,10 +11,9 @@ class World : public QObject {
     Q_OBJECT
     QML_ELEMENT
     QML_SINGLETON
-    // as picked, "London, United Kingdom", or empty
     Q_PROPERTY(QString town READ town NOTIFY townChanged FINAL)
     Q_PROPERTY(double hour READ hour NOTIFY turned FINAL)
-    // how many degrees the sun stands over the horizon, and whether it climbs
+    // sun is in degrees over the horizon
     Q_PROPERTY(double sun READ sun NOTIFY turned FINAL)
     Q_PROPERTY(bool rising READ rising NOTIFY turned FINAL)
     // 0 is new, 0.5 full
@@ -26,7 +25,7 @@ class World : public QObject {
     Q_PROPERTY(int coldDay READ coldDay NOTIFY turned FINAL)
     // over the town: clear, clouds, fog, rain, snow or storm; empty as long as none is known
     Q_PROPERTY(QString weather READ weather NOTIFY weatherChanged FINAL)
-    // how hard it comes down and blows, from 0 to 1
+    // 0 to 1
     Q_PROPERTY(double fall READ fall NOTIFY weatherChanged FINAL)
     Q_PROPERTY(double wind READ wind NOTIFY weatherChanged FINAL)
 public:
@@ -45,10 +44,10 @@ public:
     double fall() const { return m_fall; }
     double wind() const { return m_wind; }
 
-    // towns whose name starts with words, largest first, as {name, land, latitude, longitude}
+    // {name, land, latitude, longitude}, largest first
     Q_INVOKABLE QVariantList towns(const QString &words) const;
     Q_INVOKABLE void setTown(const QVariantMap &town);
-    // a made-up moment and weather for a drawing, {at, weather, fall, wind}
+    // {at, weather, fall, wind}, made up for a drawing
     Q_INVOKABLE void pretend(const QVariantMap &what);
 
     static double sunAt(const QDateTime &when, QPointF place);

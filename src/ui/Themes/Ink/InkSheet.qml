@@ -7,9 +7,7 @@ Item {
     property color ink: Theme.night ? "#e8e3d7" : "#121216"
     property var strokes: []
     property bool drawing: false
-    // 1 once it has all run off into what it became
     property real melt: 0
-    // 0 once it has dried away
     property real wet: 1
     property point heart: Qt.point(0.5, 0.5)
     signal dried()
@@ -53,12 +51,10 @@ Item {
         speed += (v - speed) * 0.45
         strokes[strokes.length - 1].push([x, y])
         const fast = Math.max(0, Math.min(1, (speed - 0.12) / 1.5))
-        // the tip is cut aslant, so a stroke is broader one way than the other
         const slant = 0.80 + 0.34 * Math.abs(Math.sin(Math.atan2(y - last[1], x - last[0]) - 0.8))
         const want = (15 - 8 * Math.sqrt(fast)) * slant * unit * Math.min(1, 0.45 + (along + far) / (46 * unit)) * (1 + 0.10 * Math.sin(along / (37 * unit)))
         const to = radius + (want - radius) * Math.min(1, far / (34 * unit) + 0.12)
         dry = Math.max(0, Math.min(0.78, (speed - 0.45) / 1.5))
-        // a curve from the middle of the last step to the middle of this one, so no corners show
         const next = [(last[0] + x) / 2, (last[1] + y) / 2]
         curve(mid, last, next, radius, to)
         radius = to
@@ -78,7 +74,6 @@ Item {
             px = x; py = y; pr = r
         }
     }
-    // false for a click that wrote nothing, which leaves no blot behind
     function lift(): bool {
         if (!drawing) return false
         drawing = false

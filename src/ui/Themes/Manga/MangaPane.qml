@@ -5,15 +5,13 @@ Item {
     id: pane
 
     property url source
-    // cut is the shape of the crop round a face, zoom 0 closest; with none, the whole picture
+    // crop shape round a face, zoom 0 closest, empty for the whole picture
     property size cut: Qt.size(0, 0)
     property real zoom: 1
     property int wide: 512
     property int decodeWidth: 0
     property bool pencil: false
-    // the control's own picture lies under it already
     property bool over: false
-    // its colours only show under the pointer, and nothing before the pencil is there
     property bool waits: false
     property bool blank: false
     property bool hovered: false
@@ -26,7 +24,7 @@ Item {
     property color still: Theme.night ? "#ebe3d5" : "#fffdf8"
     property real light: Theme.night ? 0.92 : 1
     property real pitch: 3.1
-    // of a picture too tall for the panel, which part shows, 0 its top and 1 its foot
+    // which part of a too tall picture shows, 0 its top and 1 its foot
     property real crop: 0.3
     readonly property bool ready: main.status === Image.Ready
     readonly property bool gone: main.status === Image.Error || String(source) === ""
@@ -35,7 +33,6 @@ Item {
     function asked(way, high) {
         return "image://ink/" + way + "/" + (cutting ? cut.width : wide) + "x" + high + "/" + zoom + "/" + encodeURIComponent(String(source))
     }
-    // the whole picture in lines
     readonly property url drawing: ready ? asked("draw", Math.round(wide * main.implicitHeight / Math.max(1, main.implicitWidth))) : ""
     readonly property bool sketched: lines_.status === Image.Ready
     property real there: !over && print_.status === Image.Ready && !(waits && !sketched) ? 1 : 0

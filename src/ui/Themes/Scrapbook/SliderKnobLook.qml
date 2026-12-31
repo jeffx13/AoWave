@@ -4,7 +4,6 @@ import App
 Skin {
     id: look
     required property var control
-    // plain is the volume's knob, which is smaller
     readonly property bool plain: control.plain === true
     ScrapPic {
         anchors.centerIn: parent

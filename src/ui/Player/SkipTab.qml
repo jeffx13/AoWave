@@ -16,7 +16,6 @@ Item {
         color: Theme.onOverlay
         font.pixelSize: Ui.tp(Theme.bodySize)
     }
-    // m:ss, or h:mm:ss; a bare number reads as seconds
     component TimeBox: AppSpinBox {
         implicitHeight: Ui.sp(34)
         implicitWidth: Ui.sp(112)

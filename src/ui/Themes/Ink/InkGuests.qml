@@ -49,7 +49,6 @@ Item {
             x: rnd(4) * guests.width + Math.sin(drift.time * 0.7 + index) * Ui.sp(14) + way * Ui.sp(60)
             y: way * (guests.height + height) - height
             name: "magic-blossoms"
-            // the two whole flowers of the sheet
             from: Qt.rect((index % 2) * 0.25, 0, 0.25, 1)
             solid: 0.35
             ink: "#a8202e"

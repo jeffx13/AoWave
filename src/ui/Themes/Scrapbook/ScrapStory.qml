@@ -4,7 +4,6 @@ import App
 
 Item {
     id: page
-    // as App.keepsakes.finished() lists it
     required property var show
     signal open()
     signal close()

@@ -7,7 +7,6 @@ Item {
     id: tap
     objectName: "mangaPoke"
     required property ShowItem card
-    // the card's paper, which is hidden while its likeness lies here
     required property Item sheet
     signal done()
 

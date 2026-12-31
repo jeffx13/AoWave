@@ -2,7 +2,6 @@ import QtQuick
 import App
 
 QtObject {
-    // as App.keepsakes.story has it
     property var story: ({})
     readonly property bool there: !!story.from
     readonly property date from: new Date((story.from ?? "1970-01-01") + "T00:00:00")

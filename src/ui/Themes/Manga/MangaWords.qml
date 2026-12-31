@@ -5,7 +5,6 @@ Item {
     id: line
     property string text: ""
     property int size: 34
-    // which of the four papers the first word is on
     property int from: 0
     property real most: 600
     property int rows: 2

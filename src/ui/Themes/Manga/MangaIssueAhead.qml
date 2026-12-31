@@ -10,7 +10,6 @@ Item {
     function fixed(n) { return n / Ui.uiScale }
     signal goTo(int number)
 
-    // {date, shows} for those of the next seven days that have something
     readonly property var days: {
         const found = [], today = new Date(Ui.now)
         for (let i = 0; i < 7; ++i) {

@@ -25,7 +25,6 @@ Skin {
     }
     InkStroke {
         visible: !look.panel
-        // a small box over the video has no room for its strokes inside
         readonly property real out: Ui.sp(look.dark ? 5 : 0)
         x: -Ui.sp(11) - out
         y: -Ui.sp(9) - out
@@ -36,7 +35,6 @@ Skin {
         ink: look.pal.text
         opacity: 0.9
     }
-    // the stroke ends with the page, short of the bar beside it
     Item {
         id: sheet
         readonly property rect page: look.control.page

@@ -16,10 +16,9 @@ public:
     ~Shortcuts() override;
 
     Q_INVOKABLE static QString keyText(int key, int modifiers);
-    // the action a key runs where group's keys work (its own and the app's); any group's when empty
+    // any group's action when group is empty
     Q_INVOKABLE QString actionFor(const QString &keyText, const QString &group = {}) const;
     Q_INVOKABLE QString groupOf(const QString &action) const;
-    // replaces old, or when old is empty is added beside the action's keys
     Q_INVOKABLE void setKey(const QString &action, const QString &keyText, const QString &old = {});
     Q_INVOKABLE void reset(const QString &action);
     Q_INVOKABLE void resetAll();

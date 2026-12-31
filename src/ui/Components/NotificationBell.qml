@@ -12,7 +12,6 @@ IconButton {
     tip: qsTr("Notifications")
     onClicked: centerPopup.made().toggle()
 
-    // level with the top and pulsing down, as the bell nearly fills the title bar
     CountBadge {
         id: unseen
         readonly property real reach: picture !== "" ? Math.round(height * Theme.look.badge.newsOut) : 0
@@ -21,7 +20,6 @@ IconButton {
         news: true
         rim: Ui.film ? "transparent" : Theme.pal.badgeRim
         count: App.library.unseenNotifications
-        // and has a light edge, or it is lost on a ground of its own colour
         Loader {
             z: -1
             anchors { fill: parent; margins: -unseen.reach - 2 }
@@ -173,7 +171,6 @@ IconButton {
                         keyed: activeFocus
                         activeFocusOnTab: true
                         readonly property var kept: Ui.bellActions[entryRow.entry.id]
-                        // the shows a refresh missed, a line each
                         readonly property bool missed: entryRow.entry.kind === "missed"
                         readonly property bool followable: entryRow.entry.kind !== "message" || kept !== undefined
                         Accessible.role: followable ? Accessible.Button : Accessible.StaticText

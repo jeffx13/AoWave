@@ -8,7 +8,6 @@ Skin {
     readonly property real up: control.hovered && !control.selecting ? 1 : 0
     property real lift: up
     Behavior on lift { NumberAnimation { duration: Theme.dur(180); easing.type: Easing.OutCubic } }
-    // the one at the head of the show's own page
     readonly property bool lead: !control.named && width > Ui.sp(150)
     readonly property real low: Theme.night ? control.foot.height : 0
     readonly property int seed: Scenes.pick(control.showTitle, 11)

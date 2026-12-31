@@ -55,11 +55,8 @@ signals:
 
 private:
     struct Row {
-        // cover is the show's, or an episode's own picture where it has one
         QString key, folder, title, cover, path, progressText, stats, detail, showLink, source;
-        // last of its folder's rows
         bool group = false, open = false, hidden = false, watched = false, last = false;
-        // active: running or waiting its turn
         int status = -1, progress = 0, taskRow = -1, count = 0, active = 0, running = 0, paused = 0, failed = 0, season = 0;
         int tasks = 0;
         int retrying = 0;
@@ -103,20 +100,16 @@ public:
     explicit DownloadQueue(QObject *parent = nullptr);
     ~DownloadQueue() override;
     void finish();
-    // tests shorten the waits between automatic retries by this factor
     static inline int retrySpeedUp = 1;
     static inline int giveWayMs = 1000;
     static inline int pruneSoonMs = 1500;
-    // a disk with less free counts as full
     static inline qint64 leastRoom = 32 * 1024 * 1024;
 
-    // whether the player needs the connection to itself, asked while downloads run
     std::function<bool()> playerFirst;
     std::function<QString(const QString &showLink)> siteOf;
 
     // maxHeight -1 is the Maximum quality setting, 0 the best there is
     Q_INVOKABLE bool downloadLink(const QString &name, const QString &link, int maxHeight = -1);
-    // both return how many were added
     int downloadShow(const ShowData &show, int startIndex, int endIndex, int maxHeight = -1);
     int downloadShow(const ShowData &show, const QList<int> &rows, int maxHeight = -1);
     static QString nameForLink(const QUrl &url);
@@ -124,15 +117,12 @@ public:
     static QString showFolder(const QString &showTitle);
     static QString episodeFileName(const PlaylistItem &episode);
     enum EpisodeState { NotDownloaded, Queued, Downloaded };
-    // listings, when given, keeps each folder's listing for the next call
     EpisodeState episodeState(const QString &showTitle, const QString &showLink, const PlaylistItem &episode,
                               QHash<QString, QSet<QString>> *listings = nullptr) const;
 
-    // the file downloaded for the episode, else one of its name in the show's folder
     QString fileOf(const QString &showTitle, const QString &showLink, const PlaylistItem &episode,
                    QHash<QString, QSet<QString>> *listings = nullptr) const;
     void forgetKept(const QString &showLink) { m_keptByShow.remove(showLink); }
-    // moves a show's downloads to its new site; total is the count known before
     void followShow(const QString &oldLink, const ShowData &show, int total);
     bool owns(const QString &path) const;
     struct Kept {
@@ -144,19 +134,18 @@ public:
         bool extra = false;
     };
     Kept keptFor(const QString &path) const;
-    // a show's files that are there, by path
     QMap<QString, Kept> keptOf(const QString &showLink) const;
     void cancelTask(int index);
-    // {key, row, title, status, progress in percent, rate in bytes a second}
+    // progress in percent, rate in bytes a second
     Q_INVOKABLE QVariantList underWay() const;
     Q_INVOKABLE void pauseTask(int index);
     Q_INVOKABLE void resumeTask(int index);
     Q_INVOKABLE void startNow(int index);
-    // a folder's tasks, every task without one
+    // an empty folder means every task
     Q_INVOKABLE void pauseAll(const QString &folder = {});
     Q_INVOKABLE void resumeAll(const QString &folder = {});
     Q_INVOKABLE void retryFailed();
-    // -1 holds every task, or the folder's
+    // index -1 holds every task, or the folder's
     Q_INVOKABLE QVariantList holdCancel(int index, const QString &folder = {});
     Q_INVOKABLE void settleCancel(const QVariantList &held);
     Q_INVOKABLE void undoCancel(const QVariantList &held);
@@ -174,22 +163,19 @@ public:
     static QSqlDatabase &database();
 
     int maxDownloads() const;
-    // of all that run together; empty while nothing does
     QString speed() const;
     QString timeLeft() const;
-    // share of today's waiting, running and finished downloads done, 0 to 1; below 0 if none
+    // 0 to 1, below 0 if there is none
     double today() const;
     int finishedToday() const { return m_list.finishedToday(); }
     double freeSpace() const { return m_freeSpace; }
-    // how much room the folder's disk has left, asked apart, as a sleeping disk takes seconds
+    // measured apart, as a sleeping disk takes seconds
     Q_INVOKABLE void measureSpace();
     int downloading() const;
     int active() const;
-    // something downloads, or will by itself
     bool busy() const;
     int paused() const;
     int failed() const;
-    // failed with no retry of its own to come, for the sidebar's alert
     int failedForGood() const;
     void setMaxDownloads(int newMaxDownloads);
 
@@ -209,9 +195,7 @@ signals:
     void pruned(int removed);
     void downloadFinished(const QString &path, const QString &title);
     void trashed(const QStringList &paths);
-    // the keys tell a repeat of the same request apart from more episodes
     void queued(int added, int skipped, const QStringList &newKeys, const QStringList &oldKeys);
-    // what became of a pasted link, as it was given
     void linkAnswered(const QString &link, bool added);
 
 private:
@@ -223,7 +207,6 @@ private:
     void failTask(const QSharedPointer<DownloadTask> &task, const QString &why, bool retry);
     void showPaused(const QSharedPointer<DownloadTask> &task);
     void stopForRoom(const QSharedPointer<DownloadTask> &task, qint64 missing);
-    // settles one whose whole video could not be placed
     void keepUnplaced(const QSharedPointer<DownloadTask> &task, const DownloadTask::Unplaced &unplaced, bool retry);
     bool takeBack(const QString &base, int maxHeight, const std::function<bool(const DownloadTask &)> &is);
     void removeTask(const QSharedPointer<DownloadTask> &task, bool force = false);
@@ -245,8 +228,8 @@ private:
     QFutureWatcher<Pruned> m_pruneWatcher;
     struct Deleted { QString dir; QStringList asked, moved, gone; };
     RunSet m_deletions;
-    QList<Deleted> m_deleted;                // by the workers and not yet told
-    QMultiHash<QString, QString> m_trashing; // a folder and its files on their way out, lower case
+    QList<Deleted> m_deleted;
+    QMultiHash<QString, QString> m_trashing;
     bool isTrashing(const QString &path) const;
     bool alreadyDownloaded(const QString &basePath) const;
     void forgetDeleted();
@@ -270,7 +253,7 @@ private:
     QSet<QString> m_dropFolders;
     QTimer m_giveWay;
     std::atomic<bool> m_held{false};
-    bool m_full = false;  // the full disk was already reported since a download last started
+    bool m_full = false;
     CancelToken m_resolveCancel;
     QThreadPool m_threadPool;
     QThreadPool m_resolvePool;

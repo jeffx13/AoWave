@@ -21,9 +21,7 @@ public:
     // the same address by a lane of its own, so the player never queues behind it
     QString forDownload(const QString &url, int piecesPerSecond = 0);
     QString forCheck(const QString &url) const { return byLane(url, m_checks.get()); }
-    // while held, the downloads' lane fetches nothing new
     void holdDownloads(bool held) { if (m_downloads) m_downloads->m_held = held; }
-    // the site's host, also behind a relayed address
     static QString hostOf(const QString &url);
 
 protected:

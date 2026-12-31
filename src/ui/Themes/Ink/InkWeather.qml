@@ -21,6 +21,5 @@ ShaderEffect {
     opacity: 0.8
     fragmentShader: "qrc:/App/src/ui/shaders/ink_sky.frag.qsb"
     property SlowClock clock: SlowClock { on: weather.visible && weather.shows && Theme.alive && !Theme.reduceMotion }
-    // whether the page it lies on is the one in sight
     property bool shows: true
 }

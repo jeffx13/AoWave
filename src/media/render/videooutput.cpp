@@ -220,7 +220,7 @@ void VideoComposition::follow() {
 }
 
 namespace {
-// QRhiImplementation is protected; a pointer to member reaches it
+// QRhiImplementation is protected, a pointer to member reaches it
 struct RhiOf : QRhiResource {
     static constexpr QRhiImplementation *QRhiResource::*member() { return &RhiOf::m_rhi; }
 };
@@ -419,7 +419,7 @@ QString hashOf(const QString &path) {
     return QString::fromLatin1(QCryptographicHash::hash(file.readAll(), QCryptographicHash::Sha1).toHex());
 }
 
-// whole or not at all, since a file cut short would load as a broken shader or config
+// a file cut short would load as a broken shader or config
 bool copyOver(const QString &from, const QString &to) {
     QDir().mkpath(QFileInfo(to).path());
     QFile in(from);
@@ -536,7 +536,6 @@ QString ShaderCache::fingerprint(const QString &configDir) {
 }
 
 namespace {
-// nothing made for another mpv or with other settings is looked for again
 void emptyCache(const QString &cache) {
     for (const QFileInfo &file : QDir(cache).entryInfoList(QDir::Files))
         if (file.fileName() != QLatin1String("seeded.txt")) QFile::remove(file.filePath());
@@ -558,7 +557,6 @@ void ShaderCache::seed(const QString &prepared) {
         whole = QFile::copy(file.filePath(), cache + QLatin1Char('/') + file.fileName()) && whole;
     if (!whole) {
         logWarn() << "Player" << "could not copy all the prepared shaders to" << cache;
-        // the app compiles what is missing
         QFile::remove(cache + QStringLiteral("/warmed.txt"));
     }
     QFile seeded(cache + QStringLiteral("/seeded.txt"));
@@ -575,7 +573,6 @@ bool ShaderCache::startWarmup() {
     const auto younger = [](const QFileInfo &file, int seconds) {
         return file.exists() && file.lastModified().secsTo(QDateTime::currentDateTime()) < seconds;
     };
-    // a failed run waits a day, unless the player or its shaders changed since
     const QFileInfo failed(cache + QStringLiteral("/warm-failed.txt"));
     if (younger(failed, 86400) && readSmallFile(failed.filePath()) == stamp) return true;
     // one is at work; a killed one leaves its lock behind

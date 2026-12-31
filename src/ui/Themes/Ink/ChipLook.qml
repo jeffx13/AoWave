@@ -32,7 +32,6 @@ Skin {
     Tinted {
         visible: look.tag && look.control.interactive
         readonly property bool ticked: look.control.picked
-        // beside its word, also where a row of them is stretched
         x: (look.chip ? (look.width - look.chip.implicitWidth) / 2 : 0) + Ui.sp(ticked ? -5 : 1)
         anchors.verticalCenter: parent.verticalCenter
         width: Ui.sp(ticked ? 17 : 8)

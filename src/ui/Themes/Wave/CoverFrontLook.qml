@@ -51,7 +51,6 @@ CoverFace {
         }
     }
 
-    // most covers bear no sign at all
     Loader {
         id: marks
         property bool bursting: false
@@ -88,7 +87,6 @@ CoverFace {
                 readonly property bool picking: look.control.selecting || look.control.selected
                 visible: look.control.fresh || picking
                 x: -Ui.sp(picking ? 11 : 13)
-                // below the count where a small poster has no room for both
                 y: !picking && look.control.unseen > 0 && x + width > unseen.x + Ui.sp(5) ? unseen.y + unseen.height - Ui.sp(8) : x
                 width: picking ? Ui.sp(32) : Math.max(Ui.sp(38), word.implicitWidth + Ui.sp(8))
                 height: width

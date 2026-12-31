@@ -6,7 +6,6 @@ AbstractButton {
     id: tsuzuku
     objectName: "mangaTsuzuku"
     property url picture
-    // whose it is
     property string link: ""
     property bool there: false
     // ms time of arm(), a frame kept within 5 s of it counts as leaving

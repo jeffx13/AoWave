@@ -95,7 +95,6 @@ struct PageFetch {
     QMap<QString, QString> headers;
     QUrl finalUrl;
     QString error;
-    // the engine's own words, for the log
     QString detail;
 };
 PageFetch fetchInBrowser(const QUrl &url, const CancelToken &cancel = {},
@@ -134,9 +133,8 @@ private:
     int m_count = 0;
 };
 
-// the sites with cookies kept, by their session's name
 QStringList storedSites();
-// ends what is open for these sites, every one when empty, and forgets their cookies
+// an empty list means every site
 void forgetSites(const QStringList &owners = {});
 
 void shutdown();

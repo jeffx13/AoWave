@@ -1,6 +1,5 @@
 #version 440
 
-// a soap bubble cut in wood: an ink line, a film of thin colours, two lights
 layout(location = 0) in vec2 qt_TexCoord0;
 layout(location = 0) out vec4 fragColor;
 layout(std140, binding = 0) uniform buf {

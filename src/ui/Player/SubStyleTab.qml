@@ -4,7 +4,6 @@ import App
 
 Item {
     id: root
-    // common families first, then every installed one; a saved family that is gone stays listed
     readonly property var fonts: {
         const installed = Qt.fontFamilies()
         const common = ["Segoe UI", "Arial", "Verdana", "Tahoma", "Trebuchet MS", "Georgia",
@@ -41,7 +40,6 @@ Item {
         Accessible.description: rowLabel ? chosenName : ""
         Repeater {
             model: swatches.colors
-            // a ring apart from the colour, or it would be lost on one like itself
             delegate: Rectangle {
                 id: swatch
                 required property int index
@@ -80,7 +78,6 @@ Item {
         }
         SubtitleLayer {
             id: preview
-            // the other line is one of the languages the app itself speaks
             readonly property string english: "I will be back before the festival ends."
             readonly property string said: qsTr("I will be back before the festival ends.")
             anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter }

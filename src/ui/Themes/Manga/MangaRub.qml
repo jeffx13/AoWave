@@ -46,7 +46,6 @@ Item {
         const steps = Math.max(1, Math.ceil(far / (brush / 3)))
         for (let s = 1; s <= steps; ++s) {
             const x = from.x + (px - from.x) * s / steps, y = from.y + (py - from.y) * s / steps
-            // a place rubbed before is kept once, however often the pointer crosses it
             const spot = Math.round(x / width * 120) + "," + Math.round(y / height * 24)
             if (record.seen[spot]) continue
             record.seen[spot] = true

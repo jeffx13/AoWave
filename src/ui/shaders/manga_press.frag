@@ -8,7 +8,6 @@ layout(binding = 3) uniform sampler2D third;
 layout(binding = 4) uniform sampler2D firstInk;
 layout(binding = 5) uniform sampler2D secondInk;
 layout(binding = 6) uniform sampler2D thirdInk;
-// what stands still, behind the sheet and over it
 layout(binding = 7) uniform sampler2D back;
 layout(binding = 8) uniform sampler2D front;
 layout(std140, binding = 0) uniform buf {
@@ -16,15 +15,12 @@ layout(std140, binding = 0) uniform buf {
     float qt_Opacity;
     float run;
     float high;
-    // 0 without pictures
     float drawn;
 };
 
 const vec3 INK = vec3(0.106, 0.09, 0.094);
 
-// how far round a roller, from -1 to 1
 float round_(float y, float at) { return clamp((y - at) / 34.0, -1.0, 1.0); }
-// how much more of the sheet there is up to here than if it lay flat
 float more(float y, float at) {
     float q = round_(y, at);
     return 34.0 * (asin(0.9055 * q) / 0.9055 - q + 0.2509);

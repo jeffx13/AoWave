@@ -101,7 +101,6 @@ private:
     void applyFilter(T &field, const U &value);
     bool found(const QModelIndex &entry) const;
     bool areaShown(const QString &area) const;
-    // counts are made when read; the timer only batches the signal while lines stream in
     void countNow() const;
     void countsChangedNow();
 

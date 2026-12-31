@@ -6,9 +6,7 @@ Skin {
     id: look
     required property AppButton control
     readonly property bool wet: control.hovered && control.enabled && !control.flat
-    // a disabled button drops its fill, or its words could not be read once faded
     readonly property bool filled: (control.primary && control.enabled) || control.on
-    // the water never reaches the label, which keeps its ink
     ink: filled ? pal.chosenInk
          : control.destructive && !control.flat ? (overlay || Theme.night ? "#ff9d80" : pal.primary)
          : control.flat ? (control.hovered ? (control.destructive ? pal.bad : overlay ? pal.lit : pal.link) : overlay ? pal.text : pal.sub)

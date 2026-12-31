@@ -1,6 +1,5 @@
 #version 440
 
-// a piece of the painted town, and by night the moon on it and its own lamps
 layout(location = 0) in vec2 qt_TexCoord0;
 layout(location = 0) out vec4 fragColor;
 layout(binding = 1) uniform sampler2D art;

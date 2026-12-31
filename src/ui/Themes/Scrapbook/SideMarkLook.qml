@@ -9,7 +9,6 @@ Skin {
     readonly property bool on: control.isSelected && place >= 0
     readonly property bool away: Ui.film && control.glow < 0.7
     readonly property color gold: "#ecd79b"
-    // beside a video the tab itself is dark
     ink: on ? (away ? Scenes.dulled(gold, 0.85, 1) : Scenes.dulled(Qt.color(Scenes.tabInk), control.glow, 1))
        : control.hovered ? "#fff3c9" : Scenes.dulled(gold, control.glow, away ? 0.7 : 1)
     wordInk: on ? ink : null

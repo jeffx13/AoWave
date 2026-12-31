@@ -10,9 +10,8 @@ Item {
     property color edge: "#1b1718"
     property int rays: 13
     property real seed: 5
-    // a five-pointed star without a line
     property bool starry: false
-    // the width the words are shrunk into where a language needs more, 0 for any
+    // words shrink into this width, 0 for none
     property real room: 0
     readonly property real wordWidth: words.implicitWidth
     width: Ui.sp(62)

@@ -16,7 +16,7 @@ struct DanmakuOptions {
     int     areaPct      = 75;
     // the most on screen at once, 0 for all that fit
     int     atOnce       = 0;
-    // by DanmakuSite
+    // indexed by DanmakuSite
     std::array<int, kDanmakuSites> minLikes{};
     int     minWeight    = 0;
 
@@ -35,11 +35,9 @@ struct DanmakuOptions {
     QStringList blockWords;
     bool avoidSubs = true;
     int  subtitlesShown = 0;
-    // raised above text burnt into the picture
     bool subtitlesRaised = false;
-    // how much of the picture's width and height shows where the player cuts it
+    // the shares of the picture's width and height that show
     QSizeF shown{1, 1};
-    // the player sets both, so a layout of other forms or sources is not reused
     bool    simplify = false;
     QString mix;
 
@@ -49,7 +47,6 @@ struct DanmakuOptions {
 
 namespace DanmakuAss {
 
-// the share of the picture comments may use, less a shown subtitle's band
 int areaPct(const DanmakuOptions &options);
 
 // about how many comments of eight characters the area holds at once
@@ -64,10 +61,8 @@ Kept keep(const QList<DanmakuComment> &comments, const DanmakuOptions &options);
 
 QString shownText(const DanmakuComment &comment);
 
-// in a positioned comment only the shown field changes
 QList<DanmakuComment> simplified(QList<DanmakuComment> comments);
 
-// the rows that got a place, of so many comments
 struct Written {
     QString path;
     QList<int> rows;
@@ -90,20 +85,17 @@ QList<DanmakuComment> fromVideoFile(const QString &path, const QString &ffmpeg, 
 class DanmakuList : public QAbstractListModel {
     Q_OBJECT
     QML_ANONYMOUS
-    // filled only while a view shows it, the sidebar's or the panel's
-    // words, or a /pattern/, matched without case
+    // filled only while a view shows it, query is words or a /pattern/, matched without case
     Q_PROPERTY(QString query READ query WRITE setQuery NOTIFY queryChanged)
     Q_PROPERTY(bool showHidden READ showHidden WRITE setShowHidden NOTIFY showHiddenChanged)
     Q_PROPERTY(bool byLikes READ byLikes WRITE setByLikes NOTIFY byLikesChanged)
     Q_PROPERTY(int total READ total NOTIFY countChanged)
-    // not drawn by the track, listed or not
     Q_PROPERTY(int hiddenCount READ hiddenCount NOTIFY countChanged)
 public:
     enum { TimeRole = Qt::UserRole, TextRole, ColorRole, LikesRole, HiddenRole };
     using QAbstractListModel::QAbstractListModel;
 
     void setComments(const QList<DanmakuComment> &comments);
-    // until setDrawn is called, no comment is hidden
     void setDrawn(const QList<int> &rows, qsizetype of);
 
     bool active() const { return m_active; }
@@ -141,7 +133,6 @@ private:
     QList<DanmakuComment> m_comments;
     QSet<const QObject *> m_views;
     QStringList m_texts;
-    // folded for the search, so either script finds a comment
     QStringList m_searchTexts;
     QList<bool> m_hidden;
     QList<int> m_rows;

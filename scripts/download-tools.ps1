@@ -2,7 +2,6 @@ $ErrorActionPreference = "Stop"
 $root = Join-Path $PSScriptRoot "..\third-parties"
 $bin = Join-Path $root "bin"
 $lib = Join-Path $root "lib"
-# downloads stay here between runs; one whose SHA-256 matches is not fetched again
 $tmp = Join-Path $env:TEMP "app-deps"
 New-Item -ItemType Directory -Force -Path $bin, $lib, $tmp | Out-Null
 

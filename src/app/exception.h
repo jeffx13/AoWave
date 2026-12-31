@@ -6,7 +6,6 @@
 class AppException : public QException
 {
 public:
-    // what the user can do about it
     enum Cure { Retry, SignIn };
 
     AppException(const QString &message, const QString &header = QString(), Cure cure = Retry)

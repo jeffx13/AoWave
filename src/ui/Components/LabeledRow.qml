@@ -31,7 +31,6 @@ RowLayout {
     }
     ColumnLayout {
         Layout.fillWidth: true
-        // a short name keeps one line beside a wide control
         Layout.minimumWidth: Math.min(name.implicitWidth, row.width * 0.45)
         spacing: 0
 

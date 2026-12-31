@@ -9,7 +9,7 @@ ScrollBar {
 
     policy: ScrollBar.AsNeeded
     minimumSize: 0.06
-    // implicit, so a new text size moves it back to the edge; twice its drawn width, to be hit
+    // implicit width, so a new text size moves it back to the edge
     implicitWidth: Ui.sp(14)
     padding: 0
     readonly property real drawn: Ui.sp(hovered || pressed ? 10 : 7)

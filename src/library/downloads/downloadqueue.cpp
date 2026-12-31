@@ -32,7 +32,6 @@
 // Windows paths ignore case, so two tasks differing only in it would share their parts
 static QString ongoingKey(const QString &basePath) { return basePath.toLower(); }
 
-// every part a task can leave, as a retry may have switched servers
 static void dropParts(DownloadTask &task) {
     task.removeHalves();
     QDir(task.tmpDir()).removeRecursively();
@@ -58,7 +57,7 @@ static QString otherContainer(const QString &path) {
     return {};
 }
 
-// Windows caps a path component at 255 characters, and suffixes like .part.mkv are added
+// Windows caps a name at 255 characters, and suffixes like .part.mkv are added
 constexpr qsizetype kNameCap = 200;
 
 QString DownloadQueue::cleanFolderName(const QString &name) {
@@ -128,7 +127,6 @@ bool DownloadQueue::alreadyDownloaded(const QString &basePath) const {
     });
 }
 
-// by its file, or by its link where the site has renamed it since
 bool DownloadQueue::hasTask(const QString &showLink, const QString &episodeLink, const QString &base) const {
     // a cancelled one holds its files until its Undo is over
     const QString key = ongoingKey(base);
@@ -229,7 +227,6 @@ void DownloadQueue::followShow(const QString &oldLink, const ShowData &show, int
     const auto list = show.playlist();
     if (!list || oldLink.isEmpty() || oldLink == show.link) return;
     const auto rowOf = [&](int season, float number, int index, bool extra, const QString &path) {
-        // a dated episode's file leads with its day, and its title follows
         const QString name = QFileInfo(path).fileName();
         const QDate day = QDate::fromString(name.left(10), Qt::ISODate);
         return list->sameEpisode({season, number, index + 1, total, extra, day, day.isValid() ? name.mid(11) : name});
@@ -250,7 +247,6 @@ void DownloadQueue::followShow(const QString &oldLink, const ShowData &show, int
     QSqlDatabase &db = database();
     const bool atomic = db.transaction();
     QSqlQuery move(db);
-    // an episode the new site lacks leaves its file to count by itself, as any file of its folder
     move.prepare(QStringLiteral("UPDATE finished_downloads SET show_link = ?, provider = ?, show_title = ?, cover = ?, "
                                 "episode_link = ?, row = ?, season = ?, number = ? WHERE path = ?"));
     const QString site = show.provider ? show.provider->name() : QString();
@@ -263,7 +259,6 @@ void DownloadQueue::followShow(const QString &oldLink, const ShowData &show, int
         if (!move.exec()) logWarn() << "Downloads" << "Could not move a download to" << site << move.lastError().text();
     }
     if (atomic && !db.commit()) db.rollback();
-    // a waiting one still comes from the old site
     int waiting = 0;
     for (const auto &task : std::as_const(m_tasks)) {
         DownloadTask::Origin &origin = task->origin;
@@ -313,7 +308,7 @@ DownloadQueue::DownloadQueue(QObject *parent)
         applyPruned(m_pruneWatcher.result());
         if (std::exchange(m_pruneAgain, false)) pruneMissing();
     });
-    // queued, so the new translator is in place; a running task's text waits for its next one
+    // queued, so the new translator is in place
     connect(&Settings::instance(), &Settings::uiLanguageChanged, this, [this] {
         QList<int> rows;
         {
@@ -362,7 +357,6 @@ void DownloadQueue::finish() {
     for (const auto &task : std::as_const(m_tasks))
         if (task->placed) insertFinished(*task);
         else if (cancelled.contains(task.data())) dropParts(*task);
-    // again, since a final mux runs on through the quit and may place a video or keep it
     m_tasks.removeIf([&](const QSharedPointer<DownloadTask> &task) {
         return task->placed.load() || cancelled.contains(task.data());
     });
@@ -658,7 +652,6 @@ bool DownloadQueue::downloadLink(const QString &name, const QString &pasted, int
     }
     const QString dir = Settings::instance().downloadDir();
     const QString generated = name.trimmed().isEmpty() ? cleanFolderName(nameForLink(QUrl::fromUserInput(link))) : QString();
-    // the container is added when the file is known
     static const QRegularExpression container(QStringLiteral("\\.(mp4|mkv)$"), QRegularExpression::CaseInsensitiveOption);
     QString cleanedName = generated.isEmpty() ? cleanFolderName(name.trimmed().remove(container)) : generated;
     const auto taken = [&](const QString &file) {
@@ -940,7 +933,6 @@ void DownloadQueue::runTask(QSharedPointer<DownloadTask> task) {
         } else {
             succeeded = false;
             task->keepPart = unplaced.whole();
-            // a cancel during the final mux
             cancelled = task->isCancelled();
             noVideo = !unplaced.whole() && task->toolFiles().video.isEmpty();
             if (!unplaced.why.isEmpty()) reason = unplaced.why;
@@ -964,7 +956,6 @@ void DownloadQueue::runTask(QSharedPointer<DownloadTask> task) {
         if (reason.isEmpty() && exitCode != 0) reason = tr("The download tool stopped (exit code %1).").arg(exitCode);
         if (detail.isEmpty()) {
             QStringList lines = QString::fromUtf8(output).split(QRegularExpression(QStringLiteral("[\r\n]+")), Qt::SkipEmptyParts);
-            // a tool crash ends in a stack trace that means nothing to the user
             lines.removeIf([](const QString &line) { return line.startsWith(QLatin1String("   at ")) || line.startsWith(QLatin1String("--- End of stack")); });
             detail = lines.mid(qMax<qsizetype>(0, lines.size() - 12)).join(QLatin1Char('\n'));
         }
@@ -1020,7 +1011,6 @@ void DownloadQueue::showPaused(const QSharedPointer<DownloadTask> &task) {
     emitRowChanged(rowOf(task));
 }
 
-// every other one would run into the full disk as well, so all of them wait
 void DownloadQueue::stopForRoom(const QSharedPointer<DownloadTask> &task, qint64 missing) {
     pauseAll();
     showPaused(task);
@@ -1079,7 +1069,6 @@ void DownloadQueue::recordFinished(const DownloadTask &task) {
 void DownloadQueue::insertFinished(const DownloadTask &task) {
     const QString path = QDir::cleanPath(task.path());
     const DownloadTask::Origin &origin = task.origin;
-    // a queue restored since the move knows it only by the show's site
     const QString site = siteOf && !origin.showLink.isEmpty() ? siteOf(origin.showLink) : QString();
     const bool moved = origin.moved || (!site.isEmpty() && site != origin.provider);
     QSqlQuery query(database());
@@ -1189,7 +1178,6 @@ void DownloadQueue::deleteDownloads(const QString &folder, const QString &path) 
     paths.removeIf([this](const QString &file) { return isTrashing(file); });
     for (const QString &file : std::as_const(paths)) m_trashing.insert(QFileInfo(file).path().toLower(), file.toLower());
 
-    // each file takes a moment, and a dead share far longer
     m_deletions.add(QtConcurrent::run([this, paths, dir, root] {
         Deleted done{dir, paths, {}, {}};
         for (const QString &file : paths) {
@@ -1330,7 +1318,6 @@ QVariantList DownloadQueue::holdCancel(int index, const QString &folder) {
     return held;
 }
 
-// re-asking a cancelled one before its Undo ends resumes it; another in its place ends it
 bool DownloadQueue::takeBack(const QString &base, int maxHeight, const std::function<bool(const DownloadTask &)> &is) {
     const auto found = std::ranges::find_if(m_tasks, [&](const auto &task) {
         return task->leaving && (is(*task) || ongoingKey(task->basePath()) == ongoingKey(base));
@@ -1404,7 +1391,6 @@ void DownloadQueue::resumeTask(int index) {
 }
 
 void DownloadQueue::resume(const QSharedPointer<DownloadTask> &task) {
-    // one still pausing (a resolve takes a while) just keeps going
     if (task->status() == DownloadTask::Running) {
         if (task->isPaused()) {
             task->setPaused(false);
@@ -1420,7 +1406,6 @@ void DownloadQueue::resume(const QSharedPointer<DownloadTask> &task) {
         task->retryPending = false;
         task->setPaused(false);
     }
-    // the video is whole and only its move failed, so moving it is all a retry does
     if (task->keepPart && QFile::exists(task->partPath())) {
         if (movePart(*task)) {
             recordFinished(*task);
@@ -1430,7 +1415,6 @@ void DownloadQueue::resume(const QSharedPointer<DownloadTask> &task) {
         }
         return;
     }
-    // one kept whole in the tool's folder is placed by runTask
     const bool keptInOut = task->keepPart && !task->toolFiles().video.isEmpty();
     {
         QMutexLocker locker(&m_mutex);
@@ -1680,7 +1664,6 @@ void DownloadList::rebuild() {
     bool unsized = false;
     const qint64 today = QDate::currentDate().startOfDay().toSecsSinceEpoch();
     const double seen = Settings::instance().watchedFraction();
-    // an episode's own mark decides, and a file without one counts by its own play
     if (query.exec(QLatin1String("SELECT d.path, d.title, d.finished_at, d.show_title, d.cover, d.number, d.season, d.show_link, d.still, "
                                  "e.link IS NULL, f.watched, f.position, f.duration, f.uncounted, ") + QLatin1String(Store::kEpisodeProgress)
                    + QLatin1String(" FROM finished_downloads d LEFT JOIN files f ON f.path = d.path")
@@ -1726,7 +1709,6 @@ void DownloadList::rebuild() {
 
     QCollator collator;
     collator.setNumericMode(true);
-    // dated variety files sort by day, a day's extras after its issues, undated rows first
     const auto dayOf = [](const Row &row) {
         static const QRegularExpression dated(QStringLiteral("^\\d{4}-\\d{2}-\\d{2} "));
         const QString name = QFileInfo(row.path).fileName();
@@ -1754,7 +1736,6 @@ void DownloadList::rebuild() {
                                         || head.at > QDateTime::currentSecsSinceEpoch() - 60 * 60);
         aggregate(head);
         head.total += head.tasks;
-        // "S01E08. Name" reads "E08 Name" in a one-season folder, whose head says the season
         const int season = group.rows.first().season;
         const bool alike = std::all_of(group.rows.cbegin(), group.rows.cend(), [&](const Row &row) { return row.season == season; });
         head.season = alike ? season : 0;

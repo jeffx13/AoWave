@@ -29,14 +29,11 @@ public:
 
     void onCurrentItemChanged(PlaylistItem *item);
     static bool namesMatch(const QStringList &names, const QString &folder);
-    // strips what a site adds about the version
     static QString cleanTitle(QString title);
     struct Candidate { int malId = 0; QString title; int episodes = 0; QStringList names; int anilistId = 0; QStringList otherNames; QString banner, cover; };
-    // AniList's anime by that title, the closest first
     static QList<Candidate> searchCandidates(Client &client, const QString &title);
-    // AniList's wide picture for an anime of that title, or nothing; another season's will do
+    // another season's will do
     static QString widePicture(Client &client, const QString &title);
-    // its poster in full size, or nothing; only that very title's
     static QString poster(Client &client, const QString &title);
     // whether AniSkip can know it; an extra or a recap (12.5) would get a neighbour's times
     static bool listed(const PlaylistItem &item);
@@ -65,7 +62,6 @@ public:
     QString outroRange() const { return m_outroRange; }
 
     Q_INVOKABLE void rematch();
-    // loads the stored times and keeps what is set by hand, once the player is there
     Q_INVOKABLE void ensureConnections();
     static QString formatTime(int seconds);
 
@@ -102,7 +98,7 @@ private:
     void saveFallback();
 
     QString m_showTitle, m_showLink, m_itemLink;
-    // a folder's or a pasted link's list has a name of its own, which only an entry of that name matches
+    // a folder's or pasted link's list has its own name, matched only by that name
     bool m_ownName = false;
     int  m_episode         = -1;
     bool m_listed          = true;

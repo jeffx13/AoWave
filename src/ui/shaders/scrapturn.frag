@@ -1,6 +1,5 @@
 #version 440
 
-// going back, the still is the page that the leaf comes down on
 layout(location = 0) in vec2 qt_TexCoord0;
 layout(location = 0) out vec4 fragColor;
 layout(binding = 1) uniform sampler2D old;
@@ -20,7 +19,6 @@ float span(float a, float b, float x) { return clamp((x - a) / (b - a), 0.0, 1.0
 
 void main() {
     vec2 p = qt_TexCoord0 * size, n = fold.xy;
-    // d is how far p lies past the fold, q the point of the sheet bent over onto p
     float d = dot(p, n) - fold.z, u = unit;
     vec2 q = p - 2.0 * d * n;
     float kept = clamp(0.5 - d, 0.0, 1.0);

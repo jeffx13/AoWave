@@ -17,12 +17,10 @@ Rectangle {
     NumberAnimation { id: falling; target: shelf; property: "fall"; from: 0; to: 240; duration: Theme.dur(240) }
     onShownChanged: if (shown > 0 && fall === 1000 && Theme.alive && !Theme.reduceMotion) falling.start()
 
-    // the tabs at its foot are not snowed on
     MangaSky { width: parent.width; height: parent.height - shelf.calm }
 
     Row {
         id: figures
-        // a search over all lists has a count of its own beside the results
         visible: !App.library.searchAllLists
         x: Ui.sp(98)
         y: Ui.sp(7)
@@ -124,7 +122,6 @@ Rectangle {
                             Tip { visible: key.hovered; text: qsTr("Play %1").arg(panel.show.title) }
                         }
                         Rectangle {
-                            // narrows its padding before it drops below the button
                             readonly property real room: panel.wordsWide - key.width - Ui.sp(8)
                             width: Math.min(tail.implicitWidth + 2 * Ui.sp(7), tail.implicitWidth + 2 * Ui.sp(3) <= room ? room : panel.wordsWide)
                             height: key.height

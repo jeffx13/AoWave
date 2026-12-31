@@ -16,8 +16,7 @@ public:
     static QImage draw(const QImage &picture, QSize size);
 
 private:
-    // at quit the pictures still waiting are given up
     std::shared_ptr<std::atomic_bool> m_over = std::make_shared<std::atomic_bool>(false);
-    // a site slow to answer holds up no drawing, and each that draws keeps some 40 MB
+    // a slow site holds up no drawing, and each picture being drawn keeps some 40 MB
     QThreadPool m_fetches, m_drawings;
 };

@@ -10,7 +10,6 @@ Skin {
         return null
     }
     readonly property string scene: page?.scene ?? "downloads"
-    // a search over all lists has a count of its own beside the results
     readonly property string counted: scene !== "library" || App.library.searchAllLists ? ""
                                       : App.library.displayedCount === 1 ? qsTr("1 show") : qsTr("%1 shows").arg(App.library.displayedCount)
     readonly property int unseen: App.library.displayedUnwatched

@@ -13,7 +13,6 @@ Skin {
         border { width: 1.5; color: look.pal.key }
         transform: Matrix4x4 { matrix: Qt.matrix4x4(1, look.lean, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1) }
     }
-    // the count is drawn faint, so it gets a small dark or pale ground of its own
     Rectangle {
         readonly property var tally: look.control.tally ?? null
         visible: opacity > 0

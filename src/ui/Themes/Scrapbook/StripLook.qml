@@ -54,7 +54,6 @@ Skin {
                 Accessible.role: Accessible.Heading
             }
             ContinueStrip.Place { width: parent.width; show: look.strip.last; ink: look.pal.text }
-            // its room stays, so that the buttons stand still from one show to the next
             Item {
                 opacity: look.strip.last.watchState === "resume" ? 1 : 0
                 width: Math.min(Ui.sp(330), parent.width)
@@ -169,7 +168,6 @@ Skin {
                 contentItem: Item {
                     id: print_
                     readonly property Item poster: cover_
-                    // room for three, two of them the name's
                     readonly property real line: Ui.tp(18)
                     ScrapPoster {
                         id: cover_

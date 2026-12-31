@@ -60,7 +60,6 @@ QSharedPointer<DownloadTask> DownloadTask::restore(const QString &savedName, con
         task->m_provider = provider;
         task->link.clear();
     }
-    // a whole video whose move failed, or was not noted, in the container it was made in
     task->keepPart = keptPart;
     task->m_useMkv.store((keptPart && QFile::exists(task->basePath() + ".part.mkv")) || QFile::exists(task->basePath() + ".mkv"),
                          std::memory_order_release);
@@ -273,7 +272,6 @@ QString DownloadTask::extractLink() {
     return {};
 }
 
-// the parts in .tmp fit only the stream they came from
 static ServerSelector::Result tryServer(Client &client, Provider *provider, const QList<VideoServer> &servers,
                                         const QString &name, int maxHeight, ServerSelector::Playability *seen) {
     ServerSelector::Result result;
@@ -383,7 +381,6 @@ QString DownloadTask::extractLinkInner() {
     return link;
 }
 
-// a playlist of the file's byte ranges; empty for what the tool reads by itself
 static std::optional<QByteArray> rangesOf(Client &client, const QString &link, QMap<QString, QString> headers, qint64 &size) {
     constexpr qint64 kPieceBytes = 4 << 20;
     const QUrl url(link);
@@ -472,7 +469,7 @@ void DownloadTask::prepareParts() {
                                 .join(QLatin1Char('\t')).toUtf8());
 }
 
-// prepareParts wrote the subtitles down, as a restart forgets them for a video kept whole
+// a restart forgets the subtitles of a video kept whole
 void DownloadTask::restoreSubtitles() {
     QFile source(sourceFile());
     if (!subtitleFiles.isEmpty() || !source.open(QIODevice::ReadOnly)) return;
@@ -557,7 +554,6 @@ void DownloadTask::fetchSubtitles(Client &client, const QList<Track> &tracks) {
     QStringList taken;
     for (const Subtitles::Kept &kept : Subtitles::readKept(addedSubtitles)) {
         QFile file(kept.path);
-        // both lines can be of one file
         if (taken.contains(kept.path) || !QDir::isAbsolutePath(kept.path) || !file.open(QIODevice::ReadOnly)) continue;
         taken << kept.path;
         const QString source = kept.release.section(QLatin1Char('\t'), 0, 0);
@@ -689,7 +685,6 @@ bool DownloadTask::place(Unplaced *unplaced) {
         if (!audioLink.isEmpty()) args << "-metadata:s:v:0" << "title=" + videoTitle << "-metadata:s:a:0" << "title=" + audioTitle;
         args << subtitleOptions(subtitles, danmakuXml) << QDir::toNativeSeparators(muxPath());
 
-        // the output is a second copy of the video with everything in it
         qint64 needed = QFileInfo(made.video).size();
         for (const QString &track : made.tracks) needed += QFileInfo(track).size();
         for (const SubtitleFile &sub : std::as_const(subtitles)) needed += QFileInfo(sub.path).size();
@@ -724,7 +719,6 @@ bool DownloadTask::place(Unplaced *unplaced) {
             QDir(outDir()).removeRecursively();
             return true;
         } else {
-            // the video is whole, so a retry only moves it
             logWarn() << "Downloads" << displayName << "could not move" << partPath() << "to" << path() << why;
             unplaced->why = tr("Could not save %1. Close what is using it.").arg(name);
             return false;
@@ -744,7 +738,6 @@ bool DownloadTask::place(Unplaced *unplaced) {
         }
         logWarn() << "Downloads" << displayName << "kept its video without its subtitles:" << why;
         name = QFileInfo(path()).fileName();
-        // the tool's own subtitles still go beside the video, so only the fetched ones are lost
         bool lostSubs = false, lostDanmaku = false;
         for (const SubtitleFile &sub : std::as_const(subtitleFiles)) (sub.danmaku ? lostDanmaku : lostSubs) = true;
         if (lostSubs || lostDanmaku)

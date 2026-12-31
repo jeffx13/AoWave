@@ -9,11 +9,9 @@ Skin {
     required property Finale control
     readonly property var show: control.show
     readonly property int score: control.score
-    // both pages are printed on white, by night too
     Place.slip: true
     readonly property var shots: show.shots ?? []
     readonly property string cover: String(show.cover ?? "")
-    // no picture stands twice, one large, up to three in panels, the rest printed small
     readonly property var dealt: {
         const n = shots.length
         if (n < 4) return { great: n > 0 ? shots[n - 1].image : cover, panels: shots.slice(0, -1), rest: [] }
@@ -119,7 +117,6 @@ Skin {
             MangaFx { anchors.fill: parent; mode: 0; from: Qt.point(width / 2, height / 2); to: Qt.point(width * 0.3, height * 0.34) }
             MangaPoster { anchors.centerIn: parent; boxWide: parent.width; boxHigh: parent.height - Ui.sp(8); rim: 4; decode: 600; source: look.shots.length === 0 ? look.cover : "" }
         }
-        // the seal's word is cut out, so it stands on a white disc
         Rectangle {
             readonly property real k: look.part(520, 210)
             x: Ui.sp(560)

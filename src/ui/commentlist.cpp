@@ -82,7 +82,6 @@ void CommentList::open(const QString &providerName, const QString &showLink, con
     request.showLink = showLink;
     if (source && !episodeLink.isEmpty() && source->episodeThreads(showLink)) request.episodeLink = episodeLink;
     else if (!source || showLink.isEmpty() || !source->showThread(showLink)) source = nullptr;
-    // the same thread again keeps its place, unless it was never asked for or failed
     if (source == m_source && request.showLink == m_request.showLink && request.episodeLink == m_request.episodeLink
         && (m_loading || !m_rows.isEmpty() || (m_fetched && m_error.isEmpty())))
         return;
@@ -113,7 +112,6 @@ void CommentList::setNewest(bool newest) {
         start();
         return;
     }
-    // the other order is already here, so it shows at once and this one waits for a switch back
     Kept other = std::move(*m_other);
     m_other.reset();
     m_cancel.cancel();
@@ -141,7 +139,6 @@ void CommentList::retry() {
 }
 
 void CommentList::start(bool fetchNow) {
-    // an order never picked in the sidebar starts as Details' is
     m_newest = Settings::instance().value(m_orderKey, Settings::instance().value(QStringLiteral("comments/newest"))).toBool();
     m_cancel.cancel();
     m_cancel = CancelToken{};
@@ -167,7 +164,6 @@ void CommentList::start(bool fetchNow) {
     });
 }
 
-// the other order's first page, so a switch to it shows at once
 void CommentList::fetchOther() {
     CommentRequest request = m_request;
     request.newest = !m_newest;
@@ -254,7 +250,6 @@ int CommentList::rowOf(const QString &id) const {
 void CommentList::toggleReplies(int at) {
     if (!m_source || at < 0 || at >= m_rows.size() || m_rows.at(at).busy) return;
     const Row row = m_rows.at(at);
-    // replies fold one level deep
     if (!row.parentId.isEmpty() && !row.more) return;
     if (!row.more && row.open) {
         qsizetype end = at + 1;
@@ -307,7 +302,6 @@ void CommentList::toggleReplies(int at) {
                 return;
             }
             logWarn() << "Sources" << m_providerName + QLatin1Char(':') << "replies:" << result.error;
-            // a failure shows on the row that asked, the parent's reply count or the More row
             int asked = parent;
             if (more)
                 for (int i = parent + 1; i < m_rows.size() && m_rows.at(i).parentId == parentId; ++i)
@@ -400,7 +394,6 @@ void CommentList::translate(int at) {
         bool spent = false;
         const QString meaning = Dictionary::translate(client, text, from, into, &spent);
         QMetaObject::invokeMethod(this, [say, cancel, meaning, spent] {
-            // the list was changed or reordered since this was asked for
             if (cancel.isCancelled()) return;
             say(false, meaning, !meaning.isEmpty() ? QString() : spent ? Lookup::tr("Today's free translations are used up") : Lookup::tr("Could not translate"));
         }, Qt::QueuedConnection);
@@ -414,7 +407,7 @@ int CommentList::secondsOf(const QString &time) {
 }
 
 QString CommentList::html(const Comment &comment, bool seekable) {
-    // one pass so no emote lands inside a link; links stop at brackets, end punctuation, Markdown
+    // one pass, so no emote lands inside a link
     static const QRegularExpression token(QStringLiteral(
         R"((https?://[^\s<>"\[\]\x{E000}-\x{E003}]*[^\s<>"\[\].,!?;:)\x{E000}-\x{E003}])|(?<![\d:])((?:\d{1,2}:)?[0-5]?\d:[0-5]\d)(?![\d:])|(\[[^\[\]\n]{1,32}\]))"));
     // bold and italic become private-use marks before escaping, and tags after it

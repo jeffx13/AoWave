@@ -10,9 +10,7 @@ Item {
     // menu, ask (a question), box (small, on video) or panel (player's, page list ends at rail)
     property string kind: "menu"
     property real rail: 0
-    // the page it lies on, as seen from it, for what a theme lets stand out
     property rect page
-    // how much of the picture under it is hidden
     property real strength: 0.93
     readonly property bool overlay: Ui.inOverlay(back)
     readonly property color ink: look.skin?.ink ?? Theme.textPrimary

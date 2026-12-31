@@ -15,11 +15,8 @@ Item {
     property bool moving: false
     readonly property bool shown: (hovered && awake) || grip.pressed || seekArea.pressed || moving || !playing
     readonly property int fade: Theme.dur(150)
-    // what the time and the volume take of the bottom
     readonly property int controls: shown ? Ui.sp(50) : 0
-    // Up next stands where the title, the big buttons, the time and the volume would
     property bool asks: false
-    // the episode on its way
     property string coming: ""
 
     readonly property bool canPrevious: App.playlist.canPrevious
@@ -214,7 +211,6 @@ Item {
         onReleased: { pip.player.seek(time); preventStealing = true }
 
         Rectangle {
-            // at rest on the very edge, clear of a subtitle at the bottom
             anchors { left: parent.left; right: parent.right; bottom: parent.bottom; bottomMargin: pip.shown ? 4 : 0 }
             height: Ui.sp(seekArea?.containsMouse || seekArea?.pressed ? 6 : pip.shown ? 4 : 3)
             color: Theme.overlayFillActive

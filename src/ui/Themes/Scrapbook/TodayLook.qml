@@ -62,7 +62,7 @@ Skin {
     }
 
     Item {
-        // nothing would stand on it on a day without downloads, whose share is below 0
+        // a share below 0 is a day without downloads
         opacity: look.control.share >= 0 ? 1 : 0
         visible: opacity > 0
         Behavior on opacity { NumberAnimation { duration: Theme.dur(180) } }

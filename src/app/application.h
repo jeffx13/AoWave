@@ -31,7 +31,6 @@
 #include "ui/currentshow.h"
 #include "media/player/subtitlesearch.h"
 
-// the app's own catalogues, resources/translations/<language>.json
 class UiTranslator final : public QTranslator {
 public:
     using QTranslator::QTranslator;
@@ -85,10 +84,8 @@ class Application : public QObject
     Q_PROPERTY(Settings          *settings       READ settings       CONSTANT)
     Q_PROPERTY(Shortcuts         *shortcuts      READ shortcuts      CONSTANT)
     Q_PROPERTY(bool quiet READ quiet CONSTANT)
-    // the cover (Boss key) shows, so nothing outside the window names what is watched
     Q_PROPERTY(bool covered MEMBER m_covered NOTIFY coveredChanged)
     Q_PROPERTY(bool screenOn MEMBER m_screenOn NOTIFY screenOnChanged)
-    // with a file or a link, so the window opens on the player
     Q_PROPERTY(bool launchedToPlay MEMBER m_launchedToPlay CONSTANT)
     Q_PROPERTY(QString version READ version CONSTANT)
     Q_PROPERTY(bool openWith READ openWith WRITE setOpenWith NOTIFY openWithChanged)
@@ -106,7 +103,6 @@ public:
     void attachWindow(QWindow *window);
     Q_SIGNAL void coveredChanged();
     Q_SIGNAL void screenOnChanged();
-    // what the program was started with is open, or could not be opened
     Q_SIGNAL void launchOpened();
     static bool quiet() { return Platform::quiet(); }
     Q_SLOT void keepIn(const QUrl &url) const;
@@ -114,9 +110,7 @@ public:
     void openArgument(const QString &argument);
     explicit Application(const QString &launchPath);
     ~Application();
-    // saves and sends what is left, for a process that then ends at once
     void finish();
-    // a watched download goes to the Recycle Bin only once the player let go of it
     bool playerHoldsDownload() const { return !m_watchedFiles.isEmpty(); }
     Application(const Application &) = delete;
     Application &operator=(const Application &) = delete;
@@ -130,22 +124,18 @@ public:
     Q_INVOKABLE void continueWatching(bool fromStart = false);
     // rows hold the show's row before a move, empty after an add; an empty map when nothing changed
     Q_INVOKABLE QVariantMap addToLibrary(int index, int libraryType);
-    // these two for a show known by its card alone, as in History or on another's page
     Q_INVOKABLE QVariantMap addCardToLibrary(const QString &link, const QString &providerName, const QString &title,
                                              const QString &cover, int libraryType);
     Q_INVOKABLE void queueCard(const QString &link, const QString &providerName, const QString &title, const QString &cover,
                                bool play = false);
     Q_INVOKABLE void appendToPlaylists(int index, bool fromLibrary, bool play = false);
     Q_INVOKABLE void resumeFromHistory(const QString &link, bool fromStart = false);
-    // the Queue and Download of a History row; fromStart as Resume would have it
     Q_INVOKABLE void queueFromHistory(const QString &link);
     Q_INVOKABLE void downloadResume(const QString &link, bool fromStart);
-    // a list that is not open is asked from its site first
     Q_INVOKABLE void markWatched(const QStringList &links);
     Q_INVOKABLE void downloadUnwatched(const QStringList &links);
     // an invalid index means the episode that plays
     Q_INVOKABLE void toggleWatched(const QModelIndex &index = {});
-    // of a file on the Downloads page
     Q_INVOKABLE void markDownload(const QString &path, bool watched);
     Q_INVOKABLE void undoWatched(const QVariantList &before);
     // before goes to undoWatched(), or to keepWatched() once the Undo has passed
@@ -162,15 +152,14 @@ public:
     // of an episode in the player's list; the state is -1 where nothing can be downloaded
     Q_INVOKABLE int rowDownloadState(const QModelIndex &index) const;
     Q_INVOKABLE void downloadRow(const QModelIndex &index);
-    // downloaded and queued counts of these rows, and queued of the whole show
     Q_INVOKABLE QVariantMap downloadCounts(const QList<int> &rows) const;
     // by row, {state, progress} with DownloadTask's states, for the shown show's episodes under way
     Q_INVOKABLE QVariantMap downloadsUnderWay() const;
     Q_INVOKABLE void copyToClipboard(const QString &text, bool notify = true);
-    // saves a grabToImage result beside the screenshots; its file, or empty after telling why not
+    // returns the file, or empty after telling the user why not
     Q_INVOKABLE QString savePicture(QQuickItemGrabResult *shot, const QString &name) const;
     Q_INVOKABLE void copyPicture(QQuickItemGrabResult *shot) const;
-    // 32 units large, x and y its tip; an empty picture restores the usual pointer
+    // picture is 32 units large, x and y its tip, an empty one restores the usual pointer
     Q_INVOKABLE void setPointer(QQuickItem *item, const QUrl &picture, double x, double y) const;
     Q_INVOKABLE QString diagnostics() const;
     Q_INVOKABLE double coveredFraction(QWindow *window) const {
@@ -190,14 +179,12 @@ public:
     Q_INVOKABLE void restoreWithoutFocus(QWindow *window) {
         if (window) Platform::restoreWithoutFocus(window->winId());
     }
-    // true where nothing but the item itself takes a press or shows words
     Q_INVOKABLE bool emptyAt(QQuickItem *item, double x, double y) const;
     // Screen.desktopAvailable* in QML spans every monitor
     Q_INVOKABLE QRect availableRect(QWindow *window) const {
         QScreen *screen = window && window->screen() ? window->screen() : QGuiApplication::primaryScreen();
         return screen ? screen->availableGeometry() : QRect();
     }
-    // of the monitor there, or nothing where none is
     Q_INVOKABLE QRect availableAt(const QPoint &point) const {
         const QScreen *screen = QGuiApplication::screenAt(point);
         return screen ? screen->availableGeometry() : QRect();
@@ -322,7 +309,6 @@ private:
     DiscordPresence     m_discordPresence{this};
     LogFilterModel      m_logView{this};
 
-    // watched downloads on their way to the Recycle Bin, and those whose mark can still be undone
     QSet<QString>       m_watchedFiles, m_undoableFiles;
     void dropWatched(const QString &path, int tries = 6);
 

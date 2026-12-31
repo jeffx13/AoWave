@@ -1,7 +1,5 @@
 #version 440
 
-// a card ticket: a stub in patterned paper, a dotted line to tear it off at, a notch at each end of
-// the line, and a hole punched into the stub once it is used up
 layout(location = 0) in vec2 qt_TexCoord0;
 layout(location = 0) out vec4 fragColor;
 layout(binding = 1) uniform sampler2D source;
@@ -14,7 +12,6 @@ layout(std140, binding = 0) uniform buf {
     float notch;
     float punched;
     float dark;
-    // how far the stub is torn off, 0 to 1
     float torn;
     vec2 size;
     vec4 nearby;

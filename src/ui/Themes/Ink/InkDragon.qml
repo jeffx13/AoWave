@@ -21,7 +21,6 @@ Item {
 
     opacity: 1 - ease(life - 0.6, life)
 
-    // nothing under it can be seen, so the click that ends it opens nothing
     MouseArea { anchors.fill: parent; z: 1; acceptedButtons: Qt.AllButtons; onPressed: dragon.done() }
 
     Rectangle { anchors.fill: parent; color: Theme.night ? "#0d0e12" : "#e9e2d2"; opacity: dragon.ease(0, 0.3) }

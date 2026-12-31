@@ -51,7 +51,6 @@ Skin {
         part: "Seen"
         control: look.control
     }
-    // pulled out of the episode that is done, and slid into the next once its stamp is down
     readonly property bool marked: control.now
     onMarkedChanged: marked ? Qt.callLater(follow) : Scenes.kept.ribbon = { at: Date.now(), place: home.mapToItem(null, 0, 0) }
     function follow() {

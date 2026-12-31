@@ -1,6 +1,5 @@
 #version 440
 
-// a line drawn with a crayon, and over its first share the thicker one of what is done
 layout(location = 0) in vec2 qt_TexCoord0;
 layout(location = 0) out vec4 fragColor;
 layout(binding = 1) uniform sampler2D source;

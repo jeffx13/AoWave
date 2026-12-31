@@ -35,7 +35,7 @@ Item {
     signal linkActivated(string link)
     signal pictureRequested(string url)
 
-    // the view's record by comment, so a row scrolled away and back opens as it was left
+    // kept by the view, so a row scrolled away and back opens as it was left
     property var kept: ({})
     property bool revealed: kept[commentId + "/revealed"] === true
     property bool expanded: kept[commentId + "/expanded"] === true
@@ -45,14 +45,12 @@ Item {
         else expanded = on
     }
     readonly property bool topLevel: depth === 0
-    // whether the theme puts comments in balloons (part Say), the best liked in its own
     readonly property bool says: !compact && Theme.look.balloons.drawn
     readonly property Measures.OfBalloon balloon: !says || !topLevel || more ? null : index === 0 && likes > 0 && !thread.newest ? Theme.look.balloons.best : Theme.look.balloons.each
     readonly property color paper: balloon ? pal.card : pal.paper
     readonly property real pad: Ui.sp(says ? 9 : compact ? 11 : 14)
     readonly property real topAvatar: Ui.sp(balloon ? balloon.face : says ? Theme.look.balloons.each.face : compact ? 32 : 46)
     readonly property real avatarSize: topLevel ? topAvatar : Ui.sp(compact ? 24 : 34)
-    // the parent's picture centre, where the rail to its replies runs
     readonly property real railX: (says ? Ui.sp(Theme.look.balloons.each.face) : topAvatar) / 2 - 1
     readonly property real indent: topLevel ? 0 : topAvatar + body.spacing
     readonly property real padTop: topLevel ? pad : Ui.sp(6)
@@ -141,7 +139,7 @@ Item {
             RowLayout {
                 Layout.fillWidth: true
                 spacing: Ui.sp(9)
-                // the name gives way first; whole pixels, or rounding down cuts its last letter
+                // whole pixels, or rounding down cuts the last letter
                 Text {
                     Layout.fillWidth: true
                     Layout.maximumWidth: Math.ceil(implicitWidth)
@@ -202,7 +200,6 @@ Item {
                         GradientStop { position: 0.0; color: Qt.alpha(row.paper, 0) }
                         GradientStop { position: 1.0; color: row.paper }
                     }
-                    // the fade reads as the start of More, so it opens the comment too
                     MouseArea {
                         anchors.fill: parent
                         cursorShape: Qt.PointingHandCursor

@@ -18,7 +18,6 @@ class PlaylistItem;
 class QNetworkAccessManager;
 class QSqlQuery;
 
-// a device on the Mangayomi fork's sync hub, newest change winning; dev/sync.md maps the rows
 class MangayomiSync : public QObject {
     Q_OBJECT
     QML_ANONYMOUS
@@ -38,7 +37,6 @@ public:
     QString lastError() const { return m_error; }
     int shows() const { return m_shows; }
 
-    // takes a mangayomi-sync://pair link from the hub; pairFinished answers
     Q_INVOKABLE void pair(const QString &invite);
     // the hub may take minutes to answer; after a cancel pairFinished never comes
     Q_INVOKABLE void cancelPairing();
@@ -47,16 +45,12 @@ public:
     void hold();
     void release(bool merge);
     Q_INVOKABLE void syncNow() { requestSync(0); }
-    // the earliest time asked for wins
     void requestSync(int delayMs = 5000);
-    // back at the window, so what another device sent is in before a pick
     void syncIfStale();
     static inline qint64 staleMs = 60'000;
-    // at quit, a sync a change asked for gets a few seconds
     void flush();
 
     using Reply = std::function<void(int status, const QByteArray &body)>;
-    // lets tests answer requests in the hub's place
     using Transport = std::function<void(const QString &path, const QByteArray &body, const QByteArray &code,
                                          const Reply &reply)>;
     void setTransport(Transport transport) { m_transport = std::move(transport); }
@@ -69,7 +63,6 @@ signals:
     void finished(bool ok);
 
 private:
-    // a hub row as last agreed; base is AoWave's own fields at that time
     struct Row {
         QString entity, show, key;
         qint64 id = 0;
@@ -77,7 +70,6 @@ private:
         qint64 updatedAt = 0;
         bool pending = false;
     };
-    // fields are AoWave's side of a row; create is what a row new to the hub also needs
     struct Local {
         QString entity, show, key;
         QJsonObject fields, create;
@@ -138,7 +130,7 @@ private:
     bool m_again = false;
     int m_holds = 0;
     bool m_mergeLater = false;
-    quint64 m_pairing = 0;  // one more for each try, so what an earlier one is answered is dropped
+    quint64 m_pairing = 0;
     bool m_applying = false;
     bool m_failed = false;
     // one more for each pairing and unpairing, so answers to an earlier one are dropped
@@ -158,7 +150,6 @@ private:
     QList<QPair<Local, QJsonObject>> m_inFlight;
     // sent rows never answered, which the hub may have taken, by entity "\n" key
     QHash<QString, QPair<Local, QJsonObject>> m_unanswered;
-    // episodes this pull took past the watched mark here, by entity "\n" key
     QSet<QString> m_crossed;
 
     bool m_loaded = false;
@@ -167,9 +158,8 @@ private:
     QHash<QString, QString> m_byId;      // entity "\n" id, to the key
     QSet<QString> m_dirty;
     QList<QPair<QString, qint64>> m_dropped;
-    // {link, provider, list} of shows a pull added; counts are fetched once it is saved
+    // {link, provider, list} of shows a pull added
     QList<std::tuple<QString, QString, int>> m_added;
-    // what a pull did to the library's lists, a sentence a show, for the bell
     QStringList m_told;
     QSet<QString> m_pendingShows;
 };

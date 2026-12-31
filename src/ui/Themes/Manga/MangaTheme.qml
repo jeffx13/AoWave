@@ -21,7 +21,7 @@ Measures {
     slipNight: day
 
     underline: "#00a0e9"
-    // an issue is held open where a message would lie on it, so messages wait
+    // messages wait while an open issue would lie under them
     property bool crowded: false
     switchWide: 66
     turn: 420

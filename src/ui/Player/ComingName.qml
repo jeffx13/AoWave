@@ -1,7 +1,6 @@
 import QtQuick
 import App
 
-// the episode on its way, under the waiting mark
 Rectangle {
     id: coming
 

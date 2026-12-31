@@ -8,7 +8,6 @@ Item {
     readonly property var rows: App.library.ongoing
     readonly property var last: rows[0] ?? ({ link: "", title: "", cover: "", provider: "", watchState: "", episode: -1, total: 0,
                                               titled: true, episodeTitle: "", aired: 0, duration: 0, episodeProgress: 0 })
-    // the keys came to one of its buttons
     signal reached()
 
     function details(row) {
@@ -38,7 +37,6 @@ Item {
             }
         }
     }
-    // the episode and how much of it is left; a long name gives way
     component Place: Item {
         id: place
         required property var show
@@ -63,7 +61,6 @@ Item {
         }
     }
 
-    // a show beside the last one
     component Tile: AbstractButton {
         id: tile
         required property int index

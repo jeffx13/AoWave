@@ -3,10 +3,8 @@ import QtQuick
 
 Item {
     id: fade
-    // whose content changes
     required property Item of
     property var waiting: null
-    // the drawn part, on whole pixels with a margin for what stands out
     property rect part
     property size dots
     parent: of?.parent ?? null
@@ -48,7 +46,7 @@ Item {
         textureSize: fade.dots
         smooth: false
     }
-    // what is not drawn takes no still, so it is drawn too faint to see; at rest it holds no picture
+    // what is not drawn takes no still, so it is drawn too faint to see
     Still {
         id: old
         anchors.fill: parent

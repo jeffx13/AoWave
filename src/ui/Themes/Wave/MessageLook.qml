@@ -4,7 +4,6 @@ import QtQuick
 Skin {
     id: look
     required property var control
-    // the words stay above the water
     foot: 8
     Rectangle { x: Ui.sp(4); y: Ui.sp(6); width: parent.width; height: parent.height; color: Theme.night ? "#66000000" : "#4714233b" }
     Rectangle {

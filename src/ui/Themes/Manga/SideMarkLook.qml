@@ -11,7 +11,6 @@ Skin {
         visible: look.on
         x: -(Ui.sp(62) - parent.width) / 2
         y: (parent.height - height) / 2
-        // it stops short of the name once the bar is open
         width: Ui.sp(look.control.width > Ui.sp(90) ? 62 : 62 + 13)
         height: Ui.sp(48)
         fill: Theme.night ? "#f7f1e6" : "#1b1718"

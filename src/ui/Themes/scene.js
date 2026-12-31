@@ -1,7 +1,5 @@
 .pragma library
 
-// what the themes paint on a Stage, in its own points; t is its moment
-
 const TAU = Math.PI * 2
 const mix = (a, b, k) => a + (b - a) * k
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x))
@@ -12,21 +10,19 @@ function rnd(seed) {
     return s - Math.floor(s)
 }
 
-// the part of a picture, 0 to 1, that fills w by h; x and y are its middle, zoom 1 its whole width
-// what is painted from row on (0 to 1) stays low points down where there is picture enough above it
+// x, y the middle, zoom 1 the whole width, row (0 to 1) and below stays low points down
 function view(picture, w, h, o = {}) {
     const wide = Math.min(1, 1 / (o.zoom ?? 1)), tall = wide * picture.width / picture.height * h / w
     const k = tall > 1 ? 1 / tall : 1, top = Math.min((o.y ?? 0.5) - tall * k / 2, (o.row ?? 1) - (o.low ?? 0) / h * tall * k)
     return [clamp((o.x ?? 0.5) - wide * k / 2, 0, 1 - wide * k), clamp(top, 0, 1 - tall * k), wide * k, tall * k]
 }
 
-// where a point of a picture (in its own pixels) lands on a stage that shows it with these options
 function at(stage, id, o = {}) {
     const p = stage.pictureSize(id), v = view(p, stage.width, stage.height, o)
     return (x, y) => [(x / p.width - v[0]) / v[2] * stage.width, (y / p.height - v[1]) / v[3] * stage.height]
 }
 
-// dark is the night and glow the lamps, 0 to 1; bolt paints the lightning, dim until flash
+// dark and glow are 0 to 1, bolt paints the lightning, dim until flash
 function plate(stage, id, t, o) {
     const w = stage.width, h = stage.height
     stage.plate({ pic: id, w: w, h: h, view: view(stage.pictureSize(id), w, h, o), t: t, run: o.run ?? 0.035, soft: o.soft,
@@ -61,17 +57,15 @@ function snow(stage, t, k, wind = 0) {
     }
     stage.dots(flakes, { fill: [1, 1, 1], rim: [0.62, 0.70, 0.80] })
 }
-// what the time of year sends through the air, by World.season; nothing in summer
 function season(stage, t, name, k) {
     if (name === "spring") petals(stage, t, Math.round(34 * k))
     else if (name === "autumn") petals(stage, t, Math.round(26 * k), { fill: [0.80, 0.36, 0.14], rim: [0.40, 0.14, 0.06], k: 1.2 })
     else if (name === "winter") snow(stage, t, 0.47 * k)
 }
 
-// the haze that far water fades into
 const air = night => night ? [0.17, 0.30, 0.44] : [0.62, 0.75, 0.76]
 const LIFE = 7.6
-// a wave's share of its life to its share of its poses, slow, then held, then fast
+// share of a wave's life to share of its poses, slow, then held, then fast
 const WAY = [[0, 0], [0.18, 0.17], [0.36, 0.36], [0.52, 0.52], [0.64, 0.655], [0.72, 0.76], [0.785, 0.86], [0.835, 0.93], [0.90, 1], [1, 1]]
 function way(p) {
     for (let i = 1; i < WAY.length; i++)
@@ -154,6 +148,5 @@ function sea(stage, t, o) {
             }
     }
     stage.dots(drops)
-    // the row in front hides every wave's foot
     rank(h + z * 0.035, z * 2.05, 4.9, 0.8, 0, { run: 0.014 })
 }

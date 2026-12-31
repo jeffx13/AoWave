@@ -4,7 +4,6 @@ import App
 Item {
     id: poster
     property url source
-    // with both, a larger copy of the poster is looked for and taken once it is there
     property string link: ""
     property string title: ""
     property real boxWide: 10000

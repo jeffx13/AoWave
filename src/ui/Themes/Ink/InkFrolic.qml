@@ -11,13 +11,11 @@ Item {
     NumberAnimation on t { from: 0; to: chase.life; duration: chase.life * 1000; onFinished: chase.done() } // uilint: ok the one big wonder
     Component.onCompleted: Sounds.play("gallop", 1.2, 0.6)
 
-    // a length of the scroll unrolls for them to run on, or their fine lines are lost on the covers
     Rectangle {
         width: parent.width * Math.min(1, chase.t / 0.9)
         y: parent.height - height
         height: Math.min(parent.height, Ui.sp(400))
         color: Theme.pal.paper
-        // what it covers cannot be seen, so a click on it only ends the frolic
         MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons; onPressed: chase.done() }
         Tinted { y: -height / 2; width: parent.width; height: Ui.sp(22); source: "qrc:/App/resources/themes/ink/dry-4.webp"; ink: Theme.pal.text }
     }

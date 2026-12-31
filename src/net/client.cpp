@@ -113,8 +113,7 @@ struct ThreadManagers {
     QHash<std::pair<QString, bool>, Manager> all;
 
     ~ThreadManagers() {
-        // quitting leaves them, as deleting waits for each one's thread
-        // and the main thread's storage goes only as the application does
+        // quitting and the main thread leave them, as deleting waits for each one's thread
         if (Cloudflare::shutdownToken().isCancelled() || QCoreApplication::closingDown() || QThread::isMainThread()) return;
         for (const Manager &manager : std::as_const(all)) delete manager.nam;
     }
@@ -198,15 +197,13 @@ struct Client::Raw {
     QByteArray body;
 };
 
-// where to reach a host that Windows does not find
 static QString placeOf(const QString &host, const CancelToken &cancel) {
     return QThread::isMainThread() ? DnsOverHttps::cachedAddress(host) : DnsOverHttps::addressIfSystemFails(host, cancel);
 }
 
-// the page a request to the relay is for
 static const QString kThroughRelay = QStringLiteral("X-Proxy-Url");
 
-// as in relay.py, but for the sign-in pages, whose answers are cookies
+// matches relay.py, minus the sign-in pages, whose answers are cookies
 static bool relayed(const QUrl &url) {
     static const QStringList sites{"bilibili.com", "video.qq.com", "iqiyi.com", "youku.com", "mgtv.com", "acfun.cn",
                                    "sohu.com", "le.com", "ixigua.com", "360kan.com"};
@@ -337,7 +334,6 @@ Client::Raw Client::fetchViaQt(int type, const QString &urlStr, const QMap<QStri
         const bool sameHost = next.host() == page.host();
         const bool throughRelay = !asked.isEmpty() && relayed(next);
         const QString nextAddress = throughRelay || (sameHost && asked.isEmpty()) ? address : placeOf(next.host(), m_cancel);
-        // only a 307 or a 308 sends a POST on as it was; the others ask for a GET
         const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
         const bool resend = status == 307 || status == 308 || type == GET || type == HEAD;
         reply->deleteLater();
@@ -462,7 +458,6 @@ Client::Response Client::request(int type, const QString &urlStr, const QMap<QSt
     const QString relay = Client::relay();
     if (relay.isEmpty() || m_sink || !relayed(QUrl(urlStr)) || QDateTime::currentMSecsSinceEpoch() < g_relayRestsUntil)
         return ask(type, urlStr, headersMap, postData, binary);
-    // nothing from a relay that is down or was given another secret
     const auto throughIt = [&]() -> std::optional<Response> {
         QMap<QString, QString> headers = headersMap;
         const QString address = addressedToRelay(relay, urlStr, headers);
@@ -517,7 +512,6 @@ Client::Response Client::ask(int type, const QString &urlStr, const QMap<QString
             return response;
         }
         const qint64 at = QDateTime::currentMSecsSinceEpoch();
-        // one toast a pause, however many requests it holds, only where the user waits
         if (m_verbose && resumeAtMs(host) <= at)
             MainWindow::instance().reportInfo(QObject::tr("%1 is limiting requests. Trying again in %2 s.")
                                                   .arg(m_provider.isEmpty() ? host : m_provider).arg(waitMs / 1000));
@@ -602,7 +596,6 @@ Client::Response Client::requestOnce(int type, const QString &urlStr, const QMap
     if (transient) *transient = retryable;
 
     if (m_verbose) {
-        // one log line a request; a retry or a 429 wait is the caller's to report
         const bool failed = raw.failed || raw.code >= 400;
         const bool settled = !failed || raw.code == 429 || (retryable && mayRetry);
         QString line = QStringLiteral("%1 %2 %3").arg(QLatin1String(k_typeNames[type])).arg(raw.code)
@@ -728,7 +721,6 @@ QHash<QString, Entry> g_overHttps;
 QHash<QString, Entry> g_systemChecks;
 QSet<QString> g_filteredDomains;
 
-// roughly the registrable domain, taking a suffix such as co.uk as one
 QString domainOf(const QString &host) {
     static const QSet<QString> generic{"ac", "co", "com", "edu", "go", "gov", "ne", "net", "or", "org"};
     const QStringList labels = host.split(QLatin1Char('.'));
@@ -911,7 +903,6 @@ public:
 protected:
     QNetworkReply *createRequest(Operation op, const QNetworkRequest &req, QIODevice *outgoingData) override {
         if (op == GetOperation && Cloudflare::browserBound(req.url().host())) {
-            // a poster the engine fetched before comes from the disk cache
             if (const QNetworkCacheMetaData meta = cache() ? cache()->metaData(req.url()) : QNetworkCacheMetaData();
                 meta.isValid() && meta.expirationDate() > QDateTime::currentDateTimeUtc()) {
                 QNetworkRequest cached(req);

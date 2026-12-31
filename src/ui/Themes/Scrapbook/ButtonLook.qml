@@ -10,7 +10,6 @@ Skin {
     property real lift: control.hovered && control.enabled && !control.down && !control.flat ? 1 : 0
     Behavior on lift { NumberAnimation { duration: Theme.dur(130); easing.type: Easing.OutCubic } }
     readonly property bool barred: (control.parent?.parent?.parent as SelectionBar) !== null
-    // a disabled one fades as a whole, so it gets plain paper and the strongest ink
     readonly property bool coloured: control.primary && control.enabled
     ink: !control.enabled ? (dark ? "#ffffff" : "#000000") : control.primary ? "#ffffff" : control.on ? "#2f251c"
          : control.flat ? (control.destructive ? pal.bad : control.hovered || overlay || barred ? pal.text : pal.sub)

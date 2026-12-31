@@ -131,7 +131,6 @@ Tracker::Entry Trakt::entryFor(Client *client, const QString &remoteId) {
         entry.score = entry.remoteScore = row.value("rating").toDouble();
         return true;
     });
-    // on none of the lists, so only the show itself names it
     if (answered && entry.title.isEmpty()) {
         entry.title = session.get(Tracker::api(kApi) + QStringLiteral("/shows/") + remoteId, auth)
                           .toJsonObject().value("title").toString();
@@ -149,7 +148,6 @@ QString Trakt::update(Client *client, const Entry &entry) {
     // history and ratings are only added here, so such an edit would seem saved and be lost
     if (entry.progress < entry.remoteProgress || (entry.score <= 0 && entry.remoteScore > 0))
         return tr("%1 cannot lower progress or clear a score.").arg(name());
-    // Trakt keeps no such status, only the plays that make one
     if (entry.status == QLatin1String("watching") && entry.remoteStatus != entry.status && entry.progress <= 0)
         return tr("%1 lists a show as watching once an episode is watched. Set Episodes too.").arg(name());
     const QMap<QString, QString> headers = apiHeaders(clientId(), token);

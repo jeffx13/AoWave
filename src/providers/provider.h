@@ -42,7 +42,6 @@ public:
         QDateTime sessionEnds;
         QDateTime checkedAt;
         QString problem;
-        // the problem is no answer from the site, which a new check may cure
         bool unreachable = false;
         QString caution;
         QList<QPair<QString, QString>> details;
@@ -123,7 +122,7 @@ public:
     struct RemoteProgress {
         double seconds = 0;
         bool   valid = false;
-        bool   answered = false;   // the site answered, with or without a place
+        bool   answered = false;   // true with or without a place
     };
     virtual RemoteProgress fetchProgress(Client *client, const QString &episodeLink) = 0;
 };
@@ -140,10 +139,10 @@ struct Comment {
     QString author;
     QString avatar;
     QString text;
-    QHash<QString, QString> emotes;  // a key in the text to its picture
+    QHash<QString, QString> emotes;
     QStringList pictures;
     qint64 postedAt = 0;  // epoch seconds; 0 when the site gives only words
-    QString posted;       // those words (8 小时前)
+    QString posted;       // the site's own words for the time (8 小时前)
     qint64 likes = 0;
     int replyCount = 0;
     bool pinned = false;
@@ -161,7 +160,6 @@ inline bool webAddress(const QUrl &url) {
     return (url.scheme() == QLatin1String("https") || url.scheme() == QLatin1String("http")) && !url.host().isEmpty();
 }
 
-// emote <img>s (class face, emo, sticker) leave keys, others join pictures; urls resolve on page
 void readCommentHtml(Comment &comment, const QString &html, const QUrl &page);
 
 struct CommentPage {
@@ -172,7 +170,6 @@ struct CommentPage {
     QString next;       // asks for the following page; empty after the last
 };
 
-// a page of the show's thread or an episode's, or with a parent, of that comment's replies
 struct CommentRequest {
     QString showLink;
     QString episodeLink;  // empty for the show's own thread
@@ -211,7 +208,6 @@ public:
     virtual QString spokenLanguage() const { return language().startsWith(QLatin1String("zh")) ? QStringLiteral("zh") : QString(); }
     virtual bool burnsSubtitles() const { return language().startsWith(QLatin1String("zh")); }
     virtual QStringList availableTypes() const = 0;
-    // a search for a director or an actor finds their shows
     virtual bool findsPeople() const { return false; }
 
     // search returns shows of every type, each tagged with its own
@@ -225,7 +221,6 @@ public:
     virtual QVariantList sorts(int typeIndex) const;
     // may add kind ("min", day "range"), none, sorts (and "search"), when {group: value}, local (in app)
     [[nodiscard]] virtual QVariantList filterGroups(Client *, int ) { return {}; }
-    // a type searched by itself, with its filters, through browse
     virtual bool filtersSearch(int ) const { return false; }
 
     static QVariantMap option(const QString &value, const QString &label, const QVariantMap &more = {});
@@ -238,15 +233,11 @@ public:
     // ISO 3166 codes named in the app's language, and ISO 639 codes in their own
     static QVariantList countryOptions(const QStringList &codes);
     static QVariantList languageOptions(const QStringList &codes);
-    // an ISO 639 code named in the app's language, the rarer ones in English
     static QString languageName(const QString &code);
-    // turns "Oct 3, 2020 to ?" into "2020-10-03 to ?", which Details shows in the app's language
     static QString isoDates(const QString &text);
-    // a failed fetch throws the client's own wording; the URL and body go to the log
     static Client::Response getOrThrow(Client *client, const QString &session, const QString &header,
                                        const QString &url, const QMap<QString, QString> &headers,
                                        bool endAt404 = false);
-    // as the site's language writes it, such as 1.2万 and 3小时前 on Chinese sites, else 12K
     static QString countText(qint64 count, const QString &language);
     static QString agoText(qint64 at, qint64 now, const QString &language);
     // epoch seconds, 0 an open end; "7" is 7 days to the hour, date pairs are whole local days
@@ -280,7 +271,6 @@ public:
 
     void offerDanmaku(Source &info, const QString &key, const QVariantMap &ids);
 
-    // another way to a video whose servers all failed, asked only then
     virtual Source lastResort(Client *, const VideoServer &) { return {}; }
 
     int loadShow(Client *client, ShowData &show) const {

@@ -9,11 +9,9 @@ Skin {
     property bool open: false
     property bool sliding: false
     readonly property bool there: control.page !== "player" && !control.covered
-    // the drawer had the keys
     onOpenChanged: if (!open) Qt.callLater(Ui.root.focusCurrentPage)
     property ScrapStickerBoard board: null
 
-    // nothing lies over a video, so the episode's ticket waits on the next page's top
     Connections {
         target: App.playlist
         // a turn later, when what plays is what started

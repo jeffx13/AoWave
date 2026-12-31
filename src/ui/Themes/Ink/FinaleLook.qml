@@ -12,7 +12,6 @@ Skin {
     readonly property real edge: { void width; return mapToItem(null, 0, 0).x }
     readonly property real fit: Math.max(Math.min(1, height / Ui.sp(860)), height / Ui.sp(1000))
     readonly property real unit: App.settings.uiScale * fit
-    // where the picture may begin beside the words
     readonly property real clear: 420 / fit
     // ms since the words began to come, one line after the other
     property real said: 0

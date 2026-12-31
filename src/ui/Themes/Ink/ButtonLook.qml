@@ -8,7 +8,6 @@ Skin {
     readonly property bool hot: control.hovered && control.enabled
     readonly property bool full: hot || control.on
     readonly property bool bare: control.flat || control.parent?.parent?.parent instanceof SelectionBar
-    // a disabled one is only framed, since white on a faded red cannot be read
     readonly property bool red: control.primary && !bare && control.enabled
     readonly property bool grave: control.destructive || control.primary && bare
     ink: red || full && grave ? pal.primaryInk : full && !bare ? pal.chosenInk : bare && grave ? pal.link : pal.text

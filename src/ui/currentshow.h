@@ -21,21 +21,18 @@ class EpisodeListModel : public QAbstractListModel {
     Q_PROPERTY(QVariantList seasons READ seasons NOTIFY seasonsChanged)
     Q_PROPERTY(int seasonFirst READ seasonFirst NOTIFY rangeChanged)
     Q_PROPERTY(int seasonLast  READ seasonLast  NOTIFY rangeChanged)
-    // trailers and extras of the season, and those that belong to none
     Q_PROPERTY(int extraCount  READ extraCount  NOTIFY rangeChanged)
     // narrows the season to "all" or "unwatched"
     Q_PROPERTY(QString only    READ only    WRITE setOnly    NOTIFY onlyChanged)
-    // a long list shows a hundred rows at a time; part is -1 for all
+    // part is -1 for all
     Q_PROPERTY(QStringList parts READ parts NOTIFY partsChanged)
     Q_PROPERTY(int       part  READ part    WRITE setPart    NOTIFY partsChanged)
     Q_PROPERTY(int count READ count NOTIFY rangeChanged)
     Q_PROPERTY(int shown READ visibleCount NOTIFY shownChanged)
-    // how many the season has under each choice of only, whatever is searched for
     Q_PROPERTY(int all       READ allCount       NOTIFY tallyChanged)
     Q_PROPERTY(int unwatched READ unwatchedCount NOTIFY tallyChanged)
     // shot for one with pictures, issue for a variety show, line for one with names, else box
     Q_PROPERTY(QString form READ form NOTIFY rangeChanged)
-    // the episodes' pictures, trailers left out
     Q_PROPERTY(QStringList stills READ stills NOTIFY rangeChanged)
     // rows go by their labels, as a variety show's issue numbers repeat across parts
     Q_PROPERTY(bool titled READ titled NOTIFY rangeChanged)
@@ -61,7 +58,6 @@ public:
     int part() const { return m_part < 0 || !m_isReversed ? m_part : m_parts - 1 - m_part; }
     void setPart(int part);
     Q_INVOKABLE void showPlace();
-    // clears whatever hides a row and gives the place it shows at
     Q_INVOKABLE int reveal(int sourceIdx);
     QVariantList seasons() const { return m_seasons; }
     int seasonFirst() const;
@@ -79,13 +75,11 @@ public:
     int visibleCount() const { return m_parts > 0 && m_part >= 0 ? qMin(kPart, int(m_rows.size()) - m_part * kPart) : int(m_rows.size()); }
     QString form() const;
     QStringList stills() const;
-    // a row's number, or a variety show's issue and part, as its tile shows it, or nothing
     Q_INVOKABLE QString tagOf(int sourceIdx) const;
     // Settings::showExtras has changed
     void showExtras();
     bool issues() const;
     Q_INVOKABLE int seasonOf(int sourceIdx) const;
-    // the rows from first to last to download, trailers left out and watched ones too unless asked for
     Q_INVOKABLE QList<int> episodeRows(int first, int last, int count, bool watchedToo = false) const;
     Q_INVOKABLE void refreshProgress();
 
@@ -147,7 +141,6 @@ class CurrentShow : public QObject {
     Q_PROPERTY(QString      detailCover  READ detailCover  NOTIFY showChanged)
     Q_PROPERTY(double       coverAspect  READ coverAspect  NOTIFY showChanged)
     Q_PROPERTY(QString      wideCover    READ wideCover    NOTIFY wideCoverChanged)
-    // six pictures of different episodes, spread over all of them; empty where a site has fewer than three
     Q_PROPERTY(QStringList  scenes       READ scenes       NOTIFY showChanged)
     Q_PROPERTY(QString      description  READ description  NOTIFY showChanged)
     Q_PROPERTY(QString      releaseDate  READ releaseDate  NOTIFY showChanged)
@@ -161,23 +154,20 @@ class CurrentShow : public QObject {
     Q_PROPERTY(bool         exists       READ exists       NOTIFY showChanged)
     Q_PROPERTY(Provider *provider    READ provider     NOTIFY showChanged)
     Q_PROPERTY(QDateTime    nextEpisodeAt READ nextEpisodeAt NOTIFY showChanged)
-    // rows of cast and crew {name, role, photo}, facts {key, value}, counts {key, count},
-    // related {title, link, cover, note, alike}
+    // cast, crew {name, role, photo}, facts {key, value}, counts {key, count}
     Q_PROPERTY(QVariantList cast    READ cast    NOTIFY showChanged)
     Q_PROPERTY(QVariantList crew    READ crew    NOTIFY showChanged)
     Q_PROPERTY(QVariantList facts   READ facts   NOTIFY showChanged)
     Q_PROPERTY(QVariantList counts  READ counts  NOTIFY showChanged)
+    // {title, link, cover, note, alike}
     Q_PROPERTY(QVariantList related READ related NOTIFY showChanged)
 
     Q_PROPERTY(bool              isLoading        READ isLoading        NOTIFY isLoadingChanged)
     Q_PROPERTY(bool              isRefreshing     READ isRefreshing     NOTIFY isLoadingChanged)
-    // the page shows what was known where it was opened, while the rest is on its way
     Q_PROPERTY(bool              arriving         READ arriving         NOTIFY arrivingChanged)
-    // why the rest did not come, empty otherwise
     Q_PROPERTY(QString           failure          READ failure          NOTIFY arrivingChanged)
     Q_PROPERTY(EpisodeListModel *episodes         READ episodes         CONSTANT)
     Q_PROPERTY(QString           continueText     READ continueText     NOTIFY lastWatchedIndexChanged)
-    // the widest tag of any episode, to size the play button
     Q_PROPERTY(QString           longestTag       READ longestTag       NOTIFY lastWatchedIndexChanged)
     Q_PROPERTY(QString           continueTitle    READ continueTitle    NOTIFY lastWatchedIndexChanged)
     Q_PROPERTY(int               lastWatchedIndex READ lastWatchedIndex WRITE setLastWatchedIndex NOTIFY lastWatchedIndexChanged)
@@ -186,7 +176,7 @@ class CurrentShow : public QObject {
     Q_PROPERTY(int               extraCount       READ extraCount       NOTIFY lastWatchedIndexChanged)
     Q_PROPERTY(int               watchedCount     READ watchedCount     NOTIFY lastWatchedIndexChanged)
     Q_PROPERTY(int               lastWatchedNumber READ lastWatchedNumber NOTIFY lastWatchedIndexChanged)
-    // caught up with an airing show, its next episode's {tag, at in ms or 0, exact}, else empty
+    // {tag, at in ms or 0, exact}, empty unless caught up with an airing show
     Q_PROPERTY(QVariantMap       coming           READ coming           NOTIFY lastWatchedIndexChanged)
 
 public:
@@ -225,9 +215,7 @@ public:
                                                                      const QSharedPointer<PlaylistItem> &fresh)>;
     void setEpisodeMerger(EpisodeMerger merge) { m_merge = std::move(merge); }
     void setRelink(ShowData::Relink relink) { m_relink = std::move(relink); }
-    // the player's list of this show, made while the page had its own
     void useList(const QSharedPointer<PlaylistItem> &list);
-    // fetches the shown show again behind its page; quiet only logs a failure
     bool reload(const ShowData::WatchState &watchState, bool quiet = false);
 
     QString continueText()     const { return m_continueText; }
@@ -238,9 +226,7 @@ public:
     int     episodeCount() const;
     int     watchedCount() const;
     int     extraCount() const { const auto list = playlist(); return list ? list->extraCount() : 0; }
-    // extras too
     Q_INVOKABLE int watchedRows() const;
-    // the number trackers get, of the last main episode watched up to the place
     int     lastWatchedNumber() const;
     QVariantMap coming() const { return m_coming; }
     void    setLastWatchedIndex(int index);
@@ -250,12 +236,11 @@ public:
     static QVariantList mark(PlaylistItem &list, int first, int last, bool watched, int season = 0);
     void emitPlace(const PlaylistItem &list);
     Q_INVOKABLE QVariantMap watchState() const;
-    // the link of a list's only episode, whose thread stands for the show's
     Q_INVOKABLE QString soleEpisodeLink() const {
         const auto list = playlist();
         return list && list->count() == 1 ? list->first()->link : QString();
     }
-    // every row as {label, link}, for a box that picks an episode
+    // {label, link} per row
     Q_INVOKABLE QVariantList episodeChoices() const;
     Q_INVOKABLE QString episodeLink(int row) const {
         const auto list = playlist();
@@ -273,7 +258,6 @@ public:
     bool arriving() const { return m_arriving; }
     QString failure() const { return m_failure; }
     Q_INVOKABLE void retry() { if (!m_show.link.isEmpty()) setShow(m_show, m_askedWatch, true); }
-    // a show loaded longer ago than this loads again when it comes back; tests shorten it
     static inline int staleAfterSecs = 10 * 60;
     bool isStale() const { return QDateTime::currentSecsSinceEpoch() - m_loadedAt > staleAfterSecs; }
     bool isLoaded() const { return m_loadedAt > 0; }
@@ -283,7 +267,6 @@ public:
     Q_SIGNAL void lastWatchedIndexChanged();
     Q_SIGNAL void isLoadingChanged();
     Q_SIGNAL void arrivingChanged();
-    // for a show that was to play, which has no page to say what went wrong
     Q_SIGNAL void notLoaded(const QString &link, const QString &message);
 
 private:
@@ -315,12 +298,11 @@ private:
     bool                     m_arriving = false;
     QString                  m_failure;
 
-    // AniList's wide pictures by the show's link, empty where it has none
     QHash<QString, QString>  m_wideCovers;
     CancelToken              m_wideCancel;
     RunSet                   m_runs;
 
-    // the shows Details had before, newest first, so going back shows one again at once
+    // newest first
     struct Recent { ShowData show; qint64 loadedAt = 0; };
     QList<Recent>            m_recent;
 

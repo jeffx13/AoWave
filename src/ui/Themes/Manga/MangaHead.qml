@@ -4,7 +4,6 @@ import App
 
 Rectangle {
     id: head
-    // how far the name has come down, 1 when it stands
     property real landed: 1
     // the title bar takes presses on the top strip, so anything pressable stands below it
     height: Ui.barHeight + Ui.sp(40)
@@ -38,7 +37,6 @@ Rectangle {
 
     Picture {
         id: name
-        // aside for the bar of what plays, as far as back and forward let it
         x: head.under(Ui.sp(96), Ui.sp(96) + width) ? Math.max(Ui.sp(84), Math.min(Ui.sp(96), Ui.playsFrom - Ui.sp(8) - width)) : Ui.sp(96)
         anchors.verticalCenter: parent.verticalCenter
         height: Ui.sp(64)
@@ -47,13 +45,11 @@ Rectangle {
         asynchronous: true
         mipmap: true
         scale: 1.3 - 0.3 * head.landed
-        // an open issue begins below the title bar, and would cut it in two
         opacity: (books.item as MangaReader)?.opened ? 0 : Math.min(1, head.landed * 2)
         Accessible.role: Accessible.Heading
         Accessible.name: qsTr("Browse")
     }
 
-    // a ground for the words, so that what falls does not cross them
     Rectangle { visible: day.visible; opacity: day.opacity; x: day.x - Ui.sp(6); y: day.height / 2 - height / 2; width: day.implicitWidth + Ui.sp(12); height: Ui.sp(24); color: head.color }
     Text {
         id: day
@@ -76,7 +72,6 @@ Rectangle {
         y: Ui.barHeight
         height: parent.height - y - 3
         spacing: Ui.sp(16)
-        // short of room, what is new is the first to go
         readonly property real room: head.width - Ui.sp(12) - x
         readonly property real must: issue.width + (special.visible ? special.width + spacing : 0) + (cliff.visible ? cliff.width + spacing : 0)
         readonly property real news: Ui.newEpisodeShows > 0 ? fresh.implicitWidth + spacing : 0

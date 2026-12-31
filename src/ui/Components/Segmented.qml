@@ -8,7 +8,6 @@ Item {
     // {key, label, icon, count}; count is a number or a site's text, hidden when 0 or empty
     property var parts: []
     property string current: ""
-    // room kept for a count as long as this, so the strip stays one size as its counts grow
     property string longestCount: ""
     property bool stacked: false
     property bool onPainting: false
@@ -21,15 +20,12 @@ Item {
     readonly property real spacing: Ui.sp(5)
     readonly property real iconSize: stacked ? Ui.sp(18) : Math.round(labelMetrics.font.pixelSize * 0.95)
     readonly property real inner: Math.max(0, width - inset * 2)
-    // on both sides of a label together
     readonly property real pad: Ui.sp(cut.pad)
     readonly property bool showCounts: !stacked && inner >= whole(true, true)
     readonly property bool showIcons: stacked || inner >= whole(true, false)
     readonly property var own: parts.map(part => needs(part, showIcons, showCounts))
     readonly property real spare: (inner - own.reduce((sum, need) => sum + need, 0)) / Math.max(1, parts.length)
-    // what each gives up of the space beside its label
     readonly property real tight: Math.min(pad * 0.7, Math.max(0, -spare))
-    // and of the label itself, whose letters shrink, where that is not enough
     readonly property real short: Math.max(0, -spare - tight)
     readonly property var widths: stacked && inner >= Math.max(0, ...own) * parts.length ? own.map(() => inner / parts.length)
                                                                                          : own.map(need => need - tight - short + Math.max(0, spare))

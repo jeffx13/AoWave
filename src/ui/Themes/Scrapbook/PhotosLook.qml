@@ -9,7 +9,6 @@ Skin {
     property var shots: []
     readonly property int shown: Math.min(4, shots.length)
     readonly property real wide: Ui.sp(120)
-    // a print covers no more than the white edge of the next
     readonly property real step: Ui.sp(116)
     // index of the one looked at large, -1 for none
     property int at: -1

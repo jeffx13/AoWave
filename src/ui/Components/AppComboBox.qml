@@ -11,24 +11,17 @@ ComboBox {
     readonly property bool overlay: Ui.inOverlay(comboBox)
 
     property string placeholderText: ""
-    // the placeholder names an action, so the box looks like the button it then is
     property bool placeholderActs: false
     property bool framed: false
-    // stands out as one that is not at its usual choice
     property bool set: false
     property string iconName: ""
-    // as ChipBack's
     property string use: ""
-    // names from other lists it may be handed, so it keeps room and never changes size
     property var alsoFits: []
-    // index to font family, so a font list shows each in its own, "" for the app's
+    // index to font family, "" for the app's
     property var previewFont: null
-    // index to the picture before its name, such as a site's logo
     property var pictureOf: null
     readonly property real pictured: pictureOf ? Ui.sp(26) : 0
-    // an entry's index to the key that picks it, which its row ends with
     property var keyHint: null
-    // the values picked when the box holds several, each change told by toggled
     property var chosen: null
     signal toggled(var value, bool on)
 
@@ -42,7 +35,6 @@ ComboBox {
     onModelChanged: if (kept !== null) MainWindow.setEntry(comboBox, kept)
 
     readonly property bool searchable: count > 12
-    // one entry is no choice, so a press picks it without opening a list
     readonly property bool lone: count === 1 && !chosen
     readonly property bool settled: lone && currentIndex === 0
     function show() {
@@ -66,7 +58,6 @@ ComboBox {
     Accessible.description: rowLabel ? shownText : ""
 
     readonly property int sidePadding: Ui.sp(12)
-    // the chevron, its margin and a gap before the text
     readonly property int indicatorSpace: Ui.sp(15) + sidePadding + Ui.sp(7)
     readonly property color ink: (background as ChipBack)?.ink ?? Theme.textPrimary
 
@@ -87,7 +78,6 @@ ComboBox {
 
     implicitWidth: widthFor(longestEntry)
     function widthFor(words) { return Math.ceil(words) + sidePadding + leftPadding + rightPadding }
-    // the least that shows its present entry whole
     readonly property real leastWidth: Math.min(implicitWidth, widthFor(entryMetrics.advanceWidth(shownText)))
     implicitHeight: Ui.controlHeight
     // set here rather than on the text, so the style's own padding is not added on top
@@ -214,7 +204,6 @@ ComboBox {
     popup: AppPopup {
         id: list
 
-        // rows are the matches, closest first; at is the one Enter picks
         property var rows: []
         property int at: -1
         property var names: []
@@ -232,7 +221,7 @@ ComboBox {
         function plain(text) {
             return String(text).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
         }
-        // 0 the whole name, 1 its start, 2 a word's start, 3 anywhere, 4 each word somewhere; else nothing
+        // 0 the whole name, 1 its start, 2 a word's start, 3 anywhere, 4 each word somewhere, else nothing
         function fit(name, text) {
             const found = name.indexOf(text)
             if (found > 0) return /[\s(_-]/.test(name[found - 1]) ? 2 : 3
@@ -244,7 +233,6 @@ ComboBox {
             const ticked = row => !!comboBox.chosen && comboBox.chosen.includes(comboBox.valueAt(row))
             const all = names.map((name, row) => row).sort((a, b) => ticked(b) - ticked(a) || a - b)
             let found = []
-            // a typo drops trailing letters until something fits, so there is always a closest
             for (let length = text.length; length > 0 && found.length === 0; --length) {
                 const head = text.slice(0, length)
                 found = all.map(row => ({ row: row, fit: fit(names[row], head) })).filter(entry => entry.fit !== undefined)
@@ -279,7 +267,6 @@ ComboBox {
                        || (event.key === Qt.Key_Space && !comboBox.searchable)) {
                 if (!event.isAutoRepeat) pick(rows[at])
             } else if (!comboBox.searchable && isLetter(event)) {
-                // a short list has hint keys; any other letter goes to the next entry starting with it
                 const letter = event.text.toLowerCase()
                 const keyed = comboBox.keyHint ? rows.find(row => comboBox.keyHint(row).toLowerCase() === letter) : undefined
                 const next = rows.map((row, i) => (at + 1 + i) % rows.length).find(i => names[rows[i]].startsWith(letter))
@@ -295,7 +282,7 @@ ComboBox {
         readonly property real lower: overlay ? 0 : Ui.hang
         x: fromRight ? comboBox.width - width : 0
         y: above ? -height - 4 : comboBox.height + 4 + lower
-        // wide enough for the longest entry; names in their own fonts run wider, hence 1.1
+        // names in their own fonts run wider, hence 1.1
         width: Math.max(comboBox.width, Math.min(Math.ceil(comboBox.longestEntry * (comboBox.previewFont ? 1.1 : 1))
                                                  + 24 + padding * 2 + Ui.sp(Theme.scrollbarGutter)
                                                  + (comboBox.chosen || comboBox.keyHint ? Ui.sp(32) : 0) + comboBox.pictured,

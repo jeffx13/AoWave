@@ -1,6 +1,5 @@
 #version 440
 
-// pencil strokes that run over the place of a picture on its way
 layout(location = 0) in vec2 qt_TexCoord0;
 layout(location = 0) out vec4 fragColor;
 layout(std140, binding = 0) uniform buf {

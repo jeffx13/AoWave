@@ -5,7 +5,6 @@ import QtQuick.Layouts
 AppButton {
     id: fix
     property string line: ""
-    // for its name in one line
     readonly property real needs: Math.ceil(named.implicitWidth) + sign.width + words.spacing + leftPadding + rightPadding
 
     Layout.fillWidth: true

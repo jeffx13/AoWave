@@ -130,7 +130,6 @@ Item {
         id: framePage
         Item {
             id: shape
-            // stretched over the player, a picture has neither a shape nor a size of its own
             readonly property bool stretched: root.frame.fit === "stretch"
             PanelCards {
                 PanelCard {

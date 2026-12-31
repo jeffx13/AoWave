@@ -27,7 +27,6 @@ QtObject {
         Sounds.play("tape", 1.2, 0.7)
         if (Theme.reduceMotion) angle = 0
     }
-    // a pendulum while it hangs, a hand that presses it when it does not
     function step(time) {
         const to = loose * hang, stiff = loose !== 0 ? 62 : 700, drag = loose !== 0 ? 3 : 40
         for (let left = Math.min(0.05, time); left > 0; left -= 0.008) {

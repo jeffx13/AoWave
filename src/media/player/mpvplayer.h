@@ -25,14 +25,12 @@
 class MpvPlayer : public QQuickItem, private UpscalerHost {
     Q_OBJECT
     QML_ELEMENT
-    // the picture is hidden, so sound plays on while the graphics card idles
     Q_PROPERTY(bool              resting        READ resting        WRITE setResting     NOTIFY restingChanged)
     Q_PROPERTY(QVariantList      upscalers      READ upscalers                           NOTIFY upscalersChanged)
     Q_PROPERTY(QString           upscalerState  READ upscalerState                       NOTIFY upscalerStatusChanged)
     Q_PROPERTY(bool              upscalerWorks  READ upscalerWorks                       NOTIFY upscalerStatusChanged)
-    // true while a button or key is held, showing the picture unprocessed
     Q_PROPERTY(bool              comparing      READ comparing      WRITE setComparing   NOTIFY comparingChanged)
-    // kept per show; barsFound is cut, none, or empty while the bars are looked for
+    // barsFound is cut, none, or empty while the bars are looked for
     Q_PROPERTY(QVariantMap       frame          READ frame                               NOTIFY frameChanged)
     Q_PROPERTY(State             state          READ state                               NOTIFY mpvStateChanged)
     Q_PROPERTY(qint64            duration       READ duration                            NOTIFY durationChanged)
@@ -62,9 +60,7 @@ class MpvPlayer : public QQuickItem, private UpscalerHost {
     Q_PROPERTY(double            loopB          READ loopB                               NOTIFY abLoopChanged)
     Q_PROPERTY(QVariantList      danmakuHeat    READ danmakuHeat                         NOTIFY danmakuHeatChanged)
     Q_PROPERTY(bool              hasDanmaku     READ hasDanmaku                          NOTIFY danmakuChanged)
-    // this show's choice, else Show danmaku in Settings
     Q_PROPERTY(bool              danmakuShown   READ danmakuShown   WRITE setDanmakuShown    NOTIFY danmakuChanged)
-    // the DanmakuSites that counted the comments' likes
     Q_PROPERTY(QList<int>        danmakuLiked   READ danmakuLiked                        NOTIFY danmakuChanged)
     // comments of all that is on, those the track draws, and both by site as {site, total, shown}
     Q_PROPERTY(int               danmakuTotal   READ danmakuTotal                        NOTIFY danmakuCounted)
@@ -95,7 +91,7 @@ public:
     Q_INVOKABLE void setFrame(const QVariantMap &changes);
     // the picture inside its black bars; nothing where a dark scene hides their edge
     static std::optional<QRect> insideBars(const QImage &shot);
-    // what looks at how far the sound is ahead of its picture ask for, in real seconds and four a second
+    // looks come four a second, in real seconds
     class Drift {
     public:
         enum Cure { None, Sound, Picture };
@@ -122,10 +118,8 @@ public:
     int videoHeight() const { return m_decodedHeight; }
     double preciseDuration() const { return m_duration.load(std::memory_order_relaxed); }
     int nextIn() const { return m_nextIn; }
-    // the opening was skipped by itself, so going back into it plays it
     bool openingPassed() const { return m_opSkipPassed >= 0; }
     bool endSkipped() const { return m_endSkipped; }
-    // whether a stream is short of video, so that downloads leave it the connection
     struct Shortage {
         bool update(qint64 nowMs, bool opening, double ahead, double bufferedTo, double duration);
     private:
@@ -165,7 +159,7 @@ public:
     void setDanmakuShown(bool shown);
     Subtitles *subtitles() { return &m_subtitles; }
     DanmakuFinder *danmakuFinder() { return &m_danmakuFinder; }
-    // the track drawing the comments, live or baked into a download; 0 when there is none
+    // 0 when there is none
     qint64 danmakuSubId() const { return m_danmakuSubId; }
     QList<int> danmakuLiked() const { return m_danmakuLiked; }
     int danmakuTotal() const { return int(m_danmaku.size()); }
@@ -187,31 +181,28 @@ public:
     Q_INVOKABLE void stepVolume(int steps);
     void setAudioDelay(double seconds);
     Q_INVOKABLE void screenshot();
-    // an episode is on its way, so mpv makes its video output while the site still answers
     void expect(bool coming);
     static inline int outputRestMs = 30000;
-    // what a stream leaves free on the disk, and how often that is looked at
     static inline qint64 leastRoom = 4LL << 30;
     static inline int roomLookMs = 10000;
-    // takes the current frame for frameTaken; now means wait for it
     void takeFrame(const QString &tag, bool now = false);
     Q_INVOKABLE void copyFrame();
     Q_INVOKABLE void cycleABLoop();
     double loopA() const { return m_loopA; }
     double loopB() const { return m_loopB; }
     Q_INVOKABLE void setMpvProperty(const QString &name, const QVariant &value);
-    // actions the app's own keys call; "" turns the upscaler off
+    // an empty id turns the upscaler off
     Q_INVOKABLE void pickUpscaler(const QString &id);
     Q_INVOKABLE void deband(bool max);
     Q_INVOKABLE void frameStep(bool back);
-    // level is 0-1 for a bar under the text, -1 for none
+    // level is 0 to 1 for a bar under the text, -1 for none
     Q_INVOKABLE void showText(const QString &text, const QString &icon = {}, double level = -1);
 
     Q_INVOKABLE void setVideoIndex(int index);
     Q_INVOKABLE void setAudioIndex(int index);
     // percent of the height the control bar covers, which subtitles rise above
     Q_INVOKABLE void setSubLift(int percent);
-    // the track in each of mpv's two places for subtitles, 0 for none
+    // 0 for none
     qint64 subtitleTrack(int place) const { return m_places[place] ? m_places[place]->track : 0; }
     void applyTrackLanguages();
     Q_INVOKABLE void setSpeedBoost(bool on);
@@ -259,11 +250,9 @@ signals:
     void playNext();
     void nextInChanged();
     void openingPassedChanged();
-    // the part of an opening or ending jumped over, for Stats
     void skipped(double seconds);
     void streamFailed(const QString &reason, double at, quint64 generation);
     void fileLoaded();
-    // the stream the preview opens lacks a piece
     void previewSkipped();
     void frameTaken(const QString &tag, const QImage &picture);
     void photoTaken(const QString &file);
@@ -313,22 +302,18 @@ private:
     }};
     std::atomic<bool> m_fills{false};
 
-    QHash<QString, int> m_complaints;  // of the file that plays, by their words without the numbers
+    QHash<QString, int> m_complaints;
     bool m_videoSizeLogged = false;
     // how far each part has counted as skipped, since auto-skip seeks again until its seek lands
     double m_openingCounted = -1, m_endingCounted = -1;
     void countSkip(double from, double to);
-    // deband strengths, from mpv.conf or a profile, that full strength replaced, for Off
     QVariantMap m_debandBeforeMax;
     QString m_syncBaseline, m_tscaleBaseline, m_framedropBaseline;
     bool m_interpolationBaseline = false;
     bool m_smoothing = false, m_smoothWanted = false;
     void applySmoothMotion();
-    // the picture settings mpv has
     std::optional<QVariantMap> m_picture;
-    // whether mpv may skip and hold pictures to meet the sound
     bool m_catchingUp = true;
-    // the looks a catching up still lasts at least
     int m_catchLooks = 0;
     QTimer m_lagTimer;
     Drift m_drift;
@@ -387,7 +372,7 @@ private:
     std::atomic<double> m_duration{0};
     bool m_fileLoaded = false;
     bool m_anyFileLoaded = false;
-    // a gigabyte of graphics memory, there from an episode's first request until a while after Stop
+    // the video output holds a gigabyte of graphics memory
     void settleOutput();
     bool m_hasOutput = false, m_coming = false;
     QTimer m_outputTimer;
@@ -429,15 +414,12 @@ private:
     QVariantList m_chapters;
     void rebuildDanmakuHeat();
     using DanmakuSource = std::function<QFuture<QList<DanmakuComment>>()>;
-    // names the track's file, the same while an episode's sources change
     QString m_danmakuKey;
-    // the site's own, on unless the user switched them off beside others
     QString m_ownDanmakuKey;
     DanmakuSource m_ownDanmakuSource;
     QList<DanmakuComment> m_ownDanmaku;
     bool m_ownDanmakuHere = false, m_ownDanmakuOn = true;
     void takeOwnDanmaku(const QList<DanmakuComment> &comments);
-    // the sources that are on, as DanmakuComment::part counts them, and their names in one
     struct DanmakuPart { QString site; int total = 0, drawn = 0; };
     QList<DanmakuPart> m_danmakuParts;
     QString m_danmakuMix;
@@ -478,19 +460,15 @@ private:
     bool m_skipOP     = false;
     bool m_skipED     = false;
     bool m_streamFailed = false;
-    // this episode's fetch failed; Reload or turning danmaku on tries again
     bool m_danmakuFailed = false;
-    // the comments' file as mpv got it, empty before it did, and mpv's number for it
     QUrl m_danmakuFile, m_danmakuQueued;
     qint64 m_liveDanmakuId = 0;
-    // a download's own comments, shown once the site is known to have none, or until it answers
     QList<qint64> m_bakedDanmakuIds;
     bool m_bakedDanmaku = false;
     qint64 m_danmakuSubId = 0;
     int  m_danmakuArea = 0;
     QSizeF m_danmakuShare{1, 1};
     void checkDanmakuRoom();
-    // a style change while danmaku was off, laid out when it shows again
     bool m_danmakuStale = false;
     double m_earlyEndAt = -1;
     qint64 m_streamFailedAtMs = 0;
@@ -554,9 +532,8 @@ private:
     };
     std::array<std::optional<Place>, 2> m_places;
     void applySubtitleTracks();
-    // the files mpv was given, with its number for each, 0 until it lists them
+    // 0 until mpv lists them
     QHash<QUrl, qint64> m_addedSubs;
-    // what is asked of it, by the number of the asking
     QHash<quint64, QUrl> m_subsAsked, m_tracksAsked;
     quint64 m_nextAsk = 0;
     void addTrack(const char *command, const QUrl &file, const QString &title, bool select);
@@ -564,7 +541,6 @@ private:
     QRect shownIn(QSize window) const;
     void trackRefused(const QUrl &file);
     void addToMpv(const QUrl &file, const QString &title = {}, const QString &lang = {});
-    // whether mpv reads a place's lines out for the app
     std::array<bool, 2> m_readOut{};
     void takeLines(qint64 track, const mpv_event_property &lines);
     QString m_episodeKey;

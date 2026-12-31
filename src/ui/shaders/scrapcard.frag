@@ -1,6 +1,5 @@
 #version 440
 
-// one slice of a punch card: its head with the corner cut off, a row of it, or its foot
 layout(location = 0) in vec2 qt_TexCoord0;
 layout(location = 0) out vec4 fragColor;
 layout(binding = 1) uniform sampler2D source;
@@ -10,7 +9,6 @@ layout(std140, binding = 0) uniform buf {
     float pad;
     float first;
     float last;
-    // where on the page the slice begins, so the paper runs on from one to the next
     float at;
     // rim is the width of the sides, then the height of head and foot
     vec2 rim;

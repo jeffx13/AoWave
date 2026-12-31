@@ -8,23 +8,20 @@ AbstractButton {
     id: pick
     property string detail: ""
     property bool chosen: false
-    // it did not work, or is not for everyone
     property bool pale: false
-    // a dot that says how it fares
     property color mark: "transparent"
     property string tag: ""
     default property alias extra: tail.data
 
     implicitHeight: Math.max(Ui.sp(40), words.implicitHeight + Ui.sp(12))
     padding: 0
-    // a click leaves the player its keys
     focusPolicy: Qt.TabFocus
     hoverEnabled: true
     Accessible.name: text
     Accessible.description: detail
     Accessible.checkable: true
     Accessible.checked: chosen
-    // a double click is one choice
+    // empty, so a double click is one choice
     onDoubleClicked: {}
 
     Keys.onPressed: event => Ui.clickOnEnter(event, pick)

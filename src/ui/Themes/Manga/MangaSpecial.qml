@@ -6,7 +6,6 @@ import App
 Item {
     id: page
     required property int leaf
-    // scope is the open book, for the year, picks, feast and the smallest letter size
     required property var scope
     width: 600
     height: 850

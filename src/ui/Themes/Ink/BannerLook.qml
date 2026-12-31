@@ -11,9 +11,7 @@ Skin {
     readonly property real unit: App.settings.uiScale
     readonly property bool pictured: scene === "details" && control.picture.toString() !== "" && !shot.missing
     readonly property bool staged: scene === "details" && control.staged
-    // how far the show's picture, or its six scenes, covers the hills
     readonly property real over: Math.max(pictured ? shot.drawn : 0, staged ? six.shown : 0)
-    // the hills have been seen, so what comes later is painted over them
     property bool hilly: false
     onOverChanged: if (over === 1) hilly = false
     readonly property string page: scene === "settings" ? control.sub : ""
@@ -89,7 +87,6 @@ Skin {
             target: look.control
             function onSlimChanged() { painting.repaint() }
         }
-        // the dragon leaves an empty list
         Connections {
             target: App.library
             function onDisplayedCountChanged() { if (look.scene === "library") painting.repaint() }
@@ -159,7 +156,6 @@ Skin {
     readonly property bool wintry: ["christmas", "solstice"].includes(World.feast)
     Loader {
         active: (World.weather !== "" && World.weather !== "clear" || look.wintry)
-        // to the right of the words, so that no flake lies in their letters
         x: Math.min(look.clear, parent.width - Ui.sp(220))
         width: parent.width - x
         height: parent.height
@@ -201,14 +197,13 @@ Skin {
         clip: true
         busy: look.visible && look.control.gone < Ui.sp(60)
     }
-    // where a page's words end, past which the feasts and the passers-by keep to the painting
+    // where each page's words end, feasts and passers-by keep past it
     readonly property real clear: Ui.sp(scene === "browse" ? (control.slim ? 40 : 850) : scene === "history" || scene === "statistics" ? 430
                                         : scene === "library" ? 300 : scene === "settings" ? 620 : 380)
     Loader {
         active: !look.pictured && !look.staged && look.scene !== "statistics" && look.width - look.clear > Ui.sp(240)
         x: look.clear
         width: look.width - x
-        // Library's tabs lie along its foot
         height: parent.height - (look.scene === "library" ? Ui.sp(50) : 0)
         sourceComponent: InkGuests { lively: look.sighted && App.settings.visitors && Theme.alive && !Theme.reduceMotion; moonAt: look.scene === "settings" ? 0.25 : look.scene === "library" ? 0.15 : look.scene !== "browse" ? 0.62 : look.control.slim ? 0.2 : 0.04 }
     }

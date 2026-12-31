@@ -348,7 +348,6 @@ QList<ShowData> Iyf::browse(Client *client, const BrowseRequest &request, int pa
     return shows;
 }
 
-// theme songs, recaps and specials, which count for nothing
 static bool namesAnExtra(const QString &said) {
     static const QRegularExpression words(
         QStringLiteral(R"(主题曲|主題曲|片头曲|片頭曲|片尾曲|插曲|总集|總集|回顾|回顧|特辑|特輯|花絮|片花|幕后|幕後|彩蛋|特别篇|特別篇|番外|(?<![A-Za-z])(?:SP|OVA|OAD|OP|ED|PV|MV|NCOP|NCED)(?![A-Za-z]))"),
@@ -376,7 +375,7 @@ static QList<int> inOrder(const QJsonArray &episodes, bool sorted) {
     return order;
 }
 
-// by name and link where every row of a film is the same film, as 1(720P) and 1; else empty
+// empty unless every row is the same film, as 1(720P) and 1
 static QList<std::pair<QString, QString>> filmCopies(const QJsonArray &episodes) {
     static const QRegularExpression one(QStringLiteral(R"(^0*1(?!\d))")), brackets(QStringLiteral(R"([\s()（）\[\]【】])")),
         language(QStringLiteral("原声|原聲|英语|英語|日语|日語|版"));
@@ -599,7 +598,6 @@ CommentPage Iyf::fetchComments(Client *client, const CommentRequest &request) {
     return page;
 }
 
-// the height, then the site's name for the clarity, as in "1080p · 蓝光"
 QString Iyf::clarityLabel(int height, const QString &name) {
     if (height <= 0) return name;
     const QString tall = QStringLiteral("%1p").arg(height);
@@ -940,7 +938,6 @@ void IyfAccount::signedInWith(const IyfApi::SignIn &signedIn) {
 }
 
 namespace {
-// what a good session last showed, for an ended one that still unlocks VIP videos
 const QString kLastMember = QStringLiteral("iyf/lastMember");
 
 QString memberText(const IyfApi::Membership &member) {
@@ -962,7 +959,6 @@ std::optional<KeptMember> memberFrom(const QString &text, const QString &uid) {
     member.name = kept.value("name").toString();
     member.tier = kept.value("tier").toString();
     member.until = QDate::fromString(kept.value("until").toString(), Qt::ISODate);
-    // days left as of today, not as of the check
     member.daysLeft = member.until.isValid() ? int(QDate::currentDate().daysTo(member.until)) : 0;
     member.level = kept.value("level").toInt(-1);
     member.experience = kept.value("experience").toInteger(-1);
@@ -1055,7 +1051,6 @@ void IyfAccount::refresh() {
         case IyfApi::Standing::Elsewhere:
         case IyfApi::Standing::Expired:
             if (partial && kept && kept->checked.isValid()) {
-                // a partial check shows the last good one's details
                 showMember(kept->member, !stored.value("autologin").isEmpty());
                 const QString day = QLocale().toString(kept->checked, QCoreApplication::translate("Ui", "d MMM yyyy"));
                 standing.caution = tr("The session has ended but still unlocks VIP videos. The details are from %1. "
@@ -1135,7 +1130,6 @@ void IyfAccount::refresh() {
             const bool elsewhere = state == IyfApi::Standing::Elsewhere;
             if (!std::exchange(m_tellEnded, false) || renewed || (!elsewhere && state != IyfApi::Standing::Expired)) return;
             m_endedToken = stored.value("token");
-            // a caution still plays them, so the session is not told as ended
             if (!standing.caution.isEmpty()) return;
             if (shouldTellEnded(QStringLiteral("iyf/toldEnded"), QStringList{elsewhere ? "elsewhere" : "expired", stored.value("uid"),
                                                                              stored.value("token")}.join(QLatin1Char('|'))))

@@ -11,7 +11,6 @@ Item {
     visible: asked || run.running
     opacity: run.running ? 1 : 0
     clip: true
-    // a visit waits until the poster has loaded
     property bool asked: false
     function visit(cover) {
         if (run.running || cover === "") return

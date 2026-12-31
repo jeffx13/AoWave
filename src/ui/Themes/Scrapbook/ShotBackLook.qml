@@ -11,7 +11,6 @@ Skin {
     inset: Ui.sp(6)
     foot: -Ui.sp(6)
     brim: Ui.sp(9)
-    // room beside and after the name for the stamp
     tail: control.seen ? Ui.sp(32) : 0
     tilt: [-0.4, 0.35, 0][seed]
     rise: 5

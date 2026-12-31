@@ -1,6 +1,6 @@
 import QtQuick
 
-// focus lines (0), screentone (1) or a jagged burst (2), by the shader manga_fx
+// mode 0 focus lines, 1 screentone, 2 jagged burst
 ShaderEffect {
     property real mode: 0
     property real seed: 1

@@ -125,7 +125,6 @@ QVariantList Anikoto::sorts(int ) const {
 
 // genres and years from the site's form; its types list odd tags too, so those are fixed
 QVariantList Anikoto::filterGroups(Client *client, int ) {
-    // a failed read keeps the fixed groups, and the site's own come back on the next browse
     QString form;
     try {
         form = request(client, hostUrl() + "filter", m_headers).body;
@@ -219,7 +218,6 @@ int Anikoto::loadShow(Client *client, ShowData &show, LoadParts parts) const {
         try {
             loadDetails(client, show);
         } catch (const AppException &e) {
-            // with the episodes in hand, a summary page that fails costs only the summary
             if (eps.isEmpty()) throw;
             e.log("Sources");
         }
@@ -274,7 +272,7 @@ void Anikoto::loadDetails(Client *client, ShowData &show) const {
     if (auto rating = page.selectFirst("//div[contains(@class,'icons')]/i[contains(@class,'rating')]"))
         show.addFact("rating", rating.text());
 
-    // the watch order; no poster id means not on the site; a failed read costs only Related
+    // no poster id means not on the site
     QString order;
     try {
         order = requestJson(client, hostUrl() + "api/watch-order/" + show.link, m_headers).value("result").toString();
@@ -321,7 +319,7 @@ QList<Comment> Anikoto::parseComments(const QString &html) {
         comment.author = line.selectFirst(".//span[contains(@class,'ak-id')]/text()").text().simplified();
         comment.avatar = line.selectFirst(".//img[contains(@class,'user-avatar-img')]").attr("src");
         const auto body = line.selectFirst(".//div[contains(@class,'cm-body')]");
-        // the raw text keeps its lines; the shown one has the gifs its links became
+        // the raw text keeps its lines, the shown one has gifs where its links were
         for (const auto &picture : body.select(".//img")) comment.pictures.append(picture.attr("src"));
         comment.text = QString::fromUtf8(QByteArray::fromBase64(body.attr("data-cm-raw-b64").toLatin1())).trimmed();
         if (comment.text.isEmpty()) comment.text = body.text().simplified();
@@ -330,7 +328,7 @@ QList<Comment> Anikoto::parseComments(const QString &html) {
         comment.text = comment.text.trimmed();
         comment.spoiler = body.attr("data-cm-spoil") == QLatin1String("1");
         comment.pinned = bool(line.selectFirst(".//div[contains(@class,'ipinned')]"));
-        // "3 hours ago", or "on 8/11/26" in older comments, which a dash and "Edited comment" may follow
+        // "3 hours ago", or "on 8/11/26" in older comments, maybe with a dash and "Edited comment"
         comment.posted = line.selectFirst(".//div[contains(@class,'time')]").text().section(u'—', 0, 0).simplified();
         if (comment.posted.startsWith(QLatin1String("on ")))
             if (const QDate day = QDate::fromString(comment.posted.mid(3), QStringLiteral("M/d/yy"), 2000); day.isValid())

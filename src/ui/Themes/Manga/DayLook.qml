@@ -6,7 +6,6 @@ Skin {
     required property var control
     readonly property string name: control["text"]
     readonly property bool today: name === qsTr("Today")
-    // Chinese, Japanese and Korean stand upright, sign under sign
     readonly property bool stands: /[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/.test(name)
     function written(text) { return stands ? (text.match(/\d+|\S/gu) ?? []).join("\n") : text }
     Rectangle {

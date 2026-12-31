@@ -2,7 +2,6 @@
 #extension GL_GOOGLE_include_directive : enable
 #include "wave.glsl"
 
-// a painted screen of six leaves that stand at an angle, with gold edges and its shadow on the paper
 layout(location = 0) in vec2 qt_TexCoord0;
 layout(location = 0) out vec4 fragColor;
 layout(binding = 1) uniform sampler2D source;
@@ -24,14 +23,12 @@ void main() {
     float side = 20.0 * unit, w = (area.x - 2.0 * side) * mix(0.30, 1.0, open) / N, x = p.x - side;
     float at = clamp(x / w, 0.0, N - 0.0001), i = floor(at), u = at - i;
     bool odd = mod(i, 2.0) > 0.5;
-    // near_ is 1 at the hinge that stands nearer
     float near_ = odd ? 1.0 - u : u, d0 = (at / N - bend) * 3.4;
     float swing = 1.0 + 0.95 * force * exp(-d0 * d0), amp = mix(34.0, 8.5, open) * unit * swing;
     float top = 9.0 * unit + amp * near_, tall = (area.y - 42.0 * unit) * (1.0 + near_ * mix(0.12, 0.028, open) * swing);
     float v = (p.y - top) / tall, y = p.y - top;
 
     float k = 1.0 + mix(0.5, 0.10, open) * swing, s = odd ? u / mix(k, 1.0, u) * 1.0 : u * k / mix(1.0, k, u);
-    // bare gold leaf until something is painted on it
     vec4 painted = texture(source, vec2((i + clamp(s, 0.004, 0.996)) / N, clamp(v, 0.0, 1.0)));
     vec3 c = painted.rgb + vec3(0.80, 0.64, 0.33) * (1.0 - painted.a);
 

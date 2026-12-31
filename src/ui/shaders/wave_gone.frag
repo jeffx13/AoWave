@@ -2,7 +2,6 @@
 #extension GL_GOOGLE_include_directive : enable
 #include "wave.glsl"
 
-// a card drawn down by a whirlpool: it is wound round its middle, tighter inside, and gets wet
 layout(location = 0) in vec2 qt_TexCoord0;
 layout(location = 0) out vec4 fragColor;
 layout(binding = 1) uniform sampler2D source;

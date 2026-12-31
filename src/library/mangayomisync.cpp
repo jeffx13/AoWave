@@ -30,10 +30,10 @@ using Mangayomi::stateOf;
 const QString kHubKey = QStringLiteral("mangayomisync/hub");
 const QString kPinKey = QStringLiteral("mangayomisync/pin");
 const QString kIdentityKey = QStringLiteral("mangayomisync/identityEnc");
-// on disk while a copy read back can be undone, since AoWave may end without a word
+// on disk, since AoWave may end without a word while the Undo waits
 const QString kMergeKey = QStringLiteral("mangayomisync/mergeAtStart");
 const QString kSyncPath = QStringLiteral("/api/sync/v1");
-// the most rows of one kind a request may carry, as the hub takes them
+// the most rows of one kind the hub takes in a request
 constexpr int kMaxRows = 5000;
 // the longest link, cover or episode url the hub takes
 constexpr int kMaxText = 65536;
@@ -76,24 +76,23 @@ bool raiseLastRead(qint64 played, QJsonObject &wire) {
     return true;
 }
 
-// never sent; holds the list a change here replaced (-1 none) and when, until a copy returns
+// never sent, the list a change here replaced (-1 none) and when, until a copy returns
 const QString kChangedHere = QStringLiteral("aowaveChangedHere");
-// how long after a change here a play or a refresh there may save back the list it replaced
 constexpr qint64 kResavedMs = 3 * 86'400'000LL;
 
-// a move or removal changes only the library; a play or refresh saves that device's old one
+// a move or removal changes only the library, a play or refresh saves the old one back
 bool onlyLibraryChanged(const QJsonObject &theirs, const QJsonObject &agreed) {
     if (theirs.value(QLatin1String("lastRead")).toInteger() != agreed.value(QLatin1String("lastRead")).toInteger())
         return false;
     for (const char *name : {"imageUrl", "name", "author", "artist", "status", "description", "genre"}) {
         const QJsonValue was = agreed.value(QLatin1String(name));
-        // one the agreed copy lacks comes back as that app's default
+        // a field the agreed copy lacks comes back as that app's default
         if (!was.isNull() && !was.isUndefined() && theirs.value(QLatin1String(name)) != was) return false;
     }
     return true;
 }
 
-// a change made here since agreeing; an episode the place left only loses its position
+// an episode the place left only loses its position
 bool changedHere(const QString &entity, const QJsonObject &fields, const QJsonObject &base) {
     if (fields == base) return false;
     if (entity != kChapters || fields.contains(QLatin1String("position"))) return true;
@@ -103,7 +102,6 @@ bool changedHere(const QString &entity, const QJsonObject &fields, const QJsonOb
     return fields != was;
 }
 
-// whether another device changed what AoWave shares of a row, or only saved it again
 bool changedThere(const QString &entity, const QJsonObject &wire, const QJsonObject &agreed) {
     if (entity == kChapters) {
         const EpisodeState theirs = stateOf(wire), was = stateOf(agreed);
@@ -145,7 +143,6 @@ void MangayomiSync::hold() {
         Settings::instance().syncFile();
     }
     m_timer.stop();
-    // an answer on its way belongs to what was there before
     ++m_generation;
     if (std::exchange(m_running, false)) emit changed();
 }
@@ -158,7 +155,6 @@ void MangayomiSync::release(bool merge) {
         forget();
         emit changed();
     } else if (!m_pendingShows.isEmpty()) {
-        // a list opened meanwhile takes the marks that waited for it
         m_library.rereadLists(m_pendingShows.values());
     }
     requestSync(0);
@@ -170,7 +166,7 @@ void MangayomiSync::requestSync(int delayMs) {
         m_again = true;
         return;
     }
-    // while the hub fails, a change here waits out the backoff; Sync now still goes at once
+    // a failing hub keeps its backoff, but Sync now goes at once
     if (m_failures > 0 && delayMs > 0) delayMs = std::max(delayMs, kRetryMinutes[std::min(m_failures, 3) - 1] * 60'000);
     const qint64 due = now() + delayMs;
     if (m_timer.isActive() && m_due <= due) return;
@@ -180,7 +176,6 @@ void MangayomiSync::requestSync(int delayMs) {
 }
 
 void MangayomiSync::syncIfStale() {
-    // a run due in seconds brings it anyway, and a failing hub keeps its backoff
     if (!paired() || m_holds > 0 || m_running || m_failures > 0 || (m_timer.isActive() && m_soon) || now() - m_lastSync < staleMs)
         return;
     m_timer.stop();
@@ -188,7 +183,6 @@ void MangayomiSync::syncIfStale() {
 }
 
 void MangayomiSync::flush() {
-    // the Undo ends with the app, and the next start merges
     if (m_holds > 0 && paired()) {
         forget();
         return;
@@ -234,7 +228,7 @@ void MangayomiSync::post(const QString &base, const QByteArray &pin, const QStri
                       code.isEmpty() ? QByteArray("application/json") : QByteArray("text/plain; charset=utf-8"));
     if (!code.isEmpty()) request.setRawHeader("x-pairing-code", code);
     QNetworkReply *answer = m_nam->post(request, body);
-    // before anything is sent on the connection
+    // checked before anything is sent on the connection
     connect(answer, &QNetworkReply::encrypted, answer, [answer, pin] {
         const QByteArray seen = answer->sslConfiguration().peerCertificate().digest(QCryptographicHash::Sha256).toHex();
         if (seen.compare(pin, Qt::CaseInsensitive) == 0) return;
@@ -291,7 +285,6 @@ void MangayomiSync::tryPair(const QStringList &hubs, int at, const QByteArray &p
     post(hubs[at], pin, QStringLiteral("/pair"), name, code, [=, this](int status, const QByteArray &) {
         if (pairing != m_pairing) return;
         if (status == 200) {
-            // another hub's ids mean nothing to this one
             forget();
             Settings::instance().setValue(kHubKey, hubs[at]);
             Settings::instance().setValue(kPinKey, QString::fromLatin1(pin));
@@ -305,7 +298,6 @@ void MangayomiSync::tryPair(const QStringList &hubs, int at, const QByteArray &p
         } else if (status == 401) {
             emit pairFinished(false, tr("The pairing code is wrong. Copy the link from the hub again."));
         } else if (status == 403) {
-            // pairing closed or used, or AoWave refused or not allowed in time
             emit pairFinished(false, tr("The hub did not let AoWave in. Open pairing on the hub, then allow AoWave."));
         } else if (status == -2) {
             emit pairFinished(false, tr("The hub's certificate does not match the link."));
@@ -399,7 +391,6 @@ void MangayomiSync::onAnswer(int status, const QByteArray &body) {
     const QJsonObject answer = QJsonDocument::fromJson(body).object();
 
     if (!m_inFlight.isEmpty()) {
-        // what the hub took is agreed now, under the id it already had for the same title or episode
         const QJsonObject mangaRemap = answer.value(QLatin1String("mangaClientIdRemap")).toObject();
         const QJsonObject chapterRemap = answer.value(QLatin1String("chapterClientIdRemap")).toObject();
         for (const auto &[local, wire] : std::as_const(m_inFlight)) {
@@ -447,7 +438,6 @@ void MangayomiSync::onAnswer(int status, const QByteArray &body) {
     else finish();
 }
 
-// a title remembers a list change made here until a copy of it comes back
 void MangayomiSync::agree(Row &sent, const Local &local, QJsonObject wire) {
     if (local.entity == kManga) {
         const int was = sent.json.isEmpty() ? -1 : listOf(sent.json);
@@ -486,19 +476,18 @@ void MangayomiSync::startPush() {
                             && raiseLastRead(local.create.value(QLatin1String("lastRead")).toInteger(), wire);
         const bool changed = fresh || changedHere(local.entity, local.fields, known->base);
         if (!changed && !raised) {
-            // the place moved off an episode, whose position the hub keeps
             if (local.fields != known->base) {
                 known->base = local.fields;
                 touch(*known);
             }
             continue;
         }
-        // when it was made, so a later change another device sends after it still wins
+        // stamped when made, so a later change from another device still wins
         const qint64 changedAt = local.changedAt > 0 ? std::min(local.changedAt, stamp) : stamp;
         Row &target = known ? *known : add(local.entity, local.show, local.key, newId());
         const QJsonObject &fields = local.fields;
         const bool favorite = fields.value(QLatin1String("favorite")).toBool();
-        // a send with no change made here gives way to another device's change, even one arriving later
+        // a send with no change made here yields to another device's, even one arriving later
         const bool quiet = !changed || (fresh && local.entity == kManga && !favorite);
         if (local.entity == kManga) {
             // only the five lists here change; the phone app's other categories stay
@@ -519,7 +508,7 @@ void MangayomiSync::startPush() {
             if (!manga) continue;
             wire.insert(QStringLiteral("mangaClientId"), manga->id);
             const bool read = fields.value(QLatin1String("read")).toBool();
-            // an unmark starts the episode over, as one on the phone does, which resumes an unwatched one
+            // an unmark starts the episode over as on the phone, which resumes an unwatched one
             if (!read && wire.value(QLatin1String("isRead")).toBool() && !fields.contains(QLatin1String("position")))
                 wire.insert(QStringLiteral("lastPageRead"), QStringLiteral("1"));
             wire.insert(QStringLiteral("isRead"), read);
@@ -550,7 +539,6 @@ void MangayomiSync::startPush() {
 
 void MangayomiSync::sendChunk() {
     QJsonObject rows;
-    // a kind waits until the kinds before it are all sent, so every row finds its parent
     bool before = false;
     for (const QString &entity : kEntities) {
         auto &queue = m_queue[entity];
@@ -574,7 +562,6 @@ void MangayomiSync::sendChunk() {
 void MangayomiSync::finish(const QString &error) {
     m_running = false;
     m_queue.clear();
-    // they come back in the next pull if the hub took them
     if (error.isEmpty()) m_unanswered.clear();
     for (const auto &sent : std::as_const(m_inFlight)) m_unanswered.insert(mapKey(sent.first.entity, sent.first.key), sent);
     m_inFlight.clear();
@@ -636,7 +623,7 @@ bool MangayomiSync::persist() {
     return true;
 }
 
-// writes the rows changed since the last save; the caller commits
+// the caller commits
 void MangayomiSync::saveRows() {
     QSqlDatabase db = m_library.database();
     QSqlQuery drop = prepared(db, QStringLiteral("DELETE FROM mangayomi_rows WHERE entity = ? AND client_id = ?"));
@@ -650,7 +637,6 @@ void MangayomiSync::saveRows() {
                                                 "VALUES (?, ?, ?, ?, ?, ?, ?, ?)"));
     for (const QString &key : std::as_const(m_dirty)) {
         const auto it = m_rows.constFind(key);
-        // a row made for a send that has not landed waits for its answer
         if (it == m_rows.cend() || it->json.isEmpty()) continue;
         for (const QVariant &bind : QVariantList{it->entity, it->id, it->show, it->key, compact(it->json),
                                                  compact(it->base), it->updatedAt, it->pending})
@@ -728,7 +714,6 @@ QList<MangayomiSync::Local> MangayomiSync::locals(const QString &onlyShow, bool 
         while (query.next()) {
             const QString link = query.value(0).toString();
             const Extension *source = byProvider(query.value(3).toString());
-            // one in no list and never played has only a removal to tell
             if (!source || link.isEmpty() || link.size() > kMaxText || (!onlyShow.isEmpty() && link != onlyShow)
                 || (query.value(4).toInt() < 0 && query.value(5).toLongLong() <= 0 && !m_rows.contains(mapKey(kManga, link))))
                 continue;
@@ -752,12 +737,10 @@ QList<MangayomiSync::Local> MangayomiSync::locals(const QString &onlyShow, bool 
                         query.value(6).toLongLong()});
         }
 
-    // a title gone from the library and History here leaves the library on the hub too
     for (auto it = m_rows.lowerBound(mapKey(kManga, {})); it != m_rows.cend() && it->entity == kManga; ++it)
         if (!shows.contains(it->show) && !it->json.isEmpty() && (onlyShow.isEmpty() || it->show == onlyShow)) {
             out.append({kManga, it->show, it->key,
                         QJsonObject{{QStringLiteral("favorite"), false}, {QStringLiteral("list"), QString()}}, {}});
-            // its remaining marks go too, as a show forgotten here has them all at zero
             if (const Extension *source = siteOf(it->json)) shows.insert(it->show, source);
         }
 
@@ -768,7 +751,6 @@ QList<MangayomiSync::Local> MangayomiSync::locals(const QString &onlyShow, bool 
             if (shows.contains(query.value(0).toString()))
                 places.insert(query.value(0).toString(), {query.value(1).toString(), query.value(2).toLongLong(), {}});
 
-    // one its list lacks counts last
     const double watched = Settings::instance().watchedFraction();
     QSet<QString> seen;
     if (select(QLatin1String("SELECT show_link, link, number, title, changed_at, ") + QLatin1String(Store::kProgress)
@@ -778,14 +760,12 @@ QList<MangayomiSync::Local> MangayomiSync::locals(const QString &onlyShow, bool 
             const Extension *source = shows.value(show);
             if (!source) continue;
             const Progress stored = Progress::read(query, 5);
-            // below zero for one unmarked here
             const double mark = qMax(0.0, stored.mark());
             const auto place = places.find(show);
             const bool atPlace = place != places.end() && place->link == query.value(1).toString();
             const QString url = Mangayomi::episodeUrl(source->provider, query.value(1).toString());
             const QString key = chapterKey(show, url);
             if (url.size() > kMaxText) continue;
-            // one the hub knows goes back unwatched as well
             if (mark <= 0 && !atPlace && !m_rows.contains(mapKey(kChapters, key))) continue;
             if (seen.contains(key)) continue;
             seen.insert(key);
@@ -820,7 +800,6 @@ void MangayomiSync::rebase(const QSet<QString> &keys, const QString &onlyShow) {
     QHash<QString, QJsonObject> now;
     bool read = false;
     const QList<Local> all = locals(onlyShow, &read);
-    // the rows keep their old base and go out again
     if (!read) return;
     for (const Local &local : all) now.insert(mapKey(local.entity, local.key), local.fields);
     for (const QString &key : keys)
@@ -853,7 +832,7 @@ bool MangayomiSync::applyPulled(qint64 syncedAt) {
     QScopedValueRollback applying(m_applying, true);
     const bool atomic = db.transaction();
 
-    // deletions first, so a remade title is new; a show deleted there stays and goes out as new
+    // deletions first, so a remade title is new and one deleted there goes out as new
     const auto dropShows = [&](const QSet<QString> &gone) {
         for (auto it = m_rows.begin(); it != m_rows.end();) {
             if (!gone.contains(it->show)) {
@@ -884,13 +863,12 @@ bool MangayomiSync::applyPulled(qint64 syncedAt) {
             if (entity == kCategories) {
                 key = wire.value(QLatin1String("name")).toString();
                 if (wire.value(QLatin1String("forItemType")).toString() != kAnime || !Mangayomi::lists().contains(key)) continue;
-                // of two lists with one name, the one known first; one made here and not sent yet gives way
                 if (const Row *same = row(entity, key); same && same->id != id && !same->json.isEmpty()) continue;
             } else if (entity == kManga) {
                 show = key = wire.value(QLatin1String("link")).toString();
                 const Extension *site = siteOf(wire);
                 if (key.isEmpty() || wire.value(QLatin1String("itemType")).toString() != kAnime || !site) {
-                    // moved to a site AoWave lacks; resending the old row would write its link back, so drop it
+                    // moved to a site AoWave lacks, and resending the old row would write its link back
                     if (const Row *moved = rowById(entity, id)) dropShows({moved->show});
                     continue;
                 }
@@ -909,7 +887,7 @@ bool MangayomiSync::applyPulled(qint64 syncedAt) {
             }
             Row *target = rowById(entity, id);
             if (target && target->key != key) {
-                // an id the hub reused starts over under its new key; the show's marks here go out again
+                // an id the hub reused starts over, and the show's marks here go out again
                 if (entity == kManga) {
                     dropShows({target->show});
                 } else {
@@ -935,7 +913,7 @@ bool MangayomiSync::applyPulled(qint64 syncedAt) {
             const QJsonValue agreedAdded = known && target->json.contains(QLatin1String("dateAdded"))
                                                ? target->json.value(QLatin1String("dateAdded")) : QJsonValue();
             const QJsonValue changeHere = known ? target->json.value(kChangedHere) : QJsonValue();
-            // any save there restamps a row, so its older state can win on the hub; it is sent back
+            // any save there restamps a row, so an older state can win on the hub and is sent back
             bool stale = false, older = false;
             if (known && here && entity == kManga) {
                 const int list = listOf(wire);
@@ -947,9 +925,8 @@ bool MangayomiSync::applyPulled(qint64 syncedAt) {
                                       && added.toInteger() == agreedAdded.toInteger();
                     const bool newer = added.isDouble() && added.toInteger() > target->updatedAt;
                     const bool heart = list < 0 && added.isDouble() && added.toInteger() == 0;
-                    // a removal or a move made by a copy of an older entry
                     older = favorite && agreedAdded.toInteger() > 0 && !same && !newer && !heart;
-                    // a copy with the day added here has pulled it, so its list is its own, not a restored one
+                    // a copy with the day added here has pulled it, so its list is not a restored one
                     const QJsonObject change = changeHere.toObject();
                     const int was = change.value(QLatin1String("was")).toInt();
                     const bool resaved = !change.isEmpty() && list == was && !(was < 0 && same)
@@ -969,12 +946,11 @@ bool MangayomiSync::applyPulled(qint64 syncedAt) {
                         < local->fields.value(QLatin1String("date")).toInteger();
             }
             if (older) staleShows.insert(show);
-            // of two changes the later wins; a row new here yields to local state, after the first sync to any
+            // the later change wins, and a row new here yields to local state
             bool keep = false;
             if (known)
                 keep = here && changedHere(entity, local->fields, target->base)
                        && !(local->changedAt > 0 && changedAtThere(entity, wire) > local->changedAt
-                            // the phone's own categories are nothing to AoWave
                             && (entity == kManga ? listOf(wire) != listOf(target->json) : changedThere(entity, wire, target->json)));
             else if (here && entity == kManga) keep = local->fields.value(QLatin1String("favorite")).toBool();
             else if (here && entity == kChapters) keep = local->fields.value(QLatin1String("read")).toBool() || !m_first;
@@ -992,7 +968,7 @@ bool MangayomiSync::applyPulled(qint64 syncedAt) {
             target->updatedAt = wire.value(QLatin1String("updatedAt")).toInteger();
             touch(*target);
             if (keep || stale) {
-                // goes back as it is here
+                // an empty base sends it back as it is here
                 if (!known || stale) target->base = {};
                 continue;
             }
@@ -1009,7 +985,6 @@ bool MangayomiSync::applyPulled(qint64 syncedAt) {
     if (m_failed || (atomic && !db.commit())) {
         logError() << "Sync" << "Could not apply what the hub sent:" << db.lastError().text();
         if (atomic) db.rollback();
-        // the next run asks again from the last saved point
         reload();
         m_added.clear();
         m_told.clear();
@@ -1036,7 +1011,7 @@ bool MangayomiSync::applyPulled(qint64 syncedAt) {
     return true;
 }
 
-// the list a title is in, by the first of the five it names, else Watching; -1 when in none
+// -1 when in no list, Watching when it names none of the five
 int MangayomiSync::listOf(const QJsonObject &manga) {
     if (!manga.value(QLatin1String("favorite")).toBool()) return -1;
     for (const QJsonValue &id : manga.value(QLatin1String("categoryClientIds")).toArray())
@@ -1100,7 +1075,7 @@ bool MangayomiSync::applyChapter(Row &chapter, bool &reset, bool &played) {
         else if (stored >= watched && state.touched) mark = 0;
         const auto same = [&] { return qAbs(mark - stored) < 1e-6; };
         if (same()) return false;
-        // before the place it would still count as watched (PlaylistItem::unmarked)
+        // -1, as before the place it would still count as watched
         if ((mark == 0 || (stored < 0 && mark < watched)) && marks.value(1).toInt() < placeOf(chapter.show)) mark = -1;
         if (same()) return false;
         marks.finish();
@@ -1117,7 +1092,6 @@ bool MangayomiSync::applyChapter(Row &chapter, bool &reset, bool &played) {
         }
         return true;
     }
-    // not in a list seen here yet, so placed once it opens
     chapter.pending = state.read || state.fraction > 0;
     if (chapter.pending) m_pendingShows.insert(chapter.show);
     return false;
@@ -1141,7 +1115,6 @@ bool MangayomiSync::applyHistory(Row &history) {
         QSqlQuery played = prepared(db, QStringLiteral("UPDATE shows SET last_played_at = ?, hidden = 0 WHERE link = ?"), {date, history.show});
         if (!exec(played)) return false;
     }
-    // with History off only a library show has a place to move
     history.pending = (keeps || m_library.linkExists(history.show)) && !placeHistory(history);
     if (history.pending) m_pendingShows.insert(history.show);
     return keeps && here != date;
@@ -1176,14 +1149,12 @@ int MangayomiSync::placeOf(const QString &show) {
     return exec(place) && place.next() ? place.value(0).toInt() : -1;
 }
 
-// moves as a play here would, back only to an episode just watched past the mark
 void MangayomiSync::movePlace(const QString &show, int row, const Row &chapter, bool crossed) {
     if (row < placeOf(show) && !crossed) return;
     m_library.updateProgress(show, row, qMax(0.0, m_library.episodeProgress(show, {}, row)), stateOf(chapter.json).seconds);
     emit placeMoved(show, row);
 }
 
-// a show re-added after the prune dropped its marks takes the hub's once its list opens
 void MangayomiSync::repend(const QString &show) {
     QSqlQuery marks = prepared(m_library.database(), QStringLiteral("SELECT 1 FROM episodes WHERE show_link = ? LIMIT 1"), {show});
     if (!exec(marks) || marks.next()) return;
@@ -1228,7 +1199,6 @@ void MangayomiSync::onRestoring(const QSharedPointer<PlaylistItem> &list) {
         }
         const auto item = list->at(at);
         const EpisodeState state = stateOf(waiting.json);
-        // a mark without a link belongs to its row's own episode
         QSqlQuery named = prepared(db, QStringLiteral("UPDATE OR IGNORE episodes SET link = ? WHERE show_link = ? AND link = ?"),
                                    {item->link, show, QStringLiteral("row:%1").arg(at)});
         QSqlQuery stood = prepared(db, QStringLiteral("UPDATE shows SET place = ? WHERE link = ? AND place = ?"),
@@ -1253,7 +1223,6 @@ void MangayomiSync::onRestoring(const QSharedPointer<PlaylistItem> &list) {
         QSqlQuery own = prepared(db, QStringLiteral("SELECT last_played_at FROM shows WHERE link = ?"), {show});
         if (exec(own) && own.next()
             && own.value(0).toLongLong() > history->json.value(QLatin1String("date")).toInteger() / 1000) {
-            // played here since, so History's place stays and is sent back
             history->pending = false;
             history->base = {};
             touch(*history);

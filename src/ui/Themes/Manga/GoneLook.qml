@@ -14,7 +14,6 @@ Skin {
         pieces.poke = Qt.point(width * (0.3 + 0.4 * pieces.dice(91)), height * (0.25 + 0.3 * pieces.dice(92)))
         pieces.build()
         if (control.back) return
-        // one for all that go together
         if (control.index === 0) Sounds.play("tear")
         cry.shout()
     }

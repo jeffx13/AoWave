@@ -117,7 +117,7 @@ Tracker::Entry Bangumi::entryFor(Client *client, const QString &remoteId) {
     const auto response = session.get(Tracker::api(kApi) + QStringLiteral("/v0/users/%1/collections/%2")
                                           .arg(QString::fromLatin1(QUrl::toPercentEncoding(user)), remoteId), headers(token));
     const QJsonObject mine = response.toJsonObject();
-    // a 404 means on none of the lists, so only the subject itself names the show
+    // a 404 means it is on none of the lists
     const QJsonObject subject = response.code != 404 ? mine.value("subject").toObject()
         : session.get(Tracker::api(kApi) + QStringLiteral("/v0/subjects/") + remoteId, headers(token)).toJsonObject();
     if (subject.isEmpty()) return failed(entry, session);
@@ -160,7 +160,7 @@ QString Bangumi::update(Client *client, const Entry &entry) {
         total = page.toJsonObject().value("total").toInt();
         for (const QJsonValue &one : rows) {
             const QJsonObject episode = one["episode"].toObject();
-            // its place in this show, else the one in the series
+            // ep is its place in this show, sort the one in the series
             double number = episode.value("ep").toDouble();
             if (number <= 0) number = episode.value("sort").toDouble();
             const bool seen = one["type"].toInt() == kSeen;

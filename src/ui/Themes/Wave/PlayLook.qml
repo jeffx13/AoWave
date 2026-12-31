@@ -38,7 +38,6 @@ Skin {
     Connections {
         target: Theme.look
         ignoreUnknownSignals: true
-        // the painting and the side bar heave by themselves
         function onShaken() {
             if (look.control.covered || look.control.page === "player") return
             Sounds.play("splash", 0.8, 0.7)

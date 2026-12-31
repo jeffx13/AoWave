@@ -4,7 +4,6 @@ import App
 
 Item {
     id: one
-    // as App.keepsakes.stickers has it
     required property var sticker
     readonly property string kind: sticker?.kind ?? "first"
     readonly property string art: {

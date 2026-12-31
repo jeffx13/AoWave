@@ -93,7 +93,6 @@ void DiscordPresence::onReadyRead() {
 
         if (op == 2) {
             const QJsonObject close = QJsonDocument::fromJson(payload).object();
-            // the same at every try while nobody is signed in there
             const QString why = close.value("message").toString();
             if (std::exchange(m_refusal, why) != why) logWarn() << "App" << QStringLiteral("Discord:") << "presence rejected:" << why;
             // a wrong client id (4000) repeats on every try, so only a settings change tries again

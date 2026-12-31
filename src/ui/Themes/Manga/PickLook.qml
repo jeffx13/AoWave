@@ -92,7 +92,7 @@ Skin {
         function onHurried() { if (look.left_ < 0 && !look.landed) look.stop(); else if (!look.landed) look.land() }
         function onOpenChanged() { if (!look.control.open) { flip.stop(); whirring.stop(); limit.stop() } }
     }
-    // every cover at hand before the pages fly, as large as MangaPickPage asks for it
+    // loaded as large as MangaPickPage asks for them, before the pages fly
     Repeater {
         model: look.shows
         Item {
@@ -136,7 +136,6 @@ Skin {
         MangaPickPage { x: 600; show: look.at(look.turning ? look.spread + 1 : look.spread); number: 2 * (look.turning ? look.spread + 1 : look.spread) % 400 + 3; blank: look.landed }
         MangaPickPage { id: front; visible: false; show: look.at(look.spread); number: 2 * look.spread % 400 + 3 }
         MangaPickPage { id: back; visible: false; verso: true; show: look.at(look.spread + 1); number: 2 * (look.spread + 1) % 400 + 2 }
-        // the pages stay with it between two turns, which follow each other fast
         MangaTurning { facing: look.landed ? null : front; behind: look.landed ? null : back; t: look.t; turns: look.turning }
         MangaFx {
             visible: !look.landed && look.left_ < 0

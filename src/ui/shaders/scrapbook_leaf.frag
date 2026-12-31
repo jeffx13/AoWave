@@ -1,7 +1,5 @@
 #version 440
 
-// a leaf of the album turning about the gutter, its free edge lagging behind, with the spread it
-// leaves on one side and the one it brings on the other
 layout(location = 0) in vec2 qt_TexCoord0;
 layout(location = 0) out vec4 fragColor;
 layout(binding = 1) uniform sampler2D from;
@@ -9,7 +7,6 @@ layout(binding = 2) uniform sampler2D to;
 layout(std140, binding = 0) uniform buf {
     mat4 qt_Matrix;
     float qt_Opacity;
-    // 0 lying as it was, 1 turned over
     float t;
     // 1 the right leaf goes left, -1 the left one right
     float way;

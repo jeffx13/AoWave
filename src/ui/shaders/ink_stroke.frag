@@ -1,6 +1,5 @@
 #version 440
 
-// a scanned stroke in one colour, whose ends keep their size while its middle stretches
 layout(location = 0) in vec2 qt_TexCoord0;
 layout(location = 0) out vec4 fragColor;
 layout(binding = 1) uniform sampler2D shape;
@@ -17,7 +16,7 @@ layout(std140, binding = 0) uniform buf {
     float part;
 };
 
-// returns position and speed, as fwidth blurs slice seams; a squeezed-out middle is cut short
+// returns position and speed, as fwidth blurs slice seams
 vec2 slice(float at, vec2 cuts, vec2 ends) {
     float left = cuts.x / max(ends.x, 0.0001), right = cuts.y / max(ends.y, 0.0001);
     if (at < ends.x) return vec2(at * left, left);
@@ -30,7 +29,7 @@ vec2 slice(float at, vec2 cuts, vec2 ends) {
 void main() {
     vec2 px = fwidth(qt_TexCoord0), across = slice(qt_TexCoord0.x, cut.xz, rims.xz) * part, down = slice(qt_TexCoord0.y, cut.yw, rims.yw);
     vec2 at = vec2(across.x, down.x);
-    // squeezed one way only, it is sampled several times that way, or edges turn to steps
+    // sampled several times along the squeezed way, or edges turn to steps
     vec2 far = px * vec2(across.y, down.y), texels = far * size;
     float most = max(texels.x, texels.y), uneven = clamp(most / max(min(texels.x, texels.y), 1.0), 1.0, 8.0), looks = ceil(uneven);
     vec2 along = texels.x > texels.y ? vec2(far.x, 0.0) : vec2(0.0, far.y);

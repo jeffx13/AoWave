@@ -6,14 +6,12 @@ Skin {
     id: look
     required property IconButton control
     readonly property bool dark: overlay || Theme.night
-    // a dot sets a title bar button off the patterned paper, until the page scrolls
     readonly property bool dot: control.size === "top"
     readonly property bool snipped: control.framed || control.size === "play" || control.size === "overlay" || control.primary
     readonly property bool held: control.active && !control.primary
     readonly property real edge: control.size !== "bar" ? 0 : Ui.sp(control.primary ? -3 : 4)
     property real lift: snipped && control.hovered && control.enabled && !control.down ? 1 : 0
     Behavior on lift { NumberAnimation { duration: Theme.dur(130); easing.type: Easing.OutCubic } }
-    // an error that waits
     readonly property bool flag: dot && control.destructive
     ink: control.primary || control.size === "play" || flag ? "#ffffff"
          : control.size === "bar" ? (held ? "#2f251c" : "#ffffff")

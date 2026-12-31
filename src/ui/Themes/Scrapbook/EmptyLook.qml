@@ -48,7 +48,6 @@ Skin {
 
     ScrapFoot {
         visible: look.scene !== "player" || look.height > Ui.sp(560)
-        // on under the column beside an empty page too, or it would break off there
         anchors { left: parent.left; bottom: parent.bottom }
         width: Math.max(parent.width, (look.control.parent?.width ?? 0) - look.control.x)
         height: Ui.sp(82)
@@ -62,7 +61,6 @@ Skin {
             found: { aside: 40, foot: 92, held: ["garden", 62, 214, 108, 12], flowers: [["lace", 236, 20, 0, -8], ["bluebell", 178, 112, 112, 24]] },
             player: { aside: 34, foot: 96, held: ["pink", 72, 236, 108, -17], flowers: [["poppy", 270, 88, 6, 9], ["lace", 150, 6, 104, -24]] }
         })[look.scene]
-        // only where the words in the middle end before it
         visible: x + Ui.sp(way.held[1]) > (look.width + look.control.implicitWidth) / 2 + Ui.sp(40)
         anchors { right: parent.right; bottom: parent.bottom; rightMargin: Ui.sp(way.aside); bottomMargin: Ui.sp(way.foot) }
         flowers: way.flowers

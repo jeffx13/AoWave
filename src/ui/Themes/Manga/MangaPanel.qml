@@ -26,7 +26,6 @@ Item {
     readonly property real barHigh: progress > 0 ? Ui.sp(7) + 2 : 0
     function leftAt(y) { return left_ >= 0 ? left_ * (1 - y / height) : -left_ * y / height }
     function rightAt(y) { return width - (right_ >= 0 ? right_ * y / height : -right_ * (1 - y / height)) }
-    // where two overlap, the one that is seen takes the pointer
     containmentMask: QtObject {
         function contains(at: point): bool { return at.y >= 0 && at.y <= panel.height && at.x >= panel.leftAt(at.y) && at.x <= panel.rightAt(at.y) }
     }

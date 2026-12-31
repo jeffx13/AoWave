@@ -11,7 +11,6 @@ Item {
     property bool statsShown: false
     property var selection: []
     property string anchorLink: ""
-    // the Select button turns this on with nothing picked yet; a plain click then picks
     property bool selecting: false
 
     onVisibleChanged: if (visible) historyPage.focusContent()
@@ -21,18 +20,13 @@ Item {
         settle()
     }
     readonly property Measures.OfHistory cut: Theme.look.history
-    // one show per line with its full name, or as many side by side as the theme has
     readonly property bool lines: App.settings.historyLines
     onLinesChanged: Qt.callLater(settle)
     onCutChanged: settle()
-    // where each row stands within its day
     property var places: []
     property string firstDay: ""
-    // how many rows a day has, where a theme draws the days
     property var sizes: ({})
-    // the rows on screen stay where they are as others come, go or move above them
     property var onScreen: null
-    // from the top of the list's window to that of the line a row stands in
     function lineOf(cell) { return cell.y - (cell["column"] === 0 ? 0 : historyList.rowHeight) - historyList.contentY }
     function remember() {
         if (onScreen !== null || historyList.contentY <= historyList.originY + 1) return
@@ -51,7 +45,6 @@ Item {
             const cell = historyList.itemAtIndex(rowOf(link))
             if (cell) by.push(lineOf(cell) - y)
         }
-        // the median move, so a row that moved by itself does not count
         by.sort((a, b) => a - b)
         if (by.length > 0) historyList.contentY += by[Math.floor(by.length / 2)]
     }
@@ -72,7 +65,6 @@ Item {
         if (statsShown) buildStats().forceActiveFocus()
         else historyList.forceActiveFocus()
     }
-    // the figures are built as the pointer comes to their switch, over several frames
     function aheadStats() {
         if (statsView.active) return
         statsView.asynchronous = true
@@ -91,7 +83,6 @@ Item {
             banner.held = 0
             statsShown = shown
             if (shown) clearSelection()
-            // while the switch is in sight it stands still
             const to = banner.view, kept = to.contentY - to.originY
             to.contentY = to.originY + (at < head && kept < head ? at : kept)
             Qt.callLater(focusContent)
@@ -106,7 +97,6 @@ Item {
 
     readonly property real playWide: Math.max(...[qsTr("Play"), qsTr("Resume"), qsTr("Next episode"), qsTr("Rewatch")].map(text => playFont.advanceWidth(text))) + Ui.sp(58)
     FontMetrics { id: playFont; font.pixelSize: Ui.tp(Theme.buttonSize) }
-    // the widest clock time, so the columns of all rows line up
     readonly property real timeWide: { void timeFont.font.pixelSize; return Math.ceil(Math.max(...[0, 12].map(
         add => timeFont.advanceWidth(Ui.clockText(new Date(2000, 0, 1, 10 + add, 0)))))) + 2 }
     FontMetrics { id: timeFont; font.pixelSize: Ui.tp(Theme.metadataSize) }
@@ -150,7 +140,6 @@ Item {
         clearSelection()
         remove(links)
     }
-    // a filtered view clears only what it shows
     readonly property bool filtered: historyList.count !== App.library.historyModel.count
     function clearAll() {
         clearSelection()
@@ -163,15 +152,12 @@ Item {
         App.settings.setValue("history/hideFinished", hide)
     }
 
-    // r is a row of History, its delegate or rowAt for the keys
     function isWatched(r) { return r.watchState === "next" || r.watchState === "caughtUp" || r.watchState === "finished" }
-    // a show with a site opens Details; a folder or a pasted video has none, so a click plays it on
     function activateRow(r) {
         if (selecting) toggleSelected(r.link)
         else if (Ui.hasDetails(r.provider)) App.openShowInfo(r.link, r.provider, r.title)
         else playRow(r)
     }
-    // of the picked rows, else of this one; only a site's show has a list to mark
     function markRowsWatched(link) {
         const links = (selection.length > 0 ? selection : [link])
             .filter(one => Ui.hasDetails(App.library.historyView.rowAt(rowOf(one)).provider))
@@ -349,7 +335,6 @@ Item {
                     }
                     AppButton {
                         id: selectButton
-                        // one width whether it says Select or Cancel
                         Layout.preferredWidth: implicitWidth + Math.ceil(Math.max(selectWords.advanceWidth, cancelWords.advanceWidth))
                                                - Math.ceil((historyPage.selecting ? cancelWords : selectWords).advanceWidth)
                         Layout.preferredHeight: Ui.controlHeight
@@ -386,7 +371,7 @@ Item {
         ListView {
             id: historyList
             parent: room.still
-            // side by side, only a line's first row has height, the others none
+            // side by side, only the first row of a line has height
             readonly property int columns: historyPage.lines ? 1 : historyPage.cut.columns > 0 ? Math.max(1, Math.min(historyPage.cut.columns, Math.floor(width / Ui.sp(historyPage.cut.least))))
                                            : width > Ui.sp(900) ? 2 : 1
             readonly property real gap: Ui.sp(historyPage.cut.gap)
@@ -398,7 +383,6 @@ Item {
             width: historyPage.width - 2 * Ui.pageMargin
             height: historyPage.height
             displayMarginEnd: columns > 1 ? rowHeight : 0
-            // far enough ahead that rows are built between steps rather than within one
             cacheBuffer: 8 * rowHeight
             bottomMargin: Ui.miniRoom
             boundsBehavior: Flickable.StopAtBounds
@@ -410,7 +394,7 @@ Item {
             Accessible.role: Accessible.List
             Accessible.name: qsTr("History")
 
-            // holds the top while the head resizes; contentYChanged is too late, originY may move first
+            // contentYChanged is too late to hold the top, as originY may move first
             property real topWas: 0
             onOriginYChanged: {
                 if (contentY <= topWas + 1) contentY = originY
@@ -422,7 +406,6 @@ Item {
             keyNavigationEnabled: false
 
             function columnOf(row) { return (historyPage.places[row] ?? 0) % columns }
-            // how many stand in a row's line
             function beside(row) {
                 const first = row - columnOf(row)
                 let all = 1
@@ -476,7 +459,6 @@ Item {
                     anchors { left: parent.left; right: parent.right; bottom: parent.bottom; bottomMargin: Ui.sp(6) }
                     sourceComponent: Heading { text: dayHead.text }
                 }
-                // a theme that writes the days beside its panels has no place for them in a line
                 Loader { id: dayLook; anchors.fill: parent; active: historyPage.cut.days && !(historyPage.lines && historyPage.cut.columns > 0); sourceComponent: Skinned { part: "Day"; control: dayHead } }
             }
             Loader {
@@ -543,7 +525,6 @@ Item {
                 required property string day
                 required property string still
 
-                // a theme with columns of its own draws the whole row, over the width of its line
                 readonly property bool drawn: historyPage.cut.columns > 0 && !historyPage.lines
                 readonly property int beside: historyList.beside(index)
                 readonly property int line: Math.floor((historyPage.places[index] ?? 0) / historyList.columns)
@@ -639,12 +620,10 @@ Item {
                         AppButton {
                             visible: row.playLabel !== ""
                             focusPolicy: Qt.NoFocus
-                            // on a line of days only the newest day calls
                             secondary: row.watchState !== "resume" || (historyPage.cut.days && row.day !== historyPage.firstDay)
                             iconName: row.watchState === "next" ? "skip-forward" : "play"
                             text: row.playLabel
                             wordless: historyList.cramped
-                            // one width in every row, so the bars beside them end together
                             Layout.minimumWidth: historyList.cramped ? Ui.sp(52) : Math.max(Ui.sp(historyPage.cut.button), historyPage.playWide)
                             onClicked: {
                                 back.taken()

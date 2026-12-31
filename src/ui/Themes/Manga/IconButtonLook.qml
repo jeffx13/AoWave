@@ -6,7 +6,6 @@ Skin {
     required property IconButton control
     readonly property bool hot: control.hovered && control.enabled
     readonly property bool lit: hot || control.active
-    // a button in the title bar lies over the page's own top
     readonly property bool inBar: control.size === "top"
     readonly property bool onArt: Ui.page === MainWindow.Details || Ui.page === MainWindow.Player
     readonly property bool onYellow: Ui.page === MainWindow.Browse || Ui.page === MainWindow.Library

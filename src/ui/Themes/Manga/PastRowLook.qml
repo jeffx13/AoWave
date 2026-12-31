@@ -8,7 +8,6 @@ Skin {
     readonly property var show: control
     readonly property int count: show.beside
     readonly property int column: show.column
-    // the widths of a line's panels, in hundredths, another way each day
     readonly property var widths: [[[100], [100]], [[52, 48], [47, 53]], [[32, 36, 32], [36, 30, 34]], [[26, 23, 27, 24], [24, 27, 22, 27]]][Math.min(4, count) - 1][
         (Math.round(Date.parse(show.day) / 86400000) + show.line) % 2]
     readonly property bool begun: show.watchState === "resume"
@@ -19,7 +18,6 @@ Skin {
     MangaPanel {
         Place.pointer: Qt.PointingHandCursor
         id: panel
-        // its paper is light by night too
         Place.slip: true
         readonly property real unit_: (look.width - look.base + (look.count - 1) * look.lap) / 100
         x: look.base + look.widths.slice(0, look.column).reduce((all, one) => all + one, 0) * unit_ - look.column * look.lap

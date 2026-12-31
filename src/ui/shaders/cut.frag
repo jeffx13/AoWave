@@ -1,6 +1,5 @@
 #version 440
 
-// a picture cut to a shape whose edges keep their size
 layout(location = 0) in vec2 qt_TexCoord0;
 layout(location = 0) out vec4 fragColor;
 layout(binding = 1) uniform sampler2D source;
@@ -8,9 +7,7 @@ layout(binding = 2) uniform sampler2D mask;
 layout(std140, binding = 0) uniform buf {
     mat4 qt_Matrix;
     float qt_Opacity;
-    // 1 drains its colours
     float grey;
-    // how far it has come in, from its upper left corner
     float run;
     vec2 crop;
     vec2 from;

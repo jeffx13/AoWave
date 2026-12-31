@@ -9,7 +9,6 @@ Skin {
         return control.parts.findIndex((part, i) => at >= control.offset(i) && at < control.offset(i) + control.widths[i])
     }
     ink: pal.chosenInk
-    // the stroke reaches past its part, and its frayed ends stay clear of the word
     readonly property real past: Ui.sp(8)
     function fray(part) {
         const free = ((control.widths[part] ?? 0) - (control.own[part] ?? 0) + control.pad) / 2 + past

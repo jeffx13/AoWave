@@ -1,12 +1,9 @@
 import QtQuick
 
-// an open magazine's gutter, and the leaf that turns over it from its right half to its left
 Item {
     id: turning
-    // which halves show a page
     property bool verso: true
     property bool recto: true
-    // the two sides of the leaf, and how far over it is
     property Item facing: null
     property Item behind: null
     property real t: 0

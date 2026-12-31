@@ -1,7 +1,6 @@
 import QtQuick
 import App
 
-// a few words on white paper with a line round it
 Rectangle {
     property alias text: words.text
     property int size: 15

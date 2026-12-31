@@ -13,7 +13,7 @@ Skin {
         id: punch
         Item {
             id: stage
-            // ms since it began, which waits a moment for the picture
+            // ms since it began
             property real t: 0
             function begin() {
                 if (t !== 0 || run.running) return

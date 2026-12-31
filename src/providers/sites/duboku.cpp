@@ -92,7 +92,6 @@ int Duboku::loadShow(Client *client, ShowData &show, LoadParts parts) const {
     const auto full = doc.selectFirst("//*[@id='desc']//*[contains(concat(' ', @class, ' '), ' data ')]");
     QString synopsis = full ? full.text().trimmed() : QString();
     static const QRegularExpression online(QStringLiteral("^《[^》]*》线上看，(?:共(\\d+)集，)?")),
-        // the heading often follows the days it was broadcast on
         heading(QStringLiteral("^[^。]*《[^》]*》简介\\s*[:：]\\s*")), indent(QStringLiteral("\\s*\\x{3000}+"));
     const int total = online.match(synopsis).captured(1).toInt();
     // the page never says that a show has ended, but it dates the last episode

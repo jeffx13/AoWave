@@ -8,12 +8,9 @@ Item {
     readonly property var view: page.view
     readonly property int total: App.show.episodeCount
     readonly property int seen: Math.min(total, App.show.watchedCount)
-    // the highest it grows, which is no higher than the row of buttons
     readonly property real reach: Math.max(Ui.sp(60), Math.min(Ui.sp(200), page.free - Ui.sp(34)))
-    // the middle of the empty paper it stands on, and how high that paper is empty
     property real spot: 0
     property real bare: 0
-    // a shorter joint looks like a spring, so in a long show several episodes share one
     readonly property real most: Math.min(reach, Math.max(Ui.sp(60), bare - Ui.sp(40)))
     readonly property int tallest: Math.floor(most / Ui.sp(19))
     readonly property int joints: Math.min(total, Math.floor(tallest / 0.42))
@@ -22,12 +19,10 @@ Item {
     readonly property var holds: share.map((s, i) => i === share.length - 1 ? joints - share.slice(0, -1).reduce((a, b) => a + Math.round(joints * b), 0) : Math.round(joints * s))
     readonly property real unit: Math.min(Ui.sp(44), most / Math.max(1, holds[0]))
 
-    // the widest stretch above the tabs with no word or control in it, nearest its usual place
     function settle() {
         // once scrolled, what stands there is out of the window, where it cannot be looked up
         if (!visible || !view || view.contentY - view.originY > 1) return
         const step = Ui.sp(50), rise = Ui.sp(22), usual = Ui.pageMargin + Ui.sp(968)
-        // the trackers stand beside the show where there is room
         const beside = width - 2 * Ui.pageMargin >= Ui.sp(930) && page.sub !== "trackers"
         const last = width - Ui.pageMargin - (beside ? Ui.sp(300) : 0), high = []
         const first = Math.max(Ui.pageMargin, Math.min(Ui.pageMargin + Ui.sp(500), last - 6 * step))
@@ -57,7 +52,6 @@ Item {
         sprouting = true
         laid.restart()
     }
-    // it comes up once the page's words are laid out, and looks again when they move
     property bool sprouting: false
     Timer {
         id: laid
@@ -77,7 +71,6 @@ Item {
         function onFreeChanged() { laid.restart() }
         function onSubChanged() { laid.restart() }
     }
-    // a page that came back scrolled is measured once it is at its top
     Connections {
         target: growth.view
         function onAtYBeginningChanged() { if (growth.bare === 0 && growth.view.atYBeginning) laid.restart() }
@@ -89,7 +82,6 @@ Item {
     onLinkChanged: { settled = false; Qt.callLater(arrive) }
     Connections {
         target: App.show
-        // the rest of the show's text arrives after its title
         function onShowChanged() { laid.restart() }
         function onArrivingChanged() { laid.restart() }
     }

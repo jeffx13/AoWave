@@ -10,10 +10,9 @@ const soft = x => { x = clamp(x); return x * x * (3 - 2 * x) }
 const back = x => { x = clamp(x) - 1; return 1 + 2.4 * x * x * x + 1.4 * x * x }
 const step = (x, e) => x >= e ? 1 : 0
 
-// w, h in units of k points; since is seconds since the page opened, eyes an InkEyes
+// w and h are in units of k points, since is seconds since the page opened
 function canvas(stage, t, night, k, since, eyes) {
     return { stage: stage, t: t, night: night, k: k, since: since, w: stage.width / k, h: stage.height / k,
-             // 0 to 1, how far a picture has spread, from delay on over long seconds
              wet: (delay, long) => out((since - delay) / long),
              gaze: (x, y) => eyes ? eyes.at(stage, x, y, t, k) : [0, 0] }
 }
@@ -21,10 +20,9 @@ function canvas(stage, t, night, k, since, eyes) {
 const INK = { ink: [0.07, 0.075, 0.092], moon: [1, 1, 1], deep: [0, 0, 0] }
 const INK_NIGHT = { ink: [0.86, 0.84, 0.79], moon: [0.85, 0.83, 0.785], deep: [0.055, 0.055, 0.062] }
 const inks = c => c.night ? INK_NIGHT : INK
-// mode 2 hides what lies behind, its bare parts paper by day and moonlit by night
+// mode 2 hides what lies behind, bare parts paper by day and moonlit by night
 const solid = c => c.night ? { mode: 2, c2: [0.84, 0.82, 0.775], c3: [0.062, 0.062, 0.07] } : { mode: 2, c2: [0.958, 0.932, 0.882], c3: [0.07, 0.075, 0.092] }
 
-// each way of moving as its shader and the shader's mode number
 const HOW = { still: ["ink", 0], breathes: ["ink", 1], rain: ["ink", 2], tail: ["ink", 3], pines: ["ink", 4], stream: ["ink", 5], clouds: ["ink", 6],
               hills: ["ink", 7], circles: ["ink", 8], sways: ["ink", 9], puppies: ["ink", 10], dragon: ["ink_dragon", 0],
               tiger: ["ink_tiger", 0], blind: ["ink_blind", 0], shape: ["ink_wash", 0], waterfall: ["ink_wash", 1], storm: ["ink_wash", 2],
@@ -37,7 +35,6 @@ function paint(c, picture, how, o = {}) {
                     air: [o.k ?? 1, o.lit ?? 1, o.shut ?? 0], edge: o.edge, dark: o.mode ?? night, c1: o.c1 ?? all.ink,
                     c2: o.c2 ?? (night === 1 ? all.ink : all.moon), c3: o.c3 ?? all.deep, jig: o.jig, lw: o.lw, jam: o.jam })
 }
-// the part of a picture from x, y, as wide as w of it, that fills W by H
 function part(c, picture, x, y, w, W, H) {
     const p = c.stage.pictureSize(picture)
     return [x, y, w, w * p.width / p.height * H / W]
@@ -52,7 +49,7 @@ let opened = Date.now()
 function open() { opened = Date.now() }
 const fresh = () => Date.now() - opened < 800
 
-// [scale, opacity] of a seal coming down, k 0 to 1
+// [scale, opacity], k from 0 to 1
 function stamped(k) {
     const q = clamp(k)
     return q < 0.6 ? [1.9 - 1.6 * q, q / 0.6] : [0.94 + 0.15 * (q - 0.6), 1]
@@ -83,16 +80,14 @@ function sparrow(c, x, y, z, i) {
     paint(c, "sparrows", "still", { x: x - z / 2, y: y - z / 2, w: z, h: z, v: [[2, 3][(i >> 1) % 2] / 5 + 0.002, 0, 0.196, 1] })
 }
 
-// once its pupils are dotted the dragon is gone until the next start
 const dragon = { woken: false }
-// x, y, z, wide, near (cut off at left), eyes for width w, head clear of buttons and tabs
+// near is what is cut off at the left
 function dragonEyes(w) {
     const z = clamp(w / 2024, 0.44, 0.68), wide = clamp(w - 420, 810 * z + 240, 1660 * z), y = 50 - 150 * z
     return { x: w - wide, y: y, z: z, wide: wide, near: 1660 * z - wide, eyes: [[w - 549 * z, y + 265 * z], [w - 446 * z, y + 243 * z]] }
 }
 function blindDragon(c, shake) {
     const { x, y, z, wide, near } = dragonEyes(c.w)
-    // the mist ends short of the dragon's head
     const mist = clamp(((wide - 700 * z) / wide - 0.24) / 1.5, 0, 0.23)
     const at = { x: x + Math.sin(c.t * 71) * shake, y: y + Math.sin(c.t * 93) * shake * 0.6, w: wide, h: 525 * z, v: [near / 3400 / z, 0, wide / 3400 / z, 1],
                  g: c.wet(0, 0.75), from: [0.8, 0.5], reach: 3.4, jig: [0, 0, mist, 0], jam: [60, 60] }
@@ -102,7 +97,6 @@ function blindDragon(c, shake) {
 function hills(c) {
     paint(c, "hills", "hills", { v: part(c, "hills", 0.10, 0.10, 0.90, c.w, c.h * 0.98), h: c.h * 0.98, g: c.wet(0, 0.8), from: [0.6, 0.5], edge: [0.10, 0.06, 0.10, 0.16] })
 }
-// pines from left on, showing the picture from x, y and w of its width
 function pines(c, tall, y, left = 0, x = 0, w = 1) {
     const wide = c.w - left
     paint(c, "pines", "pines", { x: left, w: wide, h: tall, v: part(c, "pines", x, y, w, wide, tall), g: c.wet(0, 0.7), from: [0.4, 0.5], reach: 4, k: c.night ? 0.75 : 1,
@@ -111,11 +105,9 @@ function pines(c, tall, y, left = 0, x = 0, w = 1) {
 function browse(c, slim) {
     // the last of the small covers and its name end 820 from the left
     const t = c.t, k = back((c.since - 0.12) / 0.5), room = c.w - 856, w = slim ? 168 : Math.min(330, room)
-    // crop to window width or the last dark clump stands alone; beside words, pale pines only
     if (slim) pines(c, c.h, 0.2, 0, 0, Math.min(1, c.w / 1378))
     else if (w >= 150) pines(c, 244, 0.1, 820, 0.06, 0.28)
     if (w >= 150) {
-        // a low top leaves the corner to the window's buttons
         const x = slim ? c.w - 400 : c.w - w - Math.max(16, (room - w) * 0.25), y = slim ? 3 : 56
         paint(c, "tiger", "tiger", Object.assign({ x: x + (1 - k) * 120, y: y - Math.sin(clamp(k) * Math.PI) * w / 28, w: w, h: w * 711 / 1378, g: clamp(c.since / 0.12), reach: 9,
                                                    jig: [Math.sin(t * 7) * 0.09 * Math.max(0, Math.sin(t * 1.1)), 0, 0, 0], jam: c.gaze(x + w * 0.146, y + w * 0.26),
@@ -159,7 +151,7 @@ function flock(c, title, perch) {
     if (f < 1) sparrow(c, title + 67 + f * 420, 132 - soft(f) * 190 + (f ? 0 : Math.max(0, Math.sin(c.t * 5)) * (c.t % 4 < 1.2 ? 5 : 0)), 64, f ? Math.floor(c.t * 13) : 0)
 }
 
-// each page's plant as picture, way of moving, [x, y, w, h] and the part shown
+// picture, way of moving, [x, y, w, h] and the part shown
 const PLANT = [["bamboo-spray", "shape", [-64, 96, 320, 210], [1, 0, -1, 1]], ["bamboo-leaves", "sways", [-52, -2, 320, 320], WHOLE],
                ["bamboo-rain", "rain", [-84, 30, 360, 290], [0.22, 0.34, 0.40, 0.66]], ["bamboo", "written", [-20, -14, 220, 346], [1, 0, -1, 1]],
                ["bamboo-spray", "shape", [-110, 160, 390, 170], [1, 0, -1, 1]], ["bamboo-rain", "rain", [-30, 4, 260, 320], [0.66, 0.10, 0.30, 0.90]],

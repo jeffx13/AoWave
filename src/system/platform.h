@@ -19,19 +19,16 @@ QString protect(const QString &plain);
 
 QString unprotect(const QString &blob);
 
-// Windows' own character-for-character Traditional to Simplified Chinese table
 QString simplifiedChinese(const QString &text);
 bool isGb2312(char16_t character);
-// ambiguous, as one Simplified character can stand for several
 QString traditionalChinese(const QString &text);
 
-// the likeliest language of a text's words, as Windows names it; for a few lines a guess
 QString languageOf(const QString &text);
 
-// where the word around a character begins and how long it is, 0 for a space or a sign
+// start and length of the word around a character, length 0 for a space or a sign
 std::pair<int, int> wordAt(const QString &text, int at, const QString &language);
 
-// certificate and PKCS#8 key in DER, empty on failure; RSA as Qt's Schannel reads no EC key
+// DER certificate and PKCS#8 key, empty on failure, RSA as Qt's Schannel reads no EC key
 struct Identity { QByteArray certificate, key; };
 Identity makeIdentity(const QString &commonName);
 
@@ -46,7 +43,6 @@ void returnFreedMemory();
 
 void keepDisplayAwake();
 void allowDisplaySleep();
-// the PC stays on while its screen may go off
 void keepSystemAwake(bool on);
 
 bool onBattery();
@@ -81,13 +77,12 @@ void endProcessAfter(int ms, int exitCode);
 
 bool replaceFile(const QString &from, const QString &to, QString *error = nullptr);
 
-// waits for a started program, forever with -1; false where it never ran, crashed, took longer or was
-// cancelled, and then it is gone
+// ms -1 waits forever, false on a crash, timeout or cancel, and the process is then gone
 bool runToEnd(QProcess &process, int ms, const std::function<bool()> &cancelled = {});
 
-// ends the process and every process it started once released, or null when Windows refused
+// releasing the job ends the process and all it started, null when Windows refused
 std::shared_ptr<void> processJob(qint64 pid);
-// releasing the job then ends nothing, for a program that ran to its end and left a helper behind
+// releasing the job then ends nothing, so a helper left by a finished program lives
 void letJobGo(const std::shared_ptr<void> &job);
 bool freezeProcess(qint64 pid, bool frozen);
 
@@ -122,11 +117,9 @@ public:
 
     bool handOff(const QString &argument);
     bool listen();
-    // a launch waits without limit while the listening copy still has a file to finish
     static void holdLaunches(bool on);
     // on quitting, so a launch waits for this copy to end rather than hand its file to it
     void close();
-    // wait for a copy to read the line (once its window loads) or to quit; tests shorten it
     static inline int confirmMs = 10000;
 
 signals:

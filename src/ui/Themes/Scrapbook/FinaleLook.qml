@@ -17,7 +17,6 @@ Skin {
         return own.concat(some)
     }
     readonly property int rows: Math.ceil(six.length / 3)
-    // the words come once the pictures lie
     property real wiped: 0
     SequentialAnimation {
         running: look.shown

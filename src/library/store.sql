@@ -1,9 +1,8 @@
--- store.db as Store::open creates it
 -- a change needs a new user_version: Store::update carries an older store over by column name
 -- a statement ends at a semicolon before a line end, and comments hold none
 -- a text left out or given as NULL is kept as '', so no query asks for both
 
--- every show anything is kept about, each fact once: a list is Library::LibraryType, -1 for none
+-- library_type is Library::LibraryType, -1 for none
 -- last_played_at is 0 when never played, hidden takes a played one out of History
 -- place is the episode Continue stands at, by its link, place_count the main ones up to it
 -- extras are counted apart (-1 until a list says), newest is the last main episode
@@ -34,7 +33,7 @@ CREATE TABLE episodes (
     changed_at INTEGER NOT NULL DEFAULT (CAST(unixepoch('subsec') * 1000 AS INTEGER)),
     PRIMARY KEY (show_link, link));
 
--- a file's own progress, whichever show it counts for; Windows' paths are one however they are spelled
+-- Windows' paths are one however they are spelled
 CREATE TABLE files (
     path TEXT COLLATE NOCASE PRIMARY KEY, folder TEXT NOT NULL COLLATE NOCASE,
     watched INTEGER NOT NULL DEFAULT 0, position INTEGER NOT NULL DEFAULT 0,
@@ -99,18 +98,15 @@ CREATE TABLE mangayomi_rows (
     updated_at INTEGER NOT NULL DEFAULT 0, pending INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (entity, client_id));
 
--- one row per day, hour and show
 CREATE TABLE watch_time (
     day TEXT NOT NULL, hour INTEGER NOT NULL, show_link TEXT NOT NULL,
     seconds REAL NOT NULL DEFAULT 0, content_seconds REAL NOT NULL DEFAULT 0,
     skipped_seconds REAL NOT NULL DEFAULT 0, finished INTEGER NOT NULL DEFAULT 0,
     completed INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (day, hour, show_link));
 
--- the user's words on a show
 CREATE TABLE notes (
     show_link TEXT PRIMARY KEY, text TEXT NOT NULL, changed_at INTEGER NOT NULL);
 
--- the player's screenshots of a show, by their file
 CREATE TABLE photos (
     file TEXT PRIMARY KEY, show_link TEXT NOT NULL, episode TEXT NOT NULL ON CONFLICT REPLACE DEFAULT '',
     at REAL NOT NULL DEFAULT 0, taken_at INTEGER NOT NULL);

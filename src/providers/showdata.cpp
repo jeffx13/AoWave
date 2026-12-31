@@ -32,8 +32,7 @@ int VarietyTitle::countOf(const QString &text) {
 VarietyTitle VarietyTitle::parse(const QString &title, bool varietyList) {
     VarietyTitle v;
     QString rest = title.simplified();
-    // 20261128, 2026-11-28, 2026.11.28, 2026/11/28 or 2026年11月28日, not touching other digits
-    // the 第 and 期 around it go with it
+    // dates such as 20261128, 2026.11.28 or 2026年11月28日, with the 第 and 期 around them
     static const QRegularExpression day(QStringLiteral(
         R"((?:第\s*)?(?<!\d)(\d{4})(?:(\d\d)(\d\d)|[-./年](\d{1,2})[-./月](\d{1,2})[日号號]?)(?!\d)(?:\s*期(?![待望间末限许盼货]|中[考测大]))?)"));
     for (auto it = day.globalMatch(rest); it.hasNext();) {
@@ -79,7 +78,6 @@ VarietyTitle VarietyTitle::parse(const QString &title, bool varietyList) {
         v.part = issued.captured(2);
         v.label = rest;
     } else if (const auto of = issue.match(rest); dated || varietyList || of.hasMatch()) {
-        // an extra keeps the issue it belongs to (第1期上·嘉宾访谈, 加更第1期), so it can follow it
         v.extra = true;
         if (of.hasMatch()) {
             v.issue = of.captured(1).isEmpty() ? 0 : countOf(of.captured(1));
@@ -123,7 +121,6 @@ QString ShowData::known(const QString &said) {
     return nothing.match(text).hasMatch() ? QString() : text;
 }
 
-// names once each, without the title or runs of others (Meitantei Conan 名探偵コナン)
 static QString otherNames(const QString &text, const QString &title) {
     static const QRegularExpression separator(QStringLiteral("\\s*[;；,]\\s*"));
     QStringList names{title};
@@ -205,7 +202,6 @@ void ShowData::tidy() {
     clean(latestTxt, releaseDate, status, updateTime, score, figure, views);
     // 0 stands for no ratings yet
     if (std::none_of(score.cbegin(), score.cend(), [](QChar c) { return c >= u'1' && c <= u'9'; })) score.clear();
-    // the writer's credit at a description's end, as [Written by MAL Rewrite]
     static const QRegularExpression credit(QStringLiteral(R"((?:\s|<br ?/?>)*[\[(](?:Source:|Written by )[^\])]*[\])]\s*((?:</\w+>\s*)*)$)"),
                                            QRegularExpression::CaseInsensitiveOption);
     description.replace(credit, QStringLiteral("\\1"));
@@ -237,7 +233,6 @@ void ShowData::addCount(const char *key, qint64 count) {
 
 // sites word it freely ("Finished Airing", "更新至20集/全40集"), so the first rule that matches wins
 int ShowData::ended() const {
-    // a published video holds all its parts
     if (type == Movie || type == Video || siteEnded) return 1;
     constexpr auto anyCase = QRegularExpression::CaseInsensitiveOption;
     static const std::pair<QRegularExpression, int> rules[] = {
@@ -308,7 +303,6 @@ void ShowData::addEpisode(int seasonNumber, float number, const QString &episode
     if (!m_playlist)
         m_playlist = QSharedPointer<PlaylistItem>::create(title, provider, link);
     QString text = Html::plain(name);
-    // a name that only repeats the number, as Episode 3, 第3集 or the show's title and 3
     static const QRegularExpression bare(QStringLiteral(R"(^[\s.:：·-]*(?:episode|ep|第)?[\s.]*(\d+(?:\.\d+)?)\s*[集话話回]?$)"),
                                          QRegularExpression::CaseInsensitiveOption);
     if (const auto only = bare.match(QString(text).remove(title)); only.hasMatch() && only.captured(1).toFloat() == number) text.clear();
@@ -364,7 +358,6 @@ static bool sameDay(qint64 a, qint64 b) {
     return QDateTime::fromSecsSinceEpoch(a, QTimeZone::UTC).date() == QDateTime::fromSecsSinceEpoch(b, QTimeZone::UTC).date();
 }
 
-// 第3期上 and 第3期下 share their number
 static QString partOf(const QString &name) {
     static const QRegularExpression part(QStringLiteral("^" ISSUE_PART));
     return part.match(name).captured(2);
@@ -587,7 +580,6 @@ int PlaylistItem::indexOf(const QString &childLink) const {
 }
 
 static bool counts(const PlaylistItem &row) { return !row.preview && !row.extra; }
-// Next, autoplay and Continue go through extras while they are shown, never trailers
 static bool plays(const PlaylistItem &row) { return !row.preview && (!row.extra || Settings::instance().showExtras()); }
 
 int PlaylistItem::episodeCount() const {
@@ -607,7 +599,6 @@ PlaylistItem::Count PlaylistItem::counted() const {
     }
     Count count;
     if (seasons.size() > 1 && seasons.firstKey() == 0) {
-        // rows that name no season are the first one, or specials beside it
         const auto unnamed = seasons.take(0);
         if (!seasons.contains(1)) {
             seasons.insert(1, unnamed);
@@ -629,7 +620,6 @@ PlaylistItem::Count PlaylistItem::counted() const {
 }
 
 int PlaylistItem::Count::of(const PlaylistItem &episode) const {
-    // a double episode has seen its second one too
     const int at = int(episode.lastNumber());
     return counts(episode) && at > 0 && m_added.contains(episode.season) ? at + m_added.value(episode.season) : 0;
 }
@@ -711,7 +701,6 @@ int PlaylistItem::resumeIndex(double watched) const {
     return continueFrom(row, watched);
 }
 
-// the row until watched, then the next unwatched one; in a rewatch the next main episode
 int PlaylistItem::continueFrom(int row, double watched) const {
     const auto here = at(row);
     if (!here || here->progress() < watched) return row;

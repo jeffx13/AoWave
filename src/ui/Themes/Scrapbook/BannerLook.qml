@@ -11,7 +11,6 @@ Skin {
     readonly property bool dark: Theme.night
     // less than the torn strip is high, so that what scrolls goes under its edge
     foot: Ui.sp(47)
-    // the words on it go under the strip as well
     steady: true
 
     ScrapPic {
@@ -22,7 +21,6 @@ Skin {
         y: look.control.height + Ui.sp(look.cutting[3]) - height + room
         name: "top-" + look.cutting[0]
         dim: "paper"
-        // room below for the shadow of its torn edge
         rim: Qt.vector4d(0, 0, 0, room)
         cut: Qt.vector4d(0, 0, 0, 0.002)
         casts: true
@@ -50,7 +48,6 @@ Skin {
         id: row
         active: look.scene === "details" && look.control.staged && (wide.status !== Image.Ready || arrival.running)
         opacity: wide.status === Image.Ready ? 1 - framed.opacity : 1
-        // clear of the cover
         x: Ui.sp(232)
         y: Ui.sp(62)
         width: parent.width - x - Ui.sp(34)

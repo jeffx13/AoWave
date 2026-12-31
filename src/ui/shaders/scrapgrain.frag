@@ -1,6 +1,5 @@
 #version 440
 
-// a drawn line as a crayon leaves it: its edges fray and the paper shows through in places
 layout(location = 0) in vec2 qt_TexCoord0;
 layout(location = 0) out vec4 fragColor;
 layout(binding = 1) uniform sampler2D source;

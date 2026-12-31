@@ -8,7 +8,6 @@ Item {
     id: sideBar
     Place.over: true
     required property MpvPlayer player
-    // what plays, or would: the head names it all the while
     readonly property var head: shows.find(show => show.row === home) ?? null
     readonly property string showName: head?.title ?? ""
     readonly property string showLink: head?.link ?? ""
@@ -16,7 +15,6 @@ Item {
     readonly property string showCover: head?.cover ?? ""
     readonly property string episode: head ? Ui.placeOf(head) : ""
     property string filterText: ""
-    // the list whose episodes show, another show's while that is looked at
     property int home: -1
     property int looked: -1
     readonly property var viewed: shows.find(show => show.row === (looked >= 0 ? looked : home)) ?? null
@@ -33,10 +31,8 @@ Item {
     signal widthSettled()
     signal widthReset()
 
-    // folders inside the list shown
     property bool folds: false
     property string told: ""
-    // what stands in the list and beside it, read anew after every change of the playlist
     function read() {
         const was = viewed?.key ?? "", past = looked >= 0
         home = App.playlist.homeRow()
@@ -76,7 +72,6 @@ Item {
     }
     Component.onCompleted: read()
 
-    // last tab picked; Comments shows Episodes until a show's site has comments
     property string tab: App.settings.value("player/sidebarTab", "episodes")
     readonly property bool hasComments: episodeComments.available
     readonly property string shownTab: tab === "comments" && hasComments || tab === "danmaku" || tab === "lines" ? tab : "episodes"
@@ -100,15 +95,12 @@ Item {
         else filterField.forceActiveFocus(Qt.ShortcutFocusReason)
     }
 
-    // both where a site has show and episode threads; another show starts on the episode's
     readonly property var threads: episodeComments.threadsOf(showProvider, showLink)
     property bool wholeShow: false
-    // the show wholeShow was picked on, which it holds for
     property string threadShow: ""
     CommentList {
         id: episodeComments
         orderKey: "player/commentsNewest"
-        // a time in the show's thread is not this episode's
         seekable: episodeComments.episodeThread
     }
     function syncComments() {
@@ -119,7 +111,6 @@ Item {
     }
     onWholeShowChanged: syncComments()
 
-    // the row Up and Down in the filter reached, which Enter plays
     property int pickRow: -1
     readonly property bool unmatched: filterText !== "" && pickRow < 0
     property bool empty: true
@@ -200,7 +191,6 @@ Item {
 
             RowLayout {
                 Layout.fillWidth: true
-                // as high as the cover, before there is one too
                 Layout.preferredHeight: Ui.sp(62)
                 spacing: Ui.sp(12)
 
@@ -249,7 +239,6 @@ Item {
                         elide: Text.ElideRight
                     }
                     Note { text: sideBar.episode }
-                    // its line is there before the length is known
                     Note {
                         text: sideBar.remaining || " "
                         opacity: sideBar.remaining !== "" ? 1 : 0
@@ -258,9 +247,7 @@ Item {
                 }
 
                 RowLayout {
-                    // apart, or a slip empties the list
                     spacing: Ui.sp(10)
-                    // the strip at the foot has it, but for a lone list that nothing plays from
                     IconButton { visible: !queue.visible && (sideBar.viewed?.removable ?? false); iconName: "clear"; tip: qsTr("Clear playlist"); onClicked: sideBar.clearList() }
                     IconButton { iconName: "x"; tip: Ui.tipWithKey(qsTr("Close sidebar"), "playlist"); onClicked: sideBar.hideRequested() }
                 }
@@ -342,10 +329,8 @@ Item {
             }
             sideBar.looked = -1
             sideBar.read()
-            // what a search opened stays open
             if (sideBar.filterText === "") tree.collapseRecursively()
             sideBar.scrollToIndex(index)
-            // no show is listed between shows (after a Clear), which keeps the pick
             if (sideBar.showLink !== "" && sideBar.showLink !== sideBar.threadShow) {
                 sideBar.threadShow = sideBar.showLink
                 sideBar.wholeShow = false
@@ -431,7 +416,6 @@ Item {
         }
     }
 
-    // built when first shown, then kept with its search and place
     Loader {
         id: danmakuLoader
         readonly property bool shown: sideBar.visible && sideBar.shownTab === "danmaku"
@@ -467,7 +451,6 @@ Item {
             modal: true
             minWidth: Ui.sp(150)
             property var index: null
-            // as Playlist::rowAt tells of it
             property var row: ({ list: false, local: false, watched: false, removable: false, showLink: "", pageUrl: "" })
             readonly property int place: index && !index.parent.valid ? index.row : -1
             property int downloadState: -1
@@ -519,7 +502,6 @@ Item {
                 onTriggered: Ui.gotoPage(MainWindow.Downloads)
             }
             Action {
-                // the top of what comes next, right after the list that plays
                 readonly property int top: rowActions.place > sideBar.home ? sideBar.home + 1 : 0
                 property bool shown: rowActions.place >= 0 && rowActions.place !== sideBar.home && rowActions.place !== top
                 text: qsTr("Move to top")
@@ -674,7 +656,6 @@ Item {
                     width: del.hasChildren ? Ui.sp(18) : del.pictured ? Ui.sp(76) : 0
                     height: parent.height
                     anchors { left: parent.left; leftMargin: Ui.sp(9) + Ui.sp(16) * del.depth }
-                    // not dimmed where the theme's picture itself says it was seen
                     opacity: del.dim && !picture.skin?.draws ? 0.6 : 1
                     AppIcon {
                         anchors.verticalCenter: parent.verticalCenter

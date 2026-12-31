@@ -5,7 +5,6 @@ ShaderEffect {
     property real first: Ui.sp(14) + pitch - 1
     property real pitch: Ui.sp(24)
     property real margin: Ui.sp(28)
-    // sheet is the leaf itself, margin the room its shadow takes round it
     property Item sheet: parent
     readonly property real pad: 16
     readonly property real dark: Theme.night ? 1 : 0

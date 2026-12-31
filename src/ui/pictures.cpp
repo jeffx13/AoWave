@@ -75,7 +75,6 @@ private:
 
 QUrl addressIn(const QString &id) { return QUrl::fromEncoded(QByteArray::fromBase64(id.toLatin1(), QByteArray::Base64UrlEncoding)); }
 
-// image://local/<address>, read at once or on Qt's own thread, as the Image asks
 class LocalPictures : public QQuickImageProviderWithOptions {
 public:
     LocalPictures() : QQuickImageProviderWithOptions(Texture) {}
@@ -92,7 +91,7 @@ public:
     }
 };
 
-// image://glyph/<icon>/<colour>, whose shapes stay, as each is asked for in several colours
+// image://glyph/<icon>/<colour>, shapes stay, as each is asked for in several colours
 class Glyphs : public QQuickImageProvider {
 public:
     Glyphs() : QQuickImageProvider(Texture) {}
@@ -255,7 +254,6 @@ private:
     Loader *const m_loader;
 };
 
-// image://web/<address>
 class WebPictures : public QQuickImageProviderWithOptions {
 public:
     WebPictures() : QQuickImageProviderWithOptions(ImageResponse, ForceAsynchronousImageLoading) {
@@ -346,7 +344,6 @@ void Glyph::redraw() {
     polish();
 }
 
-// drawn once it is in sight, as many never are
 void Glyph::updatePolish() {
     if (!m_stale || !isVisible() || !window()) return;
     m_stale = false;

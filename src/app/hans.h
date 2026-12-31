@@ -8,7 +8,6 @@ inline constexpr char kFamily[] = "AoWave Round", kSimplifiedFamily[] = "AoWave 
 
 QString family(bool simplify);
 
-// Traditional characters as their Simplified forms
 QString fold(const QString &text);
 
 bool simplifying();

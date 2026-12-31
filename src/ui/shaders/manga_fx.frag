@@ -2,7 +2,6 @@
 #extension GL_GOOGLE_include_directive : enable
 #include "manga.glsl"
 
-// what the pen and the tone sheets put on a panel: focus lines, a screentone that thickens, or a burst
 layout(location = 0) in vec2 qt_TexCoord0;
 layout(location = 0) out vec4 fragColor;
 layout(std140, binding = 0) uniform buf {

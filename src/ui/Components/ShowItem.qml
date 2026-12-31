@@ -15,40 +15,31 @@ Item {
     property string badgeText: ""
     property int unseen: 0
     property bool done: false
-    // new since the app was last here
     property bool fresh: false
     property string origin: ""
     property string byline: ""
     property bool bylineLink: false
-    // the figure the list is sorted by, or a video's plays
     property string figureText: ""
     property string figureIcon: "play"
     property string uploadedText: ""
-    // how much of the show is watched, or -1 where that is not said
+    // -1 where that is not said
     property real progress: -1
     property bool named: true
-    // the lines a name may take: beside a note, one, as both share the room of two
     property int lines: under.said ? 1 : 2
     property bool selecting: false
     property bool selected: false
     property bool keyed: false
     property bool showPlayAction: true
     property bool showAddAction: true
-    // Ctrl and a click picks it, so a poke takes Alt there
     property bool picks: false
-    // on the poster, which alone takes a click
     readonly property bool hovered: hover.hovered && hover.point.position.y <= framed
-    // where the picture's frame ends
     readonly property real framed: Math.round(width * aspectRatio)
     readonly property Item foot: under
     readonly property Text words: label
-    // for a page whose cards are dragged
     readonly property MouseArea hand: area
-    // on its way, or asked for in vain
     readonly property bool waiting: picture.loading
     readonly property bool bare: !picture.ready && !picture.loading
 
-    // pressed long enough to go under
     property bool held: false
 
     signal imageClicked(var mouse)
@@ -154,7 +145,6 @@ Item {
                         width: Math.min(implicitWidth, author.visible ? line.room - author.width - line.spacing : line.room)
                         readonly property bool cut: truncated || text !== under.noted
                         readonly property real room: line.room - (author.visible ? Math.min(author.implicitWidth, line.room * 0.4) + line.spacing : 0)
-                        // beside a figure or a name, what would be cut stays in the tip, the date first
                         text: {
                             void Ui.noteMetrics.font
                             return [under.noted, card.badgeText].find(said => Ui.noteMetrics.advanceWidth(said) < room) ?? (figure.visible || author.visible ? "" : card.badgeText)
@@ -193,7 +183,6 @@ Item {
             onCanceled: card.held = false
         }
 
-        // built under the pointer alone, as most cards never need it
         Loader {
             id: handy
             property bool lasting: false

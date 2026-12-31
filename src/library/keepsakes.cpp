@@ -19,7 +19,6 @@ namespace {
 
 constexpr int kFrames = 80;
 constexpr int kFrameWidth = 960;
-// one untouched this long may as well be a new one
 constexpr int kForgottenDays = 30;
 
 bool run(QSqlQuery &query) {
@@ -40,7 +39,6 @@ QString framesDir() { return Settings::dataDir() + QStringLiteral("/cache/frames
 }
 
 Keepsakes::Keepsakes(Library &library, QObject *parent) : QObject(parent), m_library(library) {
-    // a copy read back or a show forgotten takes them along
     connect(&library, &Library::marksChanged, this, [this] {
         emit notesChanged();
         emit photosChanged();
@@ -187,9 +185,7 @@ void Keepsakes::countStickers() {
         QSqlQuery insert = prepared(m_library.database(), QStringLiteral("INSERT OR IGNORE INTO stickers (kind, why, earned_at) VALUES (?, ?, ?)"), {kind, text(why), at});
         if (::run(insert) && insert.numRowsAffected() > 0) fresh << insert.lastInsertId();
     }
-    // also what went with a show, or moved with it
     readStickers();
-    // the first count of a run announces none, as those were earned before it
     if (std::exchange(m_counted, true))
         for (const QVariant &one : std::as_const(m_stickers))
             if (fresh.contains(one.toMap().value("id"))) emit stickerEarned(one.toMap());
@@ -367,7 +363,7 @@ QString Keepsakes::frameFile(const QString &link) {
 QString Keepsakes::lastFrame(const QString &link) const {
     const QFileInfo file(frameFile(link));
     if (link.isEmpty() || !file.exists()) return {};
-    // another picture under the same name is to be read anew
+    // a replaced picture of the same name is loaded anew
     QUrl url = QUrl::fromLocalFile(file.filePath());
     url.setQuery(QString::number(file.lastModified().toSecsSinceEpoch()));
     return url.toString();

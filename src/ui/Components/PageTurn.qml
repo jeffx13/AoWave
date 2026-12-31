@@ -5,7 +5,7 @@ Item {
     id: turn
     property bool back: false
     property Item pages
-    // progress, 0 to 1
+    // 0 to 1
     property real k: 1
     readonly property bool going: wait.running || run.running
     readonly property alias still: old
@@ -13,7 +13,6 @@ Item {
     property Loader leaving: null
     visible: going
 
-    // false where nothing is to be seen of the page that goes
     function go(page, backwards) {
         run.stop()
         wait.stop()

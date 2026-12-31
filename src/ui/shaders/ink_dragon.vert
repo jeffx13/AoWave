@@ -1,6 +1,5 @@
 #version 440
 
-// the painting laid on a sheet bent in depth, head nearest and far coils behind
 layout(location = 0) in vec4 qt_Vertex;
 layout(location = 1) in vec2 qt_MultiTexCoord0;
 layout(location = 0) out vec2 at;
@@ -43,7 +42,6 @@ void main() {
     vec2 q = (p - anchor) * vec2(aspect, 1.0);
     float loose = 1.0 - lump(p, anchor, 0.16);
     q += vec2(sin(p.y * 9.0 - t * 3.2), 0.7 * sin(p.x * 8.0 - t * 2.7)) * 0.014 * loose;
-    // whiskers trail and swing, more toward their ends
     float out_ = smoothstep(0.07, 0.25, abs(p.x - anchor.x)) * (1.0 - smoothstep(0.5, 0.56, p.x));
     float row = (p.y - 0.305) / 0.035;
     q.y += sin(abs(p.x - anchor.x) * 24.0 - t * 7.0) * 0.035 * out_ * exp(-row * row);

@@ -2,7 +2,6 @@
 #extension GL_GOOGLE_include_directive : enable
 #include "manga.glsl"
 
-// a picture in colour under pencil lines or dots, and a splash that brings the colour back
 layout(location = 0) in vec2 qt_TexCoord0;
 layout(location = 0) out vec4 fragColor;
 layout(binding = 1) uniform sampler2D colour;
@@ -25,11 +24,8 @@ layout(std140, binding = 0) uniform buf {
     // flood is the splash's x, y and reach, then how light the panel is
     vec4 flood;
     float pitch;
-    // 1 where it stands in pencil
     float pencil;
-    // how much of the colour is there, over what lies under the panel
     float coloured;
-    // nothing but dots, for a show without a picture
     float blank;
 };
 

@@ -42,7 +42,7 @@
 
 namespace {
 
-// an opaque id, and changing it voids every stored secret
+// changing it voids every stored secret
 
 const char kEntropy[] = "aowave/token/v1";
 
@@ -209,7 +209,7 @@ QString Platform::languageOf(const QString &text) {
     bag.Size = sizeof(bag);
     if (!service || text.isEmpty()
         || FAILED(MappingRecognizeText(service, reinterpret_cast<LPCWSTR>(text.utf16()), DWORD(text.size()), 0, nullptr, &bag))) return {};
-    // a list, the likeliest first, each with a zero at its end
+    // a zero-separated list, the likeliest first
     const auto *names = bag.dwRangesCount > 0 ? static_cast<const wchar_t *>(bag.prgResultRanges[0].pData) : nullptr;
     const QString best = names ? QString::fromWCharArray(names) : QString();
     MappingFreePropertyBag(&bag);
@@ -352,7 +352,7 @@ bool Platform::replaceFile(const QString &from, const QString &to, QString *erro
 }
 
 bool Platform::runToEnd(QProcess &process, int ms, const std::function<bool()> &cancelled) {
-    // the app may end at once while it runs, and yt-dlp starts another of itself
+    // the app may end while it runs, and yt-dlp starts another of itself
     const std::shared_ptr<void> job = processJob(process.processId());
     const QDeadlineTimer limit(ms);
     while (!process.waitForFinished(100)) {
@@ -1055,7 +1055,6 @@ bool SingleInstance::handOff(const QString &argument) {
     QDeadlineTimer deadline(confirmMs);
     for (;;) {
         Sent sent = send(argument, 500);
-        // a pipe that exists but did not answer has a busy first copy
         if (sent == Sent::NotAnswered) sent = send(argument, 5000);
         if (sent == Sent::Done) return true;
         // a quitting copy's wait counts from when its pipe was last there
@@ -1083,7 +1082,6 @@ SingleInstance::Sent SingleInstance::send(const QString &argument, int connectMs
         const DWORD error = GetLastError();
         return error == ERROR_PIPE_BUSY || error == ERROR_SEM_TIMEOUT ? Sent::NotAnswered : Sent::NoOwner;
     }
-    // so the running copy may come to the front
     AllowSetForegroundWindow(ASFW_ANY);
     const QByteArray line = argument.toUtf8() + '\n';
     // the pipe holds nothing, so the write ends once the owner reads the line or closes the pipe
@@ -1102,7 +1100,7 @@ void SingleInstance::holdLaunches(bool on) {
 bool SingleInstance::listen() {
     claim(0);
     s_listening = this;
-    // one that died while busy left it set for the launches still waiting
+    // a copy that died while busy left it set for launches still waiting
     holdLaunches(false);
     if (m_server.listen(m_name)) return true;
     QLocalServer::removeServer(m_name);

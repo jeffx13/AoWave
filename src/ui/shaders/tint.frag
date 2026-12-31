@@ -1,6 +1,5 @@
 #version 440
 
-// a picture's shape in one colour
 layout(location = 0) in vec2 qt_TexCoord0;
 layout(location = 0) out vec4 fragColor;
 layout(binding = 1) uniform sampler2D shape;

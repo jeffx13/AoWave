@@ -5,7 +5,7 @@ import App
 Skin {
     id: look
     required property var control
-    // a page is an episode's length, or a round share of it where that would be too thin or thick
+    // 1440 s is an episode's length, doubled or halved where a page is too thin or thick
     readonly property real page: {
         let one = control.peak > 0 ? plot.height * 1440 / control.peak : Ui.sp(28)
         while (one > 0 && one < Ui.sp(11)) one *= 2

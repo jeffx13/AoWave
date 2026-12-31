@@ -8,9 +8,7 @@ Item {
     property alias size: picture.size
     property alias dark: picture.dark
     readonly property alias art: picture
-    // off the page and carried by the pointer
     property bool off: false
-    // gone from here, leaving only its mark
     property bool gone: false
     property bool enabled_: true
     // degrees it lies askew, undone when the drag is read

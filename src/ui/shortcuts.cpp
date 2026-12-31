@@ -22,7 +22,6 @@ bool clash(QLatin1String a, QLatin1String b) {
 }
 
 Shortcuts::Shortcuts(QObject *parent) : QObject(parent) {
-    // where its keys work, the card Settings lists it on, and its keys at first
     m_actions = {
         {"playPause", "player", "playback", {"Space", "Clear"}},
         {"seekBack", "player", "playback", {"Left", "Z"}},
@@ -121,7 +120,7 @@ Shortcuts::Shortcuts(QObject *parent) : QObject(parent) {
 // saved keys stand, an empty list meaning none; others get defaults no saved key holds
 void Shortcuts::load() {
     m_keys.clear();
-    QHash<QString, QList<QLatin1String>> taken;  // a key's holders' groups
+    QHash<QString, QList<QLatin1String>> taken;
     const auto take = [&taken](const QString &key, QLatin1String group) {
         const QList<QLatin1String> holders = taken.value(key);
         if (std::any_of(holders.begin(), holders.end(), [group](QLatin1String held) { return clash(held, group); }))
@@ -132,7 +131,6 @@ void Shortcuts::load() {
     for (const Action &action : std::as_const(m_actions)) {
         const QVariant saved = Settings::instance().value(kGroup + QLatin1String(action.id));
         if (!saved.isValid()) continue;
-        // normalised like key presses; a key hand-saved for two actions stays with the first
         QStringList keys;
         for (const QString &key : saved.toStringList())
             if (const QString read = normalized(key); !read.isEmpty() && take(read, QLatin1String(action.group))) keys << read;
@@ -205,14 +203,12 @@ void Shortcuts::restore(const QVariantMap &bindings) {
     emit changed();
 }
 
-// its defaults come back from whichever action holds them by now
 void Shortcuts::reset(const QString &action) {
     const auto own = std::ranges::find_if(m_actions, [&](const Action &known) { return action == QLatin1String(known.id); });
     if (own == m_actions.cend()) return;
     const QHash<QString, QStringList> before = m_keys;
     for (const QString &key : own->defaults) takeKey(action, key);
     Settings::instance().remove(kGroup + action);
-    // an action this leaves without any key gets its own defaults back too
     for (const Action &other : std::as_const(m_actions))
         if (const QString id = QLatin1String(other.id); m_keys.value(id).isEmpty() && !before.value(id).isEmpty())
             Settings::instance().remove(kGroup + id);

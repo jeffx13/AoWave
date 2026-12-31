@@ -1,6 +1,5 @@
 #version 440
 
-// one picture turning into another; what both have alike stays as it is
 layout(location = 0) in vec2 qt_TexCoord0;
 layout(location = 0) out vec4 fragColor;
 layout(binding = 1) uniform sampler2D before;

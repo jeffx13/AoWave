@@ -26,7 +26,6 @@ Skin {
         }
         for (const key in shoal) {
             const carp = shoal[key]
-            // nothing swims or leaps then, so each stands where it is and goes at once
             if (Theme.reduceMotion) {
                 if (here[key]) carp.k = carp.goal
                 else delete shoal[key]
@@ -51,7 +50,6 @@ Skin {
         property real last: -1
         // [key, x, y, size] of where each was last painted, for the pointer
         property var spots: []
-        // without downloads one swims where it looks best
         property real climbed: look.share < 0 ? 0.62 : look.share
         Behavior on climbed { NumberAnimation { duration: Theme.dur(900); easing.type: Easing.InOutQuad } }
         onClimbedChanged: repaint()

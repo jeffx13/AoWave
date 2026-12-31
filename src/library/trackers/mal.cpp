@@ -53,7 +53,6 @@ void Mal::authenticate() {
             const auto response = client.post(QStringLiteral("https://myanimelist.net/v1/oauth2/token"), form);
             const Grant grant = grantOf(response.toJsonObject());
             if (grant.token.isEmpty()) {
-                // a refusal's reason comes in the error body
                 const QJsonObject error = QJsonDocument::fromJson(response.errorBody.toUtf8()).object();
                 const QString why = error.value("message").toString(error.value("error").toString());
                 QMetaObject::invokeMethod(this, [this, why, status = response.code]() {

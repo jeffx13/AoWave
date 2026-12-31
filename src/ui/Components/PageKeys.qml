@@ -3,7 +3,6 @@ import QtQuick.Controls
 
 QtObject {
     required property Flickable flick
-    // height of what lies over the page's head
     property real covered: 0
 
     function scrollTo(y) {

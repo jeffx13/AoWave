@@ -264,7 +264,6 @@ GridLayout {
         readonly property var scoreScale: features.scale ?? ({ max: 10, decimals: 0 })
         readonly property int mult: Math.pow(10, scoreScale.decimals ?? 0)
 
-        // its entries, in the order their episodes come; the picked one is shown, else the one the user is in
         property var seasons: []
         property string picked: ""
         readonly property var season: seasons.find(one => one.remoteId === picked) ?? seasons.find(one => one.now) ?? null
@@ -276,29 +275,23 @@ GridLayout {
         readonly property int unfinished: { void seasons; void panel.place; return App.links.unfinished(panel.showLink, service) }
         property bool linking: false
         property bool searching: false
-        // the search is for one more entry
         property bool adding: false
         property bool typedSearch: false
         property bool busy: false
         property var results: []
         property string query: ""
-        // the entry shown or asked for, and the one being linked
         property string asked: ""
         property string wanted: ""
         property var entry: ({ valid: false })
         property var draft: ({})
-        // the draft before typing, as loaded or saved plus what the panel filled in
         property var untyped: ({})
         property string note: ""
         readonly property bool shown: entry.valid && !searching
-        // its fields have their room while it loads
         readonly property bool roomy: shown || (linked && !searching && busy)
         off: !linked && !searching
         readonly property bool typed: shown && Object.keys(draft).some(key => draft[key] !== untyped[key])
-        // what the entry calls the last episode watched, or its own last where a later one was begun
         readonly property int reached: { void panel.place; void seasons; return entry.valid ? App.links.numberIn(panel.showLink, entry, service) : 0 }
         readonly property int ahead: !entry.valid || !entry.onList || entry.status === (features.statuses ?? [])[2] || reached <= (entry.progress ?? 0) ? 0 : reached
-        // past its end, so another season's
         readonly property bool beyond: (entry.total ?? 0) > 0 && reached > entry.total
 
         Layout.fillWidth: true
@@ -319,13 +312,11 @@ GridLayout {
             queryField.text = panel.searchTitle
             read()
         }
-        // what is linked, and the entry shown where that is another one now
         function read() {
             seasons = panel.showLink === "" ? [] : App.links.rows(panel.showLink, service)
             linking = App.links.busy(panel.showLink, service)
             if (wanted !== "") {
                 if (seasons.some(one => one.remoteId === wanted)) picked = asked = wanted
-                // it goes with an Undo or Unlink
                 else if (!linking) { wanted = ""; busy = false; note = "" }
                 if (wanted !== "") return
             }
@@ -408,7 +399,7 @@ GridLayout {
                 sec.busy = false
                 sec.results = results.filter(one => !sec.seasons.some(has => has.remoteId === one.remoteId && (sec.adding || has.remoteId !== sec.remoteId)))
                 sec.note = error !== "" ? error : sec.results.length === 0 ? qsTr("No matches.") : ""
-                // the only one of the show's own name needs no choice, but Change begins with a search of its own
+                // the only same-titled result needs no choice, but Change starts with a search of its own
                 const found = App.trackers.sameTitle(panel.searchTitle, results).filter(at => !sec.seasons.some(one => one.remoteId === results[at].remoteId))
                 if (found.length === 1 && !sec.adding && (!sec.linked || sec.typedSearch)) sec.link(results[found[0]].remoteId)
             }
@@ -436,7 +427,6 @@ GridLayout {
             function onPushFinished(tracker, link, ok, error, saved, automatic) {
                 if (tracker !== sec.service || link !== panel.showLink) return
                 if (saved.remoteId !== sec.asked) {
-                    // of the seasons before
                     if (!ok && !automatic) sec.note = error !== "" ? error : qsTr("Could not save.")
                     return
                 }
@@ -509,7 +499,6 @@ GridLayout {
 
             SeasonList { id: list; Layout.fillWidth: true; visible: sec.roomy && (sec.seasons.length > 1 || sec.missing > 0 || (sec.season?.from ?? 1) > 1 || (sec.season?.total ?? 1) === 0 && !sec.whole); of: sec }
 
-            // its row stays with the entry, so the card keeps its height as it syncs
             RowLayout {
                 Layout.fillWidth: true
                 Layout.preferredHeight: Ui.controlHeight
@@ -617,7 +606,7 @@ GridLayout {
                         value: Math.round((sec.draft.score ?? 0) * sec.mult)
                         textFromValue: (v) => (v / sec.mult).toFixed(sec.scoreScale.decimals ?? 0)
                         valueFromText: (t) => Math.round(parseFloat(t) * sec.mult)
-                        // the style's IntValidator would refuse 7.5; scores are typed in their own units
+                        // an IntValidator would refuse 7.5, and scores are typed in their own units
                         validator: DoubleValidator {
                             locale: "C"
                             bottom: 0

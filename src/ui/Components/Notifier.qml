@@ -26,15 +26,11 @@ AppPopup {
         away = 0
         if (folded) held = folded = false
     }
-    // errors that came in picture-in-picture, shown once the window is back
     property bool held: false
-    // folded away by the bell, as a theme's frame may do to a short one after folds ms
     property bool folded: false
     readonly property bool folds: frame.folds > 0
-    // what the small player takes of the corner, and what a note there takes with it
     property real lift: 0
     readonly property real footRoom: frame.place === "corner" && visible ? lift + height + Ui.sp(24) : 0
-    // the middle of the button it goes to
     property point home
     property real away: 0
     SequentialAnimation {
@@ -80,7 +76,6 @@ AppPopup {
         held = false
         open()
     }
-    // a theme that shows something torn mends it first
     property bool mending: false
     property string retries: ""
     Connections {
@@ -115,13 +110,10 @@ AppPopup {
 
     readonly property SlipFrame frame: (ground as Skinned)?.skin?.frame ?? unread
     SlipFrame { id: unread; width: 452 }
-    // where the pages begin beside the side bar, for a theme that takes the whole page
     property real pageLeft: 0
     readonly property bool whole: frame.place === "page"
     readonly property bool small: frame.small
-    // how far it has taken the place of the page
     readonly property real instead: whole && visible ? opacity : 0
-    // the page stays in use while one that folds itself up is there
     modal: !folds
     closePolicy: folds ? Popup.CloseOnEscape : Popup.CloseOnEscape | Popup.CloseOnPressOutside
     dim: frame.veil
@@ -149,13 +141,10 @@ AppPopup {
         id: ground
         readonly property bool wide: notifier.detail !== "" || notifier.said.length > 240
         readonly property real space: notifier.parent ? notifier.parent.height / Ui.sp(1000) * 1000 : 900
-        // the page's width, for a theme that takes all of it
         readonly property real across: notifier.parent ? (notifier.parent.width - notifier.pageLeft) / Ui.sp(1000) * 1000 : 1380
         readonly property url cover: notifier.cover
         readonly property bool mending: notifier.mending
-        // how high the words and buttons are
         readonly property real taken: column.implicitHeight
-        // how wide its buttons are, before scaling
         readonly property real tools: buttons.implicitWidth / Ui.sp(1000) * 1000
         Place.over: Ui.film
         part: "Trouble"

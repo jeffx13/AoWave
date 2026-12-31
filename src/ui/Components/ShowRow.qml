@@ -12,7 +12,6 @@ ListRow {
     property var facts: []
     property int libraryType: -1
     property real progress: -1
-    // its site is gone
     property bool missing: false
     property bool selecting: false
     readonly property MouseArea hand: area
@@ -21,7 +20,6 @@ ListRow {
     signal clicked(var mouse)
     signal ticked()
 
-    // in a theme without lines between rows a finished one has a tick by its words instead
     readonly property bool ticks: Theme.look.plainRows && progress >= 1 && line !== ""
     lined: !Theme.look.plainRows
 
@@ -85,7 +83,6 @@ ListRow {
                 }
                 AppIcon {
                     visible: row.libraryType >= 0
-                    // a wrapped title takes the whole width, however short its lines
                     transform: Translate { x: Math.min(0, Math.ceil(titleText.contentWidth) - titleText.width) }
                     name: Ui.libraryTypeIcons[row.libraryType] ?? "library"
                     size: Ui.sp(15)

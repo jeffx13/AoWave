@@ -33,13 +33,13 @@ public:
         bool titled = false;
         qint64 aired = 0;
         double episodeProgress = 0;
-        double duration = 0;          // its length in seconds; 0 when not yet seen
+        double duration = 0;          // in seconds, 0 when not yet seen
         // notStarted, resume, next, caughtUp (an airing show with all of it watched) or finished
         QString watchState;
         QString kind;                 // show, video or local
-        int libraryType = -1;         // its library list, -1 when not in the library
-        QString still;                // the episode's own picture, where the site has one
-        int season = 0;               // of the episode, 0 where the site counts none
+        int libraryType = -1;         // -1 when not in the library
+        QString still;
+        int season = 0;               // 0 where the site counts none
         bool operator==(const Row &) const = default;
     };
 
@@ -106,7 +106,6 @@ public:
         endFilterChange(QSortFilterProxyModel::Direction::Rows);
         emit kindChanged();
     }
-    // where each row stands within its day, for a list with a day's rows side by side
     Q_INVOKABLE QList<int> places() const {
         QList<int> out;
         QString last;
@@ -142,8 +141,7 @@ private:
 struct EpisodeCount {
     QString link;
     int total = -1;     // the main ones, -1 where the site was not asked; 0 is an answer
-    int extras = -1;    // - -1 without the list, and newest is then empty
-    // the last main one, or its label where it has one
+    int extras = -1;    // -1 without the list, newest then empty
     int newestSeason = 0;
     float newestNumber = -1;
     QString label, extraLabel;
@@ -199,10 +197,8 @@ class Library : public QAbstractListModel
     Q_PROPERTY(int libraryType READ displayLibraryType WRITE setDisplayLibraryType NOTIFY libraryTypeChanged)
     Q_PROPERTY(HistoryModel *historyModel READ historyModel CONSTANT)
     Q_PROPERTY(HistoryFilter *historyView READ historyView CONSTANT)
-    // History's rows of up to four shows with something left to watch, for Browse's top
     Q_PROPERTY(QVariantList ongoing READ ongoing NOTIFY ongoingChanged)
     Q_PROPERTY(int displayedCount READ rowCount NOTIFY displayedCountChanged)
-    // episodes left to watch of the shows listed, as far as their sites count them
     Q_PROPERTY(int displayedUnwatched READ displayedUnwatched NOTIFY displayedUnwatchedChanged)
     Q_PROPERTY(bool searchAllLists READ searchAllLists WRITE setSearchAllLists NOTIFY searchAllListsChanged)
     Q_PROPERTY(bool busy READ busy NOTIFY busyChanged)
@@ -226,7 +222,6 @@ public:
     LibraryEntry entryAt(int index) const;
     Q_INVOKABLE LibraryEntry entryForLink(const QString &link) const;
 
-    // keepProgress false when the place moves to another episode than the one it was on
     bool migrate(const QString &oldLink, const QString &newLink, const QString &title,
                  const QString &cover, const QString &provider, int showType,
                  int lastWatchedIndex, int totalEpisodes, bool keepProgress = true, const PlaylistItem *list = nullptr);
@@ -236,22 +231,18 @@ public:
     QVariantList ongoing() const;
     Q_INVOKABLE QVariantList clearHistory();
     Q_INVOKABLE QVariantList removeFromHistory(const QStringList &links);
-    // delete rows rather than hide them; ids are links or paths, before is seconds, neither is all
+    // ids are links or paths, before is in seconds, with neither all are dropped
     QVariantMap dropHistory(const QStringList &ids = {}, qint64 before = 0);
     QVariantMap dropWatchTime(const QStringList &links = {}, const QString &beforeDay = {});
-    // a show's place, marks, History and statistics; its list and tracker links stay
     QVariantMap dropShow(const QString &asked);
     void putBack(const QVariantMap &dropped);
-    // after the store was written from outside
     void rereadAll();
     QString titleOf(const QString &link) const;
-    // without a mark only what names the episode is written; the link it goes by, empty when it failed
+    // returns the link the episode goes by, empty when it failed
     QString saveEpisode(const QString &show, int row, std::optional<double> mark, double seconds = 0, const PlaylistItem *item = nullptr,
                         const QString &known = {});
-    // fills in what the store lacks of a show something is kept about
     void nameShow(const QString &link, const QString &title, const QString &provider = {}, const QString &cover = {}, int type = 0);
     int historyLimit() const;
-    // drops the shows past the new limit and returns their rows for Undo
     Q_INVOKABLE QVariantList setHistoryLimit(int limit);
 
     struct SyncState {
@@ -259,27 +250,24 @@ public:
         double pushedPos = 0;
         bool   valid = false;
     };
-    // one of a show's entries on a tracker, and what its site said of it last
     struct TrackerRow {
         QString remoteId, title, status;
-        // its first episode, by the show's own count through all seasons
+        // counted through all the show's seasons
         int begins = 1;
         int progress = 0, total = 0;
         double score = 0;
         // the tracker the link came from, empty for one found by name or picked by hand
         QString via;
         QString malId;
-        // what was linked by itself beside it was taken back, so nothing is again
+        // an automatic link beside it was taken back, so none is made again
         bool alone = false;
         // 0 while the site was not asked yet
         qint64 readAt = 0;
-        // its last episode, 0 while nobody knows how many it has
         int ends() const { return total > 0 ? begins + total - 1 : 0; }
         bool operator==(const TrackerRow &) const = default;
     };
-    // of a finished download, 0 where its site tells no seasons apart
+    // 0 where the site tells no seasons apart
     int downloadedSeason(const QString &showLink, const QString &episodeLink) const;
-    // in the order they begin; empty too for a show unlinked by hand
     QList<TrackerRow> trackerRows(const QString &showLink, const QString &service) const;
     bool trackerUnlinked(const QString &showLink, const QString &service) const;
     void setTrackerRows(const QString &showLink, const QString &service, const QList<TrackerRow> &rows, bool unlinked = false);
@@ -302,12 +290,10 @@ public:
 
     void recordHistory(const QString &link, int playedIndex, const QString &playedTitle = {});
 
-    // ended as ShowData::ended() gives it
     void cacheHistoryMeta(const QString &link, const QString &title, const QString &cover,
                           const QString &provider, int total, int type = 0, int ended = -1);
 
     LibraryEntry historyEntry(const QString &link) const;
-    // the library's entry, else History's, with the loaded list's cover for a show not played yet
     Q_INVOKABLE LibraryEntry savedEntry(const QString &asked) const {
         const QString link = rowLink(asked);
         LibraryEntry entry = entryForLink(link);
@@ -316,7 +302,6 @@ public:
         return entry;
     }
 
-    // ShowData::ShowType, also of a show only the player knows
     int showType(const QString &link) const {
         const int type = savedEntry(link).showType;
         return type ? type : m_historyMeta.value(rowLink(link)).type;
@@ -328,36 +313,29 @@ public:
     void restoreEpisodeProgress(const QSharedPointer<PlaylistItem> &playlist);
     // from 0 to 1, or -1 where it was never watched
     double episodeProgress(const QString &showLink, const QString &episodeLink, int index) const;
-    // as PlaylistItem::mark gives it, below zero for one that does not count
     double storedMark(const QString &showLink, const QString &episodeLink, int index) const;
-    // for a show with no open list; onward lets the place follow; false if the link is unknown
     bool markOne(const QString &link, int row, bool extra, bool watched, bool onward);
     // only lists the show links to check; empty checks all
     Q_INVOKABLE void refreshAllUnwatched(const QStringList &only = {});
     void fetchEpisodeCount(const QString &link, const QString &providerName, int libraryType);
     bool busy() const { return m_busy; }
     void updateLocalProgress(const QString &path, const QString &folder, double mark, double duration = 0);
-    // skips the playing file unless it has reached the mark again
     Q_INVOKABLE QVariantList watchedFilesUnder(const QString &folder, const QString &playing = {}) const;
     // days counts back from today, 0 is all time
     Q_INVOKABLE QVariantMap watchStats(int days) const;
-    // empty until all is watched; seen holds when each row was watched
     Q_INVOKABLE QVariantMap finishedShow(const QString &link) const;
     void addWatchTime(const QString &link, double seconds, double content, double skipped);
-    // quiet leaves out the warning about files still in use
     Q_INVOKABLE int trashFiles(const QStringList &paths, bool quiet = false);
     void forgetLocalProgress(const QStringList &paths);
 
     Q_INVOKABLE bool add(const ShowData &show, int libraryType);
     QVariantList remove(const QString &link);
-    // one write and one signal for all of them
     Q_INVOKABLE QVariantList remove(const QStringList &links);
     Q_INVOKABLE int indexOf(const QString &link) const;
     Q_INVOKABLE void restoreRows(const QString &table, const QVariantList &rows);
-    // for a range mark's Undo to put back exactly
     Q_INVOKABLE QVariantMap placeOf(const QString &link) const;
     Q_INVOKABLE void restorePlace(const QString &link, const QVariantMap &place);
-    // within the show's own list, whichever is open, so an Undo still finds it
+    // to is a position in the show's own list, whichever list is open
     Q_INVOKABLE void move(const QString &link, int to);
     QVariantList changeLibraryType(const QString &link, int newLibraryType);
     Q_INVOKABLE QVariantList changeLibraryType(const QStringList &links, int newLibraryType);
@@ -367,11 +345,9 @@ public:
     }
 
     Q_INVOKABLE void updateProgress(const QString &link, int lastWatchedIndex, double progress, double duration = 0);
-    // extra is told here for a download whose show's list is not loaded
     void updatePlayedProgress(const QString &link, int index, double progress, double duration = 0, bool extra = false);
     // below zero for one unmarked before the place (PlaylistItem::mark)
     Q_INVOKABLE void markEpisodes(const QString &link, const QVariantList &indices, double progress);
-    // undoes what passedOver told, so each is unwatched again where it was left
     Q_INVOKABLE void unmarkPassedOver(const QString &link, const QVariantList &rows);
     void updateShowCover(const QString &link, const QString &cover);
     void updateShowType(const QString &link, int type);
@@ -379,7 +355,6 @@ public:
     void raiseEpisodeCount(const QString &link, int total, const PlaylistItem *list = nullptr);
 
     Q_INVOKABLE void fetchUnwatchedEpisodes(int libraryType, bool force = false);
-    // news tells of what came on, which a show's first count is not
     void applyEpisodeCounts(const QList<EpisodeCount> &counts, bool news = true);
     void applyAiringTimes(const QList<QPair<QString, qint64>> &times);
     Q_INVOKABLE QVariantList airingSchedule() const;
@@ -390,21 +365,18 @@ public:
     Q_INVOKABLE QVariantList findShows(const QString &text, int limit = 5) const;
 
     Q_INVOKABLE QVariantList notifications() const;
-    // the shows whose new episodes the bell tells of and that were not played since
     Q_INVOKABLE QStringList freshShows() const;
     Q_INVOKABLE void markNotificationsSeen();
-    // the rows it cleared, for restoreNotifications
     Q_INVOKABLE QVariantList clearNotifications(qint64 upToId = -1);
     Q_INVOKABLE void restoreNotifications(const QVariantList &rows);
     Q_INVOKABLE void removeNotification(qint64 id);
-    // keeps a toast that never got on screen; returns the new id, -1 when that failed
+    // returns the new id, -1 when that failed
     Q_INVOKABLE qint64 addMessage(const QString &header, const QString &message) {
         return addNotification(QStringLiteral("message"), header, message, {});
     }
     qint64 addNotification(const QString &kind, const QString &title, const QString &message,
                            const QString &link, const QString &provider = {});
     void notifyTrackerFailure(const QString &tracker, const QString &showLink, int episode, const QString &error);
-    // the downloads of a show share one line until it is read; show is empty for a pasted link's
     void notifyDownloaded(const QString &path, const QString &title, const QString &show);
     void rereadLists(const QStringList &shows);
     int unseenNotifications() const;
@@ -415,22 +387,19 @@ public:
     QVariant data(const QModelIndex &index, int role = Qt::DisplayRole) const override;
     QHash<int, QByteArray> roleNames() const override;
 
-    // for MangayomiSync, which writes on this connection and then reloads what is shown
     QSqlDatabase database() const { return m_db; }
     void reloadFromStore();
     void reloadHistory();
     QSharedPointer<PlaylistItem> openList(const QString &show) const { return m_lists.value(show).toStrongRef(); }
 
 signals:
-    // marks and History, which libraryChanged leaves out
     void marksChanged();
     void listReread(const QString &show);
-    // a show's list is about to take its saved marks, so a sync can place what waited for it
+    // emitted before a list takes its saved marks, so a sync can place what waited
     void progressRestoring(const QSharedPointer<PlaylistItem> &playlist);
     void downloadsRelinked(const QString &showLink);
     void fetchedAllEpCounts();
     void newEpisodesFound(const QVariantList &shows);
-    // the ones before an episode jumped to, once it is watched and they count as well
     void passedOver(const QString &link, const QVariantList &rows);
     void libraryTypeChanged();
     void libraryChanged();
@@ -452,7 +421,7 @@ private:
     bool finishDrop(QVariantMap &dropped, bool ok);
     void reread(const QVariantMap &rows);
     struct Arrived { qint64 id = -1; int files = 0; };
-    QHash<QString, Arrived> m_arrived;  // the bell's lines on downloads since the start, by folder
+    QHash<QString, Arrived> m_arrived;
     QString rowLink(const QString &link) const;
     QVariantList removeRow(const QString &link);
     QVariantList inOneGo(const QStringList &links, const std::function<QVariantList(const QString &)> &change);
@@ -488,13 +457,9 @@ private:
 
     struct HistoryMeta { QString title, cover, provider; int total = 0; int type = 0; int ended = -1; };
     QHash<QString, HistoryMeta> m_historyMeta;
-    // the show link and row last counted as finished, until an episode starts again
     QString m_finishCounted;
-    // the show links and rows played below the watched mark since an episode last started
     QSet<QString> m_playedBelow;
-    // the lists restored last, which name the episode a row-keyed write is about
     QHash<QString, QWeakPointer<PlaylistItem>> m_lists;
-    // a removed show's place saved while its Undo waits, as updateProgress binds it
     QSharedPointer<PlaylistItem> episodeAt(const QString &showLink, int row) const;
     QString episodeLinkAt(const QString &show, int row) const;
     std::optional<double> markOf(const QString &showLink, const QString &episodeLink, int index) const;

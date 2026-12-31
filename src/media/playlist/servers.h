@@ -91,7 +91,7 @@ public:
     // Holed plays, with pieces missing all over
     enum class Playability { Playable, Holed, Broken, Unknown };
 
-    // Background is for downloads and prefetches, which never keep an episode being opened waiting
+    // Background for downloads and prefetches, which never delay an episode being opened
     enum Priority { Background, Foreground };
     static bool waitForProbes(const QDeadlineTimer &deadline);
 

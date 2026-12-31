@@ -11,7 +11,6 @@ Skin {
         source: visible ? "qrc:/App/resources/themes/wave/seigaiha.svg" : ""
         fillMode: Image.Tile
     }
-    // it stays under a cover that comes up out of it
     Loader {
         id: sea
         anchors.fill: parent

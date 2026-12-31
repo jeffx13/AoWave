@@ -18,7 +18,6 @@ Skin {
     property real opened: 0
     property real shaken: 0
     property var slips: []
-    // the glass grows with the window
     onFChanged: Qt.callLater(show)
 
     function wall(y) {
@@ -28,7 +27,6 @@ Skin {
             if (y <= all[i][0]) return all[i - 1][1] + (all[i][1] - all[i - 1][1]) * (y - all[i - 1][0]) / (all[i][0] - all[i - 1][0])
         return all[all.length - 1][1]
     }
-    // one step in the picture's pixels, returns how much the slips still move
     function step(dt) {
         const all = slips, floor_ = 836 - r
         let moving = 0

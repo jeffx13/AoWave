@@ -36,7 +36,7 @@ Skin {
             }
             return find(look.control, 3)
         }
-        // asked again as anything between the two moves
+        // the void reads ask again as anything between the two moves
         readonly property point at: {
             void look.width
             for (let one = print_; one && one !== look.control; one = one.parent) { void one.x; void one.y }

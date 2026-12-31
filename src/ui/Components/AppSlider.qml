@@ -7,10 +7,8 @@ Slider {
 
     property int   decimals: 0
     property string unitSuffix: ""
-    // said at the end instead of the number
     property string endText: ""
     property bool plain: false
-    // whether its value stands over the knob
     property bool told: pressed || visualFocus
     function textOf(v) {
         return endText !== "" && v >= to ? endText : (decimals > 0 ? Number(v).toFixed(decimals) : Math.round(v)) + unitSuffix

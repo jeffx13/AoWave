@@ -92,7 +92,7 @@ Skin {
             Picture {
                 id: blade
                 required property var modelData
-                // the point of the blades that bites lies on the line
+                // 0.74 puts the point where the blades bite on the line
                 x: -width / 2
                 y: -height * 0.74
                 height: scissors.long

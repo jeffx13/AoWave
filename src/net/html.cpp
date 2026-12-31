@@ -113,9 +113,7 @@ QString Html::decoded(const QString &text) {
         from = match.capturedEnd();
     }
     out += QStringView(text).mid(from);
-    // a character the site cut in half, and what draws nothing
     static const QRegularExpression unseen(QStringLiteral("[\\x00-\\x08\\x0e-\\x1f\\x7f-\\x9f\\x{200b}\\x{feff}\\x{fffd}]"));
-    // a no-break space would hold a long line together
     return out.remove(unseen).replace(QChar::Nbsp, QLatin1Char(' '));
 }
 

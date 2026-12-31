@@ -2,7 +2,6 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
-// a question with Cancel and one action; without an action, only something to read and Close
 AppPopup {
     id: dialog
 

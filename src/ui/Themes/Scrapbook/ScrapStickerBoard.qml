@@ -6,9 +6,7 @@ import "scenes.js" as Scenes
 Item {
     id: board
     required property Playground ground
-    // the sticker sheet while open, which takes back what is let go over it
     property Item sheet: null
-    // History's two views hold their own stickers, and each show's page its own
     property bool statistics: Scenes.kept.statistics
     readonly property string page: ground.page === "history" && statistics ? "statistics"
                                    : ground.page === "details" && App.show.link ? "details " + App.show.link : ground.page
@@ -62,7 +60,6 @@ Item {
         const l = x - w * 0.4, r = x + w * 0.4, t = y - h * 0.4, d = y + h * 0.4
         return !taken.some(one => l < one[2] && r > one[0] && t < one[3] && d > one[1])
     }
-    // the nearest place to (x, y) where one of that size covers nothing, or null
     function spot(x, y, w, h) {
         x = Math.max(w / 2, Math.min(width - w / 2, x))
         y = Math.max(h / 2, Math.min(height - h / 2, y))
@@ -122,7 +119,7 @@ Item {
     Connections { target: Ui; function onScrolledChanged() { rest.restart() } }
     // a page's own tabs change what lies there without a change of page
     Connections { target: board.Window.window; function onActiveFocusItemChanged() { rest.restart() } }
-    // surveys once the page is still, and again for covers that arrive late
+    // the second survey catches covers that arrive late
     Timer { id: rest; interval: 180; onTriggered: { board.survey(); ++board.settled; again.restart() } }
     Timer { id: again; interval: 900; onTriggered: { board.survey(); ++board.settled } }
 
@@ -133,7 +130,6 @@ Item {
             required property var modelData
             readonly property real middleX: modelData.x * board.width
             readonly property real middleY: modelData.y * board.height - Ui.scrolled
-            // aside is how far it gives way to the page, tucked means there is no room at all
             property point aside: Qt.point(0, 0)
             property bool tucked: true
             function look() {

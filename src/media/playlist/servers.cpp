@@ -444,7 +444,6 @@ Playability ServerSelector::playability(Client *client, Source &playItem, Priori
     return verdict;
 }
 
-// a broken video gives way to its source's next one before the server does
 Playability ServerSelector::bestPlayable(Client *client, Source &playItem, int maxHeight, const QString &server, Priority priority) {
     playItem.sortTracks(maxHeight);
     Playability verdict = playability(client, playItem, priority);
@@ -459,7 +458,7 @@ Playability ServerSelector::bestPlayable(Client *client, Source &playItem, int m
 
 void ServerSelector::forget(const Source &playItem) {
     if (playItem.videos.isEmpty()) return;
-    // the probe adds clearance headers to the Source it checks, so every verdict for the URL goes
+    // the probe adds clearance headers to the Source, so every verdict for the URL goes
     const QString url = playItem.videos.first().url.toString();
     std::lock_guard<std::mutex> lock(g_verdictMutex);
     g_verdicts.removeIf([&url](const std::pair<const QString &, SharedVerdict &> &verdict) {
@@ -597,7 +596,6 @@ ServerSelector::Result ServerSelector::findWorkingServer(Client *client, Provide
         {
             std::unique_lock<std::mutex> lock(resultMutex);
             const int total = int(jobs.size());
-            // the preferred server gets 1.5 s past the first playable fallback
             std::optional<std::chrono::steady_clock::time_point> graceEnds;
             while (chosen < 0 && finished < total) {
                 if (fallback >= 0 && !preferredPending) { accept(fallback, std::move(fallbackSource)); break; }

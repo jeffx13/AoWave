@@ -11,7 +11,6 @@ Item {
     onVisibleChanged: if (visible) Qt.callLater(root.showPicked)
     Component.onCompleted: Qt.callLater(root.showPicked)
 
-    // all of a list, since the page around it scrolls
     component Picks: ListView {
         id: picks
         property string none: ""
@@ -67,7 +66,6 @@ Item {
         }
         PanelCard {
             column: 1
-            // the servers are then those of an episode that did not open
             visible: !App.playlist.failedHasServers
             title: qsTr("Quality")
             icon: "image"

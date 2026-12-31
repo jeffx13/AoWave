@@ -55,7 +55,7 @@ Skin {
         falling.start()
     }
     function land() {
-        // not before, as the last slip is still fading while the next is begun
+        // drawn only here, as the last slip is still fading while the next is begun
         number = 1 + Math.floor(Math.random() * 99)
         rank = Math.floor(Math.random() * ranks.length)
         line = Math.floor(Math.random() * lines.length)

@@ -1,6 +1,5 @@
 #version 440
 
-// a leaf torn out of a notebook: its holes torn through at the left, ruled at the writing's pitch
 layout(location = 0) in vec2 qt_TexCoord0;
 layout(location = 0) out vec4 fragColor;
 layout(binding = 1) uniform sampler2D source;
@@ -8,7 +7,6 @@ layout(std140, binding = 0) uniform buf {
     mat4 qt_Matrix;
     float qt_Opacity;
     float pad;
-    // first is the top ruled line, pitch the step to the next
     float first;
     float pitch;
     float margin;

@@ -8,7 +8,6 @@ Skin {
     required property var control
     readonly property bool dark: Theme.night
     readonly property int count: control.values.length
-    // a new pattern each week; by the month one after the other
     readonly property int turn: count > 45 ? 1 : count > 14 ? 7 : 1
     ink: dark ? "#f1e5cf" : "#3f2c18"
     foot: Ui.sp(14)

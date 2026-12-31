@@ -98,7 +98,6 @@ inline const Key<int>     SkipEDLength {"skip/fallbackEDLength", 90};
 inline const Key<QString> ThemeName   {"ui/theme", QStringLiteral("wave")};
 // day, night or clock
 inline const Key<QString> Daylight    {"ui/daylight", QStringLiteral("clock")};
-// what passes through a page now and then
 inline const Key<bool>    Visitors    {"ui/visitors", true};
 // its name and "latitude,longitude"
 inline const Key<QString> Town        {"ui/town", QString()};
@@ -106,15 +105,12 @@ inline const Key<QString> TownAt      {"ui/townAt", QString()};
 inline const Key<bool>    Sounds      {"ui/sounds", true};
 inline const Key<int>     SoundVolume {"ui/soundVolume", 50};
 inline const Key<double>  UiScale     {"ui/scale", 1.0};
-// scales text alone, on top of UiScale
 inline const Key<double>  TextScale   {"ui/textScale", 1.0};
 inline const Key<int>     CardSize    {"ui/cardSize", 125};
 inline const Key<bool>    LibraryRows {"ui/libraryRows", false};
 inline const Key<bool>    UnwatchedOnly {"library/unwatchedOnly", false};
-// a variety show's extras and trailers, passed over everywhere when off
 inline const Key<bool>    ShowExtras  {"library/extras", true};
 inline const Key<bool>    ContinueStrip {"ui/continueStrip", true};
-// History as one show per line, else as two columns
 inline const Key<bool>    HistoryLines {"ui/historyLines", true};
 inline const Key<bool>    MiniPlayer  {"player/miniPlayer", true};
 inline const Key<int>     MiniCorner  {"player/miniCorner", 3};
@@ -171,7 +167,6 @@ inline const Key<bool>    EpisodeNotifications {"notifications/newEpisodes", tru
 
 inline const Key<bool>    TrackerAutoPush {"trackers/autoPush", true};
 
-// when off, what is kept stays until deleted and nothing new is added
 inline const Key<bool>    KeepHistory    {"keep/history", true};
 inline const Key<bool>    KeepStatistics {"keep/statistics", true};
 inline const Key<bool>    KeepSearches   {"keep/searches", true};
@@ -219,9 +214,8 @@ class Settings : public QObject
     Q_PROPERTY(int     seekShort       READ seekShort       WRITE setSeekShort       NOTIFY stepsChanged)
     Q_PROPERTY(int     seekLong        READ seekLong        WRITE setSeekLong        NOTIFY stepsChanged)
     Q_PROPERTY(int     afterEpisode    READ afterEpisode    WRITE setAfterEpisode    NOTIFY afterEpisodeChanged)
-    // the player panel's background, in percent
+    // in percent
     Q_PROPERTY(int     panelOpacity    READ panelOpacity    WRITE setPanelOpacity    NOTIFY panelOpacityChanged)
-    // the danmaku and subtitle lists keep the current row in their middle
     Q_PROPERTY(bool    listsFollow     READ listsFollow     WRITE setListsFollow     NOTIFY listsFollowChanged)
     Q_PROPERTY(QString audioLanguage   READ audioLanguage   WRITE setAudioLanguage   NOTIFY trackLanguagesChanged)
     Q_PROPERTY(QString subtitleLanguage READ subtitleLanguage WRITE setSubtitleLanguage NOTIFY trackLanguagesChanged)
@@ -233,7 +227,6 @@ class Settings : public QObject
     Q_PROPERTY(int     danmakuSpeed       READ danmakuSpeed       WRITE setDanmakuSpeed       NOTIFY danmakuSpeedChanged)
     Q_PROPERTY(int     danmakuArea        READ danmakuArea        WRITE setDanmakuArea        NOTIFY danmakuAreaChanged)
     Q_PROPERTY(int     danmakuAtOnce      READ danmakuAtOnce      WRITE setDanmakuAtOnce      NOTIFY danmakuAtOnceChanged)
-    // the top of danmakuAtOnce's range, what the area holds at this size
     Q_PROPERTY(int     danmakuRoom        READ danmakuRoom                                    NOTIFY danmakuStyleChanged)
     // by DanmakuSite, whose 0 has none
     Q_PROPERTY(QList<int> danmakuLikes    READ danmakuLikes                                   NOTIFY danmakuLikesChanged)
@@ -309,7 +302,6 @@ public:
     static QString dataDir();
     static QString logDir();
     static QString iniPath();
-    // the user's Pictures, or the app's own folder once Windows refuses that one
     static QString picturesDir();
     static void leavePictures() { s_ownPictures.store(true, std::memory_order_relaxed); }
     static QString toolPath(const QString &name);
@@ -330,11 +322,8 @@ public:
     Q_INVOKABLE QStringList history(const QString &key) const { return m_settings.value(key).toStringList(); }
     Q_INVOKABLE void prependToHistory(const QString &key, const QString &value, int maxCount = 10);
     Q_INVOKABLE void removeFromHistory(const QString &key, const QString &value);
-    // restored entries go after those added since
-    // what is gone of the list as it was before goes back to where it stood
     void restoreHistory(const QString &key, const QStringList &before, int maxCount = 10);
 
-    // every setting but those that sign in somewhere or say what this PC did last
     QVariantMap copied() const;
     void takeCopied(const QVariantMap &values);
     Q_INVOKABLE QString blockPatternError(const QString &entry) const;
@@ -519,7 +508,6 @@ public:
     static QString clockForm() { return QLocale::system().timeFormat(QLocale::ShortFormat); }
     static QString clockText(const QTime &at) { return QLocale().toString(at, clockForm()); }
     static QString dayText(const QDate &day) { return QLocale().toString(day, QCoreApplication::translate("Ui", "d MMM yyyy")); }
-    // the time alone where it is today's
     static QString momentText(const QDateTime &at) {
         return at.date() == QDate::currentDate() ? clockText(at.time()) : dayText(at.date()) + QLatin1Char(' ') + clockText(at.time());
     }
@@ -646,7 +634,6 @@ public:
         emit settingsChanged();
     }
 
-    // returns the old values for Undo; Show danmaku, block words and the download choice stay
     Q_INVOKABLE QVariantMap resetDanmakuAppearance();
     Q_INVOKABLE void restoreDanmakuAppearance(const QVariantMap &before);
 
@@ -654,7 +641,6 @@ public:
 
 signals:
     void keepChanged();
-    // the choices of a show, or the searches, that Your data lists
     void storedChanged();
     void historyLimitChanged();
     void mpvYtdlEnabledChanged();
@@ -758,14 +744,12 @@ private:
 
 
     mutable QSettings m_settings;
-    // picks made while they are not kept, which hold until AoWave closes
-    // the font pickers read the list once a row, and the system's fonts are fixed for a session
+    // the font pickers read the list once a row, and system fonts are fixed for a session
     mutable QHash<QString, QStringList> m_fontFamilies;
     inline static std::atomic<bool> s_lenientTls{true};
     inline static std::atomic<bool> s_ownPictures{false};
     QFileSystemWatcher m_fileWatcher;
     QTimer m_reloadTimer;
-    // size and time as the last sync left the file, to tell another writer's edit
     std::pair<qint64, qint64> m_fileStamp;
     // what workers read, since one QSettings is not safe across threads
     static inline std::atomic<bool> s_preferDub{false};

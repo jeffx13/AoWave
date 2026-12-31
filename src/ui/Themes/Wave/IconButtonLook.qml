@@ -7,7 +7,6 @@ Skin {
     required property IconButton control
     readonly property bool inBar: control.size === "top"
     readonly property bool dark: overlay || (inBar && Theme.night)
-    // the water stays at the foot, so the sign keeps its ink
     ink: control.primary ? pal.primaryInk
          : control.destructive ? (control.hovered ? pal.bad : pal.sub)
          : control.size === "bar" ? (control.active ? "#ffcf6b" : "#fff4dc")

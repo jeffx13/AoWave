@@ -38,7 +38,6 @@ Button {
     // scales only what is drawn, as a menu opened by the press is placed by the button itself
     property real pressScale: 1
     onDownChanged: Ui.press(btn, down)
-    // one fade for the whole button, so a disabled label keeps its contrast with its fill
     opacity: enabled ? 1 : 0.5
 
     contentItem: Item {

@@ -27,7 +27,6 @@ Skin {
         onObjectRemoved: later.restart()
     }
     Timer { id: later; interval: 0; onTriggered: look.gather() }
-    // a printed one falls onto the pile
     signal dropped()
     function gather() {
         const done = [], heads = []
@@ -77,7 +76,6 @@ Skin {
                 readonly property Image secondInk: secondInk_
                 readonly property Image thirdInk: thirdInk_
                 x: Math.round((parent.width - width) / 2)
-                // its lower end stays where a window is too low for all of it
                 y: look.heap.length > 0 ? Math.min(0, room_.heapY - Ui.sp(645)) : Math.min(0, room_.height - Ui.sp(836))
                 width: Ui.sp(216)
                 height: high * look.k

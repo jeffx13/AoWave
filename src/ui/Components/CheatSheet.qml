@@ -1,21 +1,19 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 
-// the Boss key's cover, a formula sheet that scales to the window, then scrolls when small
 Rectangle {
     id: sheet
 
-    // whether the app keeps a key; the sheet takes every other one while it has focus
+    // true for a key the app keeps, the sheet takes every other one
     property var passes: event => false
     property int tab: 0
     property real fit: 1
-    // names only, to test yourself; what the pointer is on still shows
     property bool hidden: false
     signal hideRequested()
     signal moveRequested()
 
     readonly property var tabs: CheatSheetData.tabs
-    // the page is laid out once in these units, then scaled to the window
+    // design units, the page is laid out once in them and then scaled
     readonly property int column: 540
     readonly property int nameColumn: 136
     readonly property int columnGap: 44
@@ -47,7 +45,6 @@ Rectangle {
         event.accepted = true
     }
 
-    // shares blocks in order between columns starting at these heights, tallest end minimised
     function split(heights, starts) {
         const end = list => list.reduce((y, h) => y + h + blockGap, starts[0]) - (list.length ? blockGap : 0)
         if (starts.length === 1) return { counts: [heights.length], tallest: end(heights) }
@@ -121,7 +118,6 @@ Rectangle {
         anchors { left: parent.left; right: parent.right; top: parent.top }
         height: 54
 
-        // the title bar is covered, so the window moves from here
         MouseArea {
             anchors.fill: parent
             acceptedButtons: Qt.LeftButton
@@ -198,7 +194,6 @@ Rectangle {
         required property var modelData
         property real columnWidth
         readonly property bool wide: !!modelData.wide
-        // the formula column that makes the block shortest; a wider formula puts its note underneath
         readonly property real mathColumn: {
             const rows = []
             for (let i = 0; i < entries.count; ++i) {
@@ -357,7 +352,7 @@ Rectangle {
                         id: proseCell
                         Text {
                             width: Math.min(230, implicitWidth)
-                            bottomPadding: 4   // onto the formulas' baseline
+                            bottomPadding: 4
                             text: cell.modelData.value
                             wrapMode: Text.Wrap
                             color: cell.modelData.asks ? Theme.sheetInk : Theme.sheetMuted
@@ -454,7 +449,7 @@ Rectangle {
         MathText {
             id: lower
             anchors.horizontalCenter: parent.horizontalCenter
-            y: bar.y + bar.height + (/[\^²³]/.test(source) ? 4 : 1)   // a power stands clear of the bar
+            y: bar.y + bar.height + (/[\^²³]/.test(source) ? 4 : 1)
             source: fraction.denominator
             font.pixelSize: CheatSheetData.scriptSize
         }
@@ -487,7 +482,6 @@ Rectangle {
         Delimiter { anchors.right: parent.right; glyph: ")"; height: matrix.height }
     }
 
-    // stretched only upright, so its strokes stay thin
     component Delimiter: Item {
         id: delimiter
         property alias glyph: shape.text

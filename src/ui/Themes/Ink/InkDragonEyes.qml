@@ -13,7 +13,6 @@ Item {
 
     readonly property real reach: Math.max(17, 36 * place.z) * unit
     function spot(i: int): point { return Qt.point(place.eyes[i][0] * unit, place.eyes[i][1] * unit) }
-    // where it lies, its tip to the left, clear of the lists' tabs
     readonly property point rest: Qt.point(Math.max(spot(0).x - Ui.sp(292), Ui.sp(340)), Ui.sp(184))
     property int near: -1
     property point pointer
@@ -53,7 +52,6 @@ Item {
 
     Picture {
         id: brush
-        // its tip stands near its lower left corner
         readonly property bool over: eyes.near >= 0 && !eyes.dotted[eyes.near]
         readonly property point tip: eyes.held ? eyes.pointer : over ? Qt.point(eyes.spot(eyes.near).x + Ui.sp(5), eyes.spot(eyes.near).y + Ui.sp(5))
                                                                      : Qt.point(eyes.rest.x, eyes.rest.y - (lying.containsMouse ? Ui.sp(7) : 0))

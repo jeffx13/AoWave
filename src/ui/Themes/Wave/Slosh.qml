@@ -8,7 +8,6 @@ Item {
     // up is how high it stands, peak the most, as shares of the height
     property real up: 0
     property real peak: 0.56
-    // false where nothing of it is seen
     property bool here: true
     // false for an owner that draws the water itself
     property bool drawn: true

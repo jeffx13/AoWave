@@ -59,7 +59,7 @@ constexpr uint64_t kAddReply = 1000;
 constexpr uint64_t kSubTextObserved = 1000;
 // plus the track, since the place can have another by the time of the answer
 constexpr uint64_t kSubLinesReply = uint64_t(1) << 32;
-// percent of sound speed change under Smooth motion, inaudible, then barely for a larger gap
+// percent of sound speed change, inaudible, then barely so for a larger gap
 constexpr double kSoundGives = 0.25, kSoundHurries = 1;
 
 }
@@ -232,7 +232,7 @@ MpvPlayer::MpvPlayer(QQuickItem *parent) : QQuickItem(parent) {
     m_mpv.set_option("force-seekable", "yes");
     m_mpv.set_option("cookies", "no");
     m_mpv.set_option("tls-verify", Settings::lenientTls() ? "no" : "yes");
-    // the app picks the subtitles (Subtitles) and gives mpv what it cannot draw itself
+    // the app picks the subtitles and gives mpv what it cannot draw itself
     m_mpv.set_option("sid", "no");
     m_mpv.set_option("secondary-sid", "no");
     m_mpv.set_option("sub-ass-override", "scale");
@@ -321,7 +321,6 @@ MpvPlayer::MpvPlayer(QQuickItem *parent) : QQuickItem(parent) {
     });
     connect(&m_danmakuFinder, &DanmakuFinder::switched, this, [this](const DanmakuFind::Episode &episode, bool on) {
         TrackPrefs &prefs = m_subtitles.prefs();
-        // replaces picks of the shows now on; a show that only lacks this episode stays
         QList<DanmakuFind::Episode> taken{episode};
         for (const DanmakuFind::Part &part : m_danmakuFinder.on()) taken << part.episode;
         prefs.comments.removeIf([&taken](const TrackPrefs::Comments &one) {
@@ -337,7 +336,6 @@ MpvPlayer::MpvPlayer(QQuickItem *parent) : QQuickItem(parent) {
         if (turnedOn) prefs.danmaku = 1;
         saveTrackPrefs();
         mixDanmaku();
-        // the site's own were not asked for while they were off
         if (turnedOn) applyDanmakuShown();
     });
     QObject::connect(&Settings::instance(), &Settings::danmakuStyleChanged, this, [this]() {
@@ -443,7 +441,6 @@ void MpvPlayer::open(Source &playItem, bool paused) {
     m_ownDanmakuSource = playItem.danmakuSource;
     static const QRegularExpression unsafe(QStringLiteral("[^A-Za-z0-9_-]"));
     m_danmakuKey = !m_ownDanmakuKey.isEmpty() ? m_ownDanmakuKey : QStringLiteral("found-") + QString(m_episodeKey.right(60)).replace(unsafe, QStringLiteral("_"));
-    // comments found elsewhere stay through a reload
     if (sameEpisode) {
         m_danmakuFinder.reopen();
     } else {
@@ -478,7 +475,6 @@ void MpvPlayer::open(Source &playItem, bool paused) {
     setHeaders(playItem.headers);
 
     QByteArray videoUrlData = Mpv::target(playItem.videos[0].url);
-    // what lies on the disk already is read from there
     QByteArray options = playItem.videos[0].url.isLocalFile() ? "demuxer-max-bytes=20MiB,demuxer-max-back-bytes=10MiB"
                          : roomForStream() ? "cache-on-disk=yes" : "cache-on-disk=no";
     if (playItem.startSeconds > 0)
@@ -538,7 +534,6 @@ void MpvPlayer::stop() {
     m_ownDanmakuKey.clear();
     m_ownDanmakuSource = {};
     m_ownDanmakuHere = false;
-    // its track goes with the file
     m_liveDanmakuId = 0;
     m_danmakuFinder.open(false);
     m_danmakuFinder.setOwn(0, true);
@@ -554,7 +549,6 @@ void MpvPlayer::setAudioDelay(double seconds) {
     if (qFuzzyCompare(m_audioDelay + 1.0, seconds + 1.0)) return;
     m_audioDelay = seconds;
     m_mpv.set_property_async("audio-delay", seconds);
-    // set by hand, it is to be heard at once
     if (m_smoothing) letCatchUp(true);
     emit audioDelayChanged();
     if (m_applyingTrackPrefs) return;
@@ -569,7 +563,6 @@ void MpvPlayer::setSpeed(float speed) {
     const bool slower = speed < std::exchange(m_speed, speed);
     m_mpv.set_property_async("speed", static_cast<double>(speed) * (m_speedBoost ? 2 : 1));
     if (slower) slowedDown();
-    // the bar is logarithmic, 0.25x to 4x with 1x in the middle
     showText(tr("Speed %1×").arg(speed), QStringLiteral("gauge"), qBound(0.0, std::log2(speed * 4.0) / 4, 1.0));
     emit speedChanged();
     Settings::instance().set(Config::Speed, static_cast<double>(speed));
@@ -755,7 +748,6 @@ void MpvPlayer::setShowKey(const QString &key) {
     const QVariantMap placed = frame();
     m_showKey = key;
     m_subtitles.setShow(key);
-    // the next open applies both
     if (danmakuShown() != shown) emit danmakuChanged();
     if (frame() != placed) emit frameChanged();
 }
@@ -775,7 +767,6 @@ void MpvPlayer::setDanmakuShown(bool shown) {
     if (shown == danmakuShown()) return;
     m_subtitles.prefs().danmaku = shown ? 1 : 0;
     logInfo() << "Danmaku" << (shown ? "turned on" : "turned off") << "for" << (m_showKey.isEmpty() ? "this video" : "this show");
-    // turning it on tries a failed fetch again
     if (shown) m_danmakuFailed = false;
     saveTrackPrefs();
     applyDanmakuShown();
@@ -795,7 +786,6 @@ QString MpvPlayer::danmakuStatus() const {
 
 void MpvPlayer::applyDanmakuShown() {
     if (danmakuShown()) {
-        // a download's baked comments show until the site's arrive
         m_bakedDanmaku = m_ownDanmaku.isEmpty();
         if (m_danmakuFile.isEmpty()) ensureDanmaku();
         else if (std::exchange(m_danmakuStale, false)) m_danmakuRefresh.start();
@@ -979,10 +969,8 @@ void MpvPlayer::dropDanmakuTrack() {
 void MpvPlayer::lookForDanmaku() {
     if (!m_fileLoaded) return;
     m_danmakuFinder.setLength(preciseDuration());
-    // the site's own go before any other the user has not picked, so they are waited for
     if (preciseDuration() < 60 || !danmakuShown() || (m_danmakuFetch.isRunning() && m_danmakuFetchKey == m_ownDanmakuKey)) return;
     const QList<TrackPrefs::Comments> &picked = m_subtitles.prefs().comments;
-    // with none picked by the user, looks only where the site has no comments
     if (picked.isEmpty() && (m_danmakuFailed || !noLiveComments() || m_danmakuSubId != 0)) return;
     m_danmakuFinder.look(preciseDuration(), picked, m_subtitles.prefs().refused);
 }
@@ -1094,7 +1082,7 @@ void MpvPlayer::screenshot() {
 
 namespace {
 
-// what screenshot-raw gave; it lives as long as the node
+// the image lives only as long as the node
 QImage imageOf(const mpv_node &shot) {
     int64_t width = 0, height = 0, stride = 0;
     QByteArray format;
@@ -1125,7 +1113,6 @@ QImage MpvPlayer::frameNow() {
     return imageOf(frame).copy();
 }
 
-// where the video lies in a picture of the whole window
 QRect MpvPlayer::shownIn(QSize window) const {
     const QRect whole(QPoint(), window);
     if (!m_frame.fit.isEmpty() || videoAspect() <= 0) return whole;
@@ -1135,7 +1122,7 @@ QRect MpvPlayer::shownIn(QSize window) const {
     return shown.toAlignedRect().adjusted(1, 1, -1, -1) & whole;
 }
 
-// as large as shown: in the file's own size mpv upscales it, for 0.2 s and 900 MB that it keeps
+// at the file's own size mpv upscales, for 0.2 s and 900 MB that it keeps
 void MpvPlayer::takeFrame(const QString &tag, bool now) {
     if (m_state == Stopped || !m_fileLoaded || videoHeight() == 0 || m_frameTags.contains(tag)) return;
     if (!now) {
@@ -1153,7 +1140,6 @@ std::optional<QRect> MpvPlayer::insideBars(const QImage &shot) {
     int black = 255;
     for (int y = 0; y < h; y += 8)
         for (int x = 0; x < w; x += 8) black = std::min(black, grey(x, y));
-    // the share of a row or column that is more than the noise of black
     const auto lit = [&](bool row, int at, int from, int to) {
         int bright = 0, seen = 0;
         for (int i = from; i < to; i += 4, ++seen) bright += (row ? grey(i, at) : grey(at, i)) > black + 26;
@@ -1400,7 +1386,6 @@ void MpvPlayer::applyFrame() {
     if (now.deinterlace != before.deinterlace) setMpvProperty(QStringLiteral("deinterlace"), now.deinterlace);
     if (now.greyBlacks != before.greyBlacks) applyPicture();
     if (now.bars != before.bars) forgetBars();
-    // a styled subtitle keeps to what shows of the picture
     setMpvProperty(QStringLiteral("sub-ass-force-margins"), now.fit == QLatin1String("fill") || now.zoom > 100);
     m_fills.store(!now.fit.isEmpty(), std::memory_order_relaxed);
     m_upscaler.onResized();
@@ -1443,12 +1428,10 @@ void MpvPlayer::forgetBars() {
 
 void MpvPlayer::lookForBars() {
     if (!m_frame.bars || !m_inside.isNull()) return;
-    // a paused picture says the same each time
     if (m_resting || !m_fileLoaded || videoHeight() == 0 || (m_barLooks > 0 && m_state != Playing)) {
         m_barTimer.start(1000);
         return;
     }
-    // a cut or tiny picture tells too little
     m_barsAsShown = m_frame.fit.isEmpty() && m_frame.zoom == 100 && m_composition.size().height() >= 480;
     const char *args[] = {"screenshot-raw", m_barsAsShown ? "scaled" : "video", nullptr};
     m_mpv.command_async(args, kBarsReply);
@@ -1541,7 +1524,6 @@ double MpvPlayer::Drift::middle(QList<double> of) {
     return of.at(of.size() / 2);
 }
 
-// closes a lasting gap between sound and picture
 void MpvPlayer::compareClocks() {
     QElapsedTimer reading;
     reading.start();
@@ -1713,7 +1695,7 @@ void MpvPlayer::onFileLoaded() {
     // the loaded file is the one before the latest open, which replaces it next
     if (m_openPending) return;
     if (!m_mainVideoUrl.isLocalFile()) m_roomTimer.start();
-    // asked for after the load was told how to start
+    // a press that came after the load was told how to start
     const bool toggled = std::exchange(m_pauseToggled, false);
     const bool paused = toggled ? m_reloadPaused : m_mpv.get_string("pause") == "yes";
     if (toggled) m_mpv.set_property_async("pause", paused);
@@ -1774,7 +1756,6 @@ void MpvPlayer::onFileLoaded() {
 
 void MpvPlayer::ensureDanmaku() {
     if (m_state == Stopped || !danmakuShown()) return;
-    // after a failed fetch only Reload or turning danmaku on tries again
     if (!m_danmakuFailed && !m_danmakuFetch.isRunning()) startDanmakuFetch();
     if (m_danmakuFile.isEmpty() && !m_danmakuWriter.isRunning()) writeDanmaku();
 }
@@ -1815,7 +1796,6 @@ void MpvPlayer::reportStreamFailure(const QString &reason) {
     emit streamFailed(reason, at, m_openGeneration);
 }
 
-// short from opening or under 20 s ahead, until a minute ahead or whole
 bool MpvPlayer::Shortage::update(qint64 nowMs, bool opening, double ahead, double bufferedTo, double duration) {
     const bool whole = duration <= 0 || bufferedTo >= duration - 5;
     // nobody asks while nothing downloads, so what it knew is about another time
@@ -1886,7 +1866,7 @@ void MpvPlayer::onVideoReconfig() {
     // Video Super Resolution is a filter, so it raises dheight too
     m_decodedHeight = m_mpv.get_int64("height", decoded) ? int(decoded) : int(height);
 
-    // a picture on its side, turned by its file or by the user, is as wide as it says it is high
+    // a picture turned on its side is as wide as mpv says it is high
     if (int64_t turn = 0; m_mpv.get_int64("video-out-params/rotate", turn) && turn % 180 != 0) std::swap(width, height);
     const int w = int(width);
     const int h = int(height);
@@ -1899,7 +1879,6 @@ void MpvPlayer::onVideoReconfig() {
     checkDanmakuRoom();
 
     const QSizeF item = size();
-    // a window resize reconfigures too, which only matters when digging
     if (h > 0 && item.height() > 0)
         Log(std::exchange(m_videoSizeLogged, true) ? LogListModel::Debug : LogListModel::Info)
                   << "Player" << QStringLiteral("%1x%2 (%3) into %4x%5 (%6)")
@@ -1939,7 +1918,6 @@ void MpvPlayer::onLogMessage(const mpv_event *event) {
             else                noteSkippedSegment(match.captured(2) + QLatin1Char(':') + match.captured(1));
         }
     }
-    // errors and warnings always; the rest only arrives while the verbose mpv log is on
     const auto level = m_previewOpens && QByteArrayView(msg->text).startsWith("hls: ") ? LogListModel::Debug
                      : msg->log_level <= MPV_LOG_LEVEL_ERROR ? LogListModel::Error
                      : msg->log_level <= MPV_LOG_LEVEL_WARN  ? LogListModel::Warning : LogListModel::Debug;
@@ -2112,7 +2090,7 @@ void MpvPlayer::applyAutoSkip(double time) {
         && (hasED() ? Settings::instance().aniskipAuto() : m_skipED))
         endAt = duration - edLength;
     if (m_playNextEmitted && duration > 0 && time < endAt - 2) m_playNextEmitted = m_endSkipped = m_eofEmitted = false;
-    // if the next episode never opened, going back before Up next rearms the ending
+    // rearms the ending if the next episode never opened
     if (m_endSkipped && !m_playNextEmitted && hasOutro && time < duration - edLength - 12) m_endSkipped = false;
     const int nextIn = duration > 0 && !m_playNextEmitted && endAt - time <= 60
                      ? int(std::ceil(std::max(0.0, endAt - time) / playbackSpeed())) : -1;
@@ -2132,7 +2110,6 @@ void MpvPlayer::applyAutoSkip(double time) {
 
     const int64_t opStart = hasOP() ? m_aniOPStart : m_OPStart;
     const int64_t opEnd   = opStart + (hasOP() ? m_aniOPLength : m_OPLength);
-    // once past a skipped opening, going back into it plays it
     if (time >= opEnd && opEnd == m_opSkipTarget && std::exchange(m_opSkipPassed, opEnd) != opEnd) emit openingPassedChanged();
     if (opEnd > opStart && time >= opStart && time < opEnd && opEnd <= duration && opEnd != m_opSkipPassed
         && (hasOP() ? Settings::instance().aniskipAuto() : m_skipOP)) {
@@ -2323,7 +2300,6 @@ void MpvPlayer::parseTrackList(const Mpv::Node &trackList) {
                 }
                 Subtitle row;
                 row.id = row.track = id;
-                // a file beside the video, which mpv found by its name
                 if (url.isLocalFile()) { row.origin = Subtitle::Site; row.url = url; }
                 row.title = title;
                 row.lang = TrackLanguage::of(lang, title);

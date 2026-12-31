@@ -34,7 +34,6 @@ void Choices::run(const QString &sql, const QVariantList &binds) {
 
 void Choices::write(const QString &show, const QString &what, const Value &value) {
     m_kept[show].insert(what, value);
-    // a show in no list and never played keeps a name to list it by
     run(QStringLiteral("INSERT OR IGNORE INTO shows (link, title) VALUES (?, ?)"), {show, titleOf ? titleOf(show) : QString()});
     run(QStringLiteral("INSERT OR REPLACE INTO choices (show_link, name, value, changed_at) VALUES (?, ?, ?, ?)"),
         {show, what, value.value.toString(), value.changedAt});
@@ -66,7 +65,6 @@ QList<Choices::Show> Choices::all() const {
     for (auto it = m_kept.cbegin(); it != m_kept.cend(); ++it) {
         Show show{it.key(), {}, 0};
         for (auto one = it->cbegin(); one != it->cend(); ++one) {
-            // the kind alone, without the episode it is for
             if (const QString kind = one.key().section(QLatin1Char('/'), 0, 0); !show.kinds.contains(kind)) show.kinds << kind;
             show.changedAt = qMax(show.changedAt, one->changedAt);
         }

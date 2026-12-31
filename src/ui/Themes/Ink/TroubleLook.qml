@@ -40,7 +40,6 @@ Skin {
             Shake { to: 0 }
         }
     }
-    // over a video there is no paper yet
     Skinned { visible: Ui.page === MainWindow.Player; y: -Ui.barHeight; width: parent.width; height: parent.height + Ui.barHeight; part: "Paper"; control: look }
     InkEyes { id: eyes; owner: look }
     component Splash: Tinted {
@@ -72,7 +71,6 @@ Skin {
         property real sent: -1
         anchors.fill: parent
         folder: "ink"
-        // the leap runs to its end even with nobody looking, the stirring after it waits
         running: look.moves && (Theme.alive || from < 0 || time - from < 2)
         still: 3
         onPaint: t => {

@@ -1,10 +1,8 @@
 .pragma library
 
-// strokes are lists of [x, y] in the order the brush took them
-
 const N = 80
 
-// each character as its strokes on a square of 100, the usual order; variants where hands differ
+// strokes on a square of 100 in the usual order, with variants where hands differ
 const WRITTEN = [
     ["rain", "15,12 85,12|20,32 20,95|20,32 82,32 82,92 72,88|50,12 50,90|30,45 40,55|30,68 40,78|62,45 72,55|62,68 72,78"],
     ["snow", "22,3 78,3|18,14 18,32|18,14 82,14 82,32 76,30|50,3 50,48|30,23 38,28|30,37 38,42|62,23 70,28|62,37 70,42|24,58 76,58 76,98|28,77 74,77|20,97 76,97"],
@@ -61,7 +59,7 @@ function box(strokes) {
     return { x: x0, y: y0, w: x1 - x0, h: y1 - y0, cx: (x0 + x1) / 2, cy: (y0 + y1) / 2 }
 }
 
-// points as [x, y, cos 2a, sin 2a], doubled so either way along a stroke reads alike
+// points are [x, y, cos 2a, sin 2a], doubled so both ways along a stroke read alike
 function cloud(strokes) {
     const total = strokes.reduce((sum, s) => sum + Math.max(lengthOf(s), 1), 0), points = []
     for (const s of strokes) {
@@ -123,7 +121,6 @@ function templates() {
     return known
 }
 
-// {name, score, next} of the nearest character, next the best score of any other
 function read(strokes) {
     const c = cloud(strokes), scores = {}
     for (const t of templates()) {
@@ -137,7 +134,7 @@ function read(strokes) {
     return { name: order[0], score: scores[order[0]], next: order.length > 1 ? scores[order[1]] : 9 }
 }
 
-// one stroke as a drawing: circle, birds, wave, upright, zigzag or ""
+// circle, birds, wave, upright, zigzag or an empty string
 function shape(stroke) {
     const b = box([stroke]), length = lengthOf(stroke)
     if (length < 60 || Math.max(b.w, b.h) < 40) return ""

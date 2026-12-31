@@ -8,7 +8,6 @@ FocusScope {
     // {link, title, provider, cover, planned, at}, in no order
     property var shows: []
     property var chosen: null
-    // tells the part to finish without the user's hand
     signal hurried()
     signal began()
 
@@ -16,7 +15,6 @@ FocusScope {
         shows = App.keepsakes.picks(24)
         if (shows.length === 0) return Ui.showInfo(qsTr("Add shows to Planned first."))
         chosen = null
-        // to a part still fading out; a new one begins by itself
         began()
         open = true
     }
@@ -38,7 +36,6 @@ FocusScope {
     enabled: open
     opacity: open ? 1 : 0
     Behavior on opacity { NumberAnimation { duration: Theme.dur(180) } }
-    // what cannot be seen yet takes no focus
     onVisibleChanged: if (visible && open) forceActiveFocus()
     onOpenChanged: if (!open) focus = false
 

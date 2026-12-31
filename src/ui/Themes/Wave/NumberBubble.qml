@@ -12,7 +12,6 @@ Item {
     property color depth: "#1f4a78"
     property real wobble: 0
     readonly property bool going: way.running
-    // until its last burst is over
     readonly property bool lasts: count > 0 || seen > 0 || going
     implicitHeight: Ui.sp(28)
     implicitWidth: height

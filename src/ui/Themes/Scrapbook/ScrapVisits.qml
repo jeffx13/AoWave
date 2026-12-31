@@ -6,7 +6,6 @@ import "scenes.js" as Scenes
 Item {
     id: visits
     required property PageTop head
-    // nothing comes onto a show's own picture or a head scrolled away
     readonly property bool there: visible && head.scene !== "details" && head.gone === 0 && App.settings.visitors
                                   && Theme.alive && !Theme.reduceMotion && !Ui.root?.["miniPlayer"]
     property string last: ""
@@ -17,7 +16,6 @@ Item {
     clip: true
 
     function frameOf(show) { return App.keepsakes.lastFrame(show.link) || (show.cover ?? "") }
-    // room that covers no words or controls; the foot is left free for tabs
     function place(wide, high) {
         const board = Scenes.kept.board
         const top = Ui.sp(16), foot = Ui.sp(head.scene === "library" ? 50 : 24)
@@ -123,7 +121,6 @@ Item {
                 ScrapPrint {
                     width: Ui.sp(220)
                     source: visits.what.file ?? ""
-                    // one shrunk into a low painting would have words too small to read
                     caption: visits.small < 0.9 ? "" : [visits.what.episode, Ui.dateText(new Date((visits.what.taken ?? 0) * 1000), "day")].filter(part => !!part).join(" · ")
                 }
             }

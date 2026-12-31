@@ -14,7 +14,6 @@ Item {
     Picture {
         x: Ui.sp(8)
         y: Ui.sp(8)
-        // the stamp has a strip of its own, since the picture may be a poster
         width: parent.width - Ui.sp(68)
         height: parent.height - Ui.sp(52)
         source: card.picture

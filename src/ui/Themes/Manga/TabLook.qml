@@ -7,7 +7,6 @@ Skin {
     readonly property real slant: control.stacked ? 0 : Ui.sp(11)
     ink: control.raised ? control.chosen ? pal.text : "#1b1718" : control.chosen ? "#1b1718" : pal.text
     foot: Ui.sp(control.stacked ? 0 : control.raised ? 8 : 4)
-    // its words keep as far from the slanted edge as from the straight one
     inset: slant / 3
     MangaCut {
         visible: look.control.chosen

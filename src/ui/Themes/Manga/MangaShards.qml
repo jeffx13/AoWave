@@ -3,7 +3,7 @@ import QtQuick
 
 Item {
     id: shards
-    // a texture of the panel with m to spare on every side
+    // source is a texture of the panel with m to spare on every side
     property var source
     property real m: 0
     property point poke: Qt.point(width / 2, height / 2)

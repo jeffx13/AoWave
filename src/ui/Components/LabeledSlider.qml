@@ -15,10 +15,9 @@ GridLayout {
     property alias endText:    slider.endText
     property alias decimals:   slider.decimals
     property bool  stacked: false
-    // the slider's own, so a list of them lines up; at 0 it takes what the label leaves
+    // 0 takes what the label leaves
     property real  sliderWidth: 0
     readonly property bool lined: !stacked && sliderWidth > 0
-    // at least a signed three-digit number, so the sliders or Reset buttons of a list line up
     readonly property real valueWidth: {
         void valueMetrics.font
         return Math.ceil(Math.max(...[slider.textOf(slider.from), slider.textOf(slider.to), stacked ? "-100" : "-100%"].map(text => valueMetrics.advanceWidth(text))))
@@ -39,7 +38,6 @@ GridLayout {
         Layout.row: 0
         Layout.column: 0
         Layout.fillWidth: root.stacked || root.lined
-        // keeps room for Reset, so its appearing moves nothing
         Layout.minimumHeight: isNaN(root.resetValue) ? 0 : resetButton.implicitHeight
         spacing: 4
         ColumnLayout {
@@ -47,7 +45,7 @@ GridLayout {
             Text {
                 text: root.highlight === "" ? root.label : Ui.marked(root.label, root.highlight)
                 textFormat: root.highlight === "" ? Text.PlainText : Text.StyledText
-                // a layout's maximum width comes from its children: without this the grid never fills its row
+                // a layout's maximum width comes from its children, so without this the grid never fills its row
                 Layout.fillWidth: true
                 wrapMode: root.lined ? Text.Wrap : Text.NoWrap
                 maximumLineCount: 2

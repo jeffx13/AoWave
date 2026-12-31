@@ -3,7 +3,6 @@
 #include "stage.glsl"
 #include "ink.glsl"
 
-// its edges come apart like wet ink
 void main() {
     vec2 u = v, q = (v - box.xy) / box.zw;
     vec2 b = u * vec2(3400.0, 525.0);
@@ -14,7 +13,7 @@ void main() {
     float L = g.r, M = g.a;
     if (outside(u)) { L = 1.0; M = 0.0; }
 
-    // the outline (jig.w) has nothing to darken there
+    // jig.w is the outline, which has nothing to darken there
     float hollow = (1.0 - jig.w) * smoothstep(1370.0, 1420.0, b.x) * smoothstep(1760.0, 1700.0, b.x) * smoothstep(300.0, 240.0, b.y);
     L *= 1.0 - hollow * 0.82;
     for (int i = 0; i < 2; i++) {
@@ -27,7 +26,7 @@ void main() {
     float x = q.x * px.x, wave = noise(vec2(x / 90.0, 2.0)) * 0.6 + noise(vec2(x / 23.0, 5.0)) * 0.28 + noise(vec2(x / 5.0, 8.0)) * 0.12;
     float cut = smoothstep(0.0, 0.13, (q.y - (0.52 + jig.y + 0.50 * wave)) * 1.1) * (0.55 + 0.45 * noise(vec2(x / 2.3, q.y * 14.0)));
     cut = smoothstep(0.12, 0.62, cut + smoothstep(0.93 - jig.y * 0.2, 1.0, q.y)) * step(jig.x, 0.5);
-    // in picture pixels, so it fades as far from the left side in every window
+    // in picture pixels, so it fades as far from the left in every window
     vec2 s = vec2(x / 958.0, q.y);
     float left = jig.x > 0.5 ? 1.0 : smoothstep(0.02 + jig.z, 0.24 + jig.z * 1.5, s.x + (noise(s * vec2(6.0, 2.4) + vec2(t * 0.05, 0.0)) - 0.5) * 0.22
                                                                                  + (noise(s * vec2(21.0, 8.0)) - 0.5) * 0.06);

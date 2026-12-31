@@ -11,7 +11,6 @@
 
 class Client;
 
-// subdl.com, and jimaku.cc for Japanese, each with a key of the user's
 namespace SubDl {
 
 struct Result {
@@ -28,7 +27,6 @@ struct Result {
     bool    hearingImpaired = false;
     // source, author and release split by tabs; the next episode looks for this first
     QString origin() const;
-    // identifies the files that came with it under the same language
     QString upload() const;
 };
 
@@ -38,7 +36,6 @@ struct Hints {
     QString episodeTitle;
     int     season = 0;
     int     episode = 0;
-    // the code of the language the show is spoken in, empty when nobody knows
     QString spoken;
 };
 
@@ -49,7 +46,6 @@ struct Query {
 };
 Query parseQuery(QString text);
 bool isShow(const Query &asked, const Hints &hints);
-// show and season from a file name's part before the episode, empty if none
 Query ofFile(QString name, int episode);
 
 QList<Result> forEpisode(QList<Result> results, int season, int episode, const QString &episodeTitle = {});
@@ -57,7 +53,6 @@ QList<Result> forEpisode(QList<Result> results, int season, int episode, const Q
 QList<Result> search(Client *client, const Query &query,
                      const QString &apiKey, const QString &languages, const Hints &hints = {}, int pages = 3);
 QList<Result> searchJimaku(Client *client, const Query &query, const QString &apiKey, const Hints &hints = {});
-// the app's code for one of SubDL's
 QString languageOf(const QString &code);
 bool asked(const QString &codes, const QString &language);
 
@@ -72,7 +67,6 @@ QVariantList languages();
 struct FindRequest {
     SubDl::Hints hints;
     QString      language;
-    // the Result::origin the last episode's had
     QString      release;
     QString      subdlKey, jimakuKey;
     QList<Cue>   reference;
@@ -81,7 +75,6 @@ struct FindRequest {
 
 struct FoundSubtitle {
     QString path, title, release;
-    // the one asked for, or the other Chinese script
     QString lang;
     CueFit  fit;
     // why nothing could be asked, empty when it just is not there
@@ -136,7 +129,6 @@ private:
         QString       localPath;
         int           slot = 0;
         bool          fetching = false;
-        // the line it was last asked for
         int           asked = 0;
     };
 
@@ -160,12 +152,10 @@ private:
     QList<Row>                           m_rows;
     QString                              m_query;
     QString                              m_languages;
-    // the query, languages and keys behind the rows
     QString                              m_searched, m_searching;
     QString                              m_error;
     QFutureWatcher<Outcome>              m_searchWatcher;
     QFutureWatcher<void>                 m_fetchWatcher;
-    // a pick made while another fetch runs, and the episode it is for
     QString                              m_queuedFileId, m_queuedFor;
     bool                                 m_mpvConnected = false;
 };

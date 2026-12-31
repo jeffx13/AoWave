@@ -24,7 +24,6 @@ Item {
     function refresh() {
         App.downloads.pruneMissing()
         App.downloads.measureSpace()
-        // rebuilt so that what was watched since carries its mark
         App.downloads.list.rebuild()
     }
     function mark() { if (visible) App.downloads.list.rebuild() }
@@ -202,7 +201,6 @@ Item {
     readonly property string folder: Ui.nativePath(App.settings.downloadDir)
     onFolderChanged: App.downloads.measureSpace()
     function download() {
-        // without a name, a site's link takes the show's title and any other link its file name
         if (urlField.text === "") {
             urlField.forceActiveFocus()
             return
@@ -229,7 +227,6 @@ Item {
     }
 
     readonly property Measures.OfDownloads cut: Theme.look.downloads
-    // its place is there from the start, so the first download of a day moves nothing
     readonly property real side: width < Ui.sp(980) ? 0 : Ui.sp(cut.side)
     readonly property bool topped: cut.topped
     component Painted: PageTop {
@@ -290,7 +287,6 @@ Item {
                     Layout.preferredWidth: Ui.sp(420)
                     Layout.maximumWidth: Ui.sp(420)
                     property bool rejected: false
-                    // a long path shows from its drive on
                     onActiveFocusChanged: if (!activeFocus) cursorPosition = 0
                     Component.onCompleted: cursorPosition = 0
                     onTextEdited: rejected = false
@@ -436,7 +432,6 @@ Item {
                 }
                 AppComboBox {
                     id: qualityBox
-                    // starts at Maximum quality and sets only the downloads started here
                     model: Ui.qualityHeights.map(Ui.qualityName)
                     currentIndex: Math.max(0, Ui.qualityHeights.indexOf(App.settings.maxHeight))
                 }
@@ -444,7 +439,6 @@ Item {
                     id: startButton
                     iconName: "download"
                     text: qsTr("Download")
-                    // off while that link is looked up; another can go in meanwhile
                     enabled: urlField.text !== "" && urlField.text !== downloadPage.submitted
                     onClicked: downloadPage.download()
                 }
@@ -452,7 +446,6 @@ Item {
 
             RowLayout {
                 id: sums
-                // its room is kept, so the first download does not push the list down
                 readonly property bool some: taskList.count > 0 || App.downloads.list.hiddenCount > 0
                 opacity: some ? 1 : 0
                 enabled: some
@@ -521,7 +514,6 @@ Item {
                 Offered {
                     why: qsTr("Nothing to pause")
                     AppButton {
-                        // one that waits for its next try too
                         enabled: App.downloads.active > 0 || App.downloads.failed > App.downloads.failedForGood
                         opacity: enabled ? 1 : 0.42
                         height: Ui.controlHeight
@@ -583,14 +575,11 @@ Item {
 
         ListView {
             id: taskList
-            // room at both sides for what sticks out of a row
             readonly property real pad: Ui.sp(8)
             readonly property real rowWidth: width - 2 * pad
             readonly property real words: Math.min(Ui.sp(downloadPage.cut.words * 1.25), rowWidth * 0.32)
-            // too narrow for a column of figures, which then go under the name
             readonly property bool brief: rowWidth < Ui.sp(downloadPage.cut.left + downloadPage.cut.right + downloadPage.cut.words + downloadPage.cut.figures
                                                             + downloadPage.cut.button + (downloadPage.cut.percent > 0 ? 76 : 0) + 218)
-            // as wide as a finished one's facts run, and the same in every row
             readonly property real figures: { void doneMetrics.font; return Math.max(Math.min(Ui.sp(downloadPage.cut.figures), rowWidth * 0.24),
                     Math.min(rowWidth * 0.32, Math.ceil(doneMetrics.advanceWidth([Ui.sizeText(1023.9 * 1048576), Ui.ago(Date.now() / 1000 - 3540), qsTr("watched")].join(" · "))) + 2)) }
             FontMetrics { id: doneMetrics; font { family: Ui.fontFamily; pixelSize: Ui.tp(Theme.captionSize) } }
@@ -599,7 +588,6 @@ Item {
             clip: true
             activeFocusOnTab: true
             currentIndex: -1
-            // each row, a folder or an episode, has its own activate, pauseOrResume and remove
             Keys.onPressed: event => {
                 const row = taskList.currentItem
                 if (!row || event.modifiers & (Qt.ControlModifier | Qt.AltModifier)) return
@@ -621,7 +609,6 @@ Item {
                 row[action]()
                 event.accepted = true
             }
-            // a press moves the keyboard's row along, on a row's button too
             PointHandler {
                 onActiveChanged: {
                     const at = active ? taskList.indexAt(point.position.x, point.position.y) : -1
@@ -668,7 +655,6 @@ Item {
                         required property real totalSize
                         // season shared by all its episodes, 0 where they differ or have none
                         required property int season
-                        // nothing of its folder follows, as when it is closed
                         required property bool last
                         readonly property bool showsHidden: App.downloads.list.showHidden && hidden
                         readonly property bool head: true
@@ -727,7 +713,6 @@ Item {
                                 image.decodeWidth: 200
                                 showTitle: group.title
                                 showCover: group.cover
-                                // with no rows below it a tall one is no higher than the head
                                 transformOrigin: Item.TopLeft
                                 scale: group.last && height > face.height ? (face.height - y) / height : 1
                             }
@@ -735,7 +720,6 @@ Item {
                                 id: headRow
                                 anchors { fill: parent; leftMargin: Ui.sp(downloadPage.cut.headLeft > 0 ? (group.cover !== "" ? downloadPage.cut.headLeft : 14) : downloadPage.cut.left > 0 || group.cover !== "" ? Math.max(downloadPage.cut.left, downloadPage.cut.coverX + downloadPage.cut.coverWide + 11) : 0)
                                           rightMargin: Ui.sp(downloadPage.cut.right); topMargin: Ui.sp(downloadPage.cut.headTop) }
-                                // too narrow beside the buttons, so they take a line of their own
                                 readonly property bool stacked: width - headButtons.implicitWidth - columnSpacing < Ui.sp(260)
                                 columns: stacked ? 1 : 2
                                 columnSpacing: Ui.sp(6)
@@ -894,7 +878,6 @@ Item {
                             else App.downloads.pauseTask(episode.taskRow)
                         }
                         function remove() {
-                            // a finished one asks before it goes to the Recycle Bin, Cancel focused
                             if (!episode.isTask) {
                                 deleteDialog.made().ask(episode.folder, episode.path, episode.title, 1, episode.size, 0)
                                 return
@@ -999,7 +982,6 @@ Item {
                                 id: figures
                                 visible: !taskList.brief
                                 Layout.fillWidth: episode.ticked
-                                // what stopped one takes a second line, so every bar ends at one place
                                 Layout.preferredWidth: taskList.figures
                                 Layout.maximumWidth: episode.ticked ? Number.POSITIVE_INFINITY : taskList.figures
                                 text: (!episode.isTask ? [episode.size > 0 ? Ui.sizeText(episode.size) : "", Ui.ago(episode.at), episode.watched && !episode.worded ? qsTr("watched") : ""]

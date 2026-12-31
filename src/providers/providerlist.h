@@ -21,10 +21,8 @@ class ProviderList : public QAbstractListModel
     Q_PROPERTY(QVariantList filterGroups READ filterGroups NOTIFY filterGroupsChanged)
     Q_PROPERTY(bool filterGroupsReady READ filterGroupsReady NOTIFY filterGroupsChanged)
     Q_PROPERTY(QVariantList sorts READ sorts NOTIFY namesChanged)
-    // the types and orders of every site that is on, by name
     Q_PROPERTY(QStringList allTypes READ allTypes NOTIFY selectionChanged)
     Q_PROPERTY(QStringList allSorts READ allSorts NOTIFY selectionChanged)
-    // the site and type's sort, kept until the app closes
     Q_PROPERTY(QString sort READ sort NOTIFY sortChanged)
     Q_PROPERTY(QString currentName READ currentName NOTIFY currentIndexChanged)
     Q_PROPERTY(bool filtersSearch READ filtersSearch NOTIFY currentTypeIndexChanged)
@@ -36,8 +34,6 @@ public:
         m_testRuns.waitAll("Provider test");
     }
 
-    // takes the saved order, as after a copy was read back
-    // as the settings have them now
     void takeOrder();
     void takeServers();
     void setProviders(QList<Provider *> &&providers);
@@ -45,7 +41,6 @@ public:
     Q_INVOKABLE void cycle(int step = 1);
     Q_INVOKABLE int indexOf(const QString &name) const;
     Q_INVOKABLE bool has(const QString &name) const { return byName(name) != nullptr; }
-    // empty for a site without one or unknown to the app
     Q_INVOKABLE QUrl logo(const QString &name) const;
     Q_INVOKABLE QString home(const QString &name) const;
     Q_INVOKABLE void setProviderEnabled(const QString &name, bool enabled);

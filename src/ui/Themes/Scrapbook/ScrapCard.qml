@@ -2,12 +2,10 @@ import QtQuick
 import App
 import "scenes.js" as Scenes
 
-// the stock of a punch card, whole or a slice of one that several rows share
 ShaderEffect {
     // the card itself, without the room its shadow takes round it
     property size size
     property size corner
-    // whether its head and its foot are in this slice, and where in the list that begins
     property real first: 1
     property real last: 1
     property real at: 0

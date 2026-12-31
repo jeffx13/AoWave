@@ -31,7 +31,6 @@ struct Field {
     std::vector<float> values;
     float *v;
     Field(int width, int height) : w(width), h(height), values((size_t(width) * height + 3) * 4), v(values.data()) {}
-    // reuses a buffer the thread keeps for its next picture
     Field(int width, int height, std::vector<float> &room) : w(width), h(height) {
         if (room.size() < size_t(width) * height * 4) room.resize(size_t(width) * height * 4);
         v = room.data();
@@ -91,7 +90,7 @@ void blur(Field &f, float sigma) {
     });
 }
 
-// edge-keeping flatten, weighted by colour nearness; R, G, B in rows of their own for SSE
+// R, G and B in rows of their own for SSE
 void flatten(Field &f, int times, int r, float strength, float reach) {
     const int w = f.w, h = f.h, wide = w + 2 * r + 4;
     static thread_local std::vector<float> from, to;
@@ -213,7 +212,6 @@ float skin(const float *lab) {
     return std::exp(-off * off) * held((strength - 5) / 6) * held((46 - strength) / 12) * held((lab[0] - .5f) / .12f);
 }
 
-// the value that a share of the points lies under
 float under(const Field &f, int channel, double share) {
     int count[1024]{};
     const int n = f.size();
@@ -227,7 +225,6 @@ float under(const Field &f, int channel, double share) {
     return 1;
 }
 
-// drops the islands of a mask that are smaller than n points, and with holes the small gaps in it too
 void tidy(std::vector<char> &mask, int w, int n, bool holes) {
     const int size = int(mask.size());
     std::vector<char> seen(mask.size());
@@ -254,7 +251,6 @@ void tidy(std::vector<char> &mask, int w, int n, bool holes) {
 
 }
 
-// crops round the most skin with fine dark detail, a face, else high in the middle
 QImage Inker::cut(const QImage &picture, QSize size, double zoom) {
     const double whole = std::max(double(size.width()) / picture.width(), double(size.height()) / picture.height());
     QSizeF part = QSizeF(size) / (whole * std::max(1.0, zoom));
@@ -284,7 +280,7 @@ QImage Inker::cut(const QImage &picture, QSize size, double zoom) {
         most = value;
         face = QPointF((i % f.w + .5) / small, (i / f.w + .5) / small);
     }
-    // without a zoom the face fills the part, as far as skin reaches round its middle
+    // zoom 0 or less makes the face fill the part
     if (zoom <= 0 && most > 0) {
         std::array<double, 72> sum{}, points{};
         for (int i = 0; i < f.size(); ++i) {
@@ -334,7 +330,6 @@ QImage Inker::draw(const QImage &picture, QSize size) {
     blur(broad, 2.524f);
     const auto skinAt = [&broad](int i) { return held(broad.v[i * 4] * 1.7f); };
 
-    // the structure tensor, or smoothed squared slope, which tells the way edges run
     blur(way, 1);
     Field slope(w, h);
     for (int y = 0; y < h; ++y)
@@ -349,7 +344,6 @@ QImage Inker::draw(const QImage &picture, QSize size) {
         }
     blur(slope, 2.6f);
 
-    // difference of Gaussians across the edge direction
     constexpr int kAcross = 6, kSpan = 2 * kAcross + 1;
     __m128 narrow[kSpan], wide[kSpan];
     alignas(16) float offset[kSpan + 3]{}, partX[kSpan + 3], partY[kSpan + 3];
@@ -494,7 +488,6 @@ QImage Inker::draw(const QImage &picture, QSize size) {
 
 namespace {
 
-// web pictures are fetched as covers are, sharing their copies on disk
 QByteArray fetch(const QUrl &address, QNetworkAccessManager &web, const std::function<bool()> &given) {
     if (address.isLocalFile() || address.scheme() == QLatin1String("qrc")) {
         QFile file(address.isLocalFile() ? address.toLocalFile() : QLatin1Char(':') + address.path());
@@ -551,7 +544,6 @@ private:
         if (given() || picture.isNull()) return;
         picture = Inker::cut(picture, m_size, m_id.section(QLatin1Char('/'), 2, 2).toDouble());
         m_image = m_ink ? Inker::draw(picture, m_size) : picture.width() > m_size.width() ? picture.scaledToWidth(m_size.width(), Qt::SmoothTransformation) : picture;
-        // once no other picture waits, and without loss
         if (m_ink) m_drawings.start([image = m_image, kept = m_kept, over = m_over] {
             if (*over) return;
             const std::unique_ptr<QNetworkAccessManager> shelf(imageNetworkFactory()->create(nullptr));

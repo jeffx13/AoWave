@@ -6,7 +6,6 @@ Skin {
     required property var control
     readonly property bool light: control.page < 0
     ink: light ? (control.hovered ? "#b8321c" : "#14233b") : control.isSelected ? "#fff4dc" : control.hovered ? "#ffffff" : "#e9dcb9"
-    // deep water of its own, so no foam of the tide runs behind a sign or its name
     Rectangle {
         width: parent.width + Math.min(look.control.opened, look.control.labelWidth + Ui.sp(28))
         height: parent.height

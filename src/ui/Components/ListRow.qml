@@ -9,12 +9,10 @@ Item {
     property bool keyed: false
     property bool lined: true
     property bool last: false
-    // for a theme's ticket, an episode's number or icon name, day and whether it is seen
     property string stub: ""
     property int sheet: 0
     property bool seen: false
     property bool whole: false
-    // its episode is asked for
     signal taken()
     readonly property Skin skin: look.skin
     readonly property bool overlay: Ui.inOverlay(row)

@@ -30,7 +30,6 @@ Skin {
         Behavior on shown { NumberAnimation { duration: Theme.dur(180) } }
         visible: shown > 0
         opacity: shown
-        // round the picture only, since an oval round the whole print runs through its words
         anchors { left: parent.left; right: parent.right; top: parent.top; margins: -Ui.sp(7) }
         height: look.control.tall + Ui.sp(14)
         source: "qrc:/App/resources/themes/scrapbook/ring.webp"

@@ -10,7 +10,6 @@ ShaderEffect {
     property real held: -1
     property color ink: Theme.pal.text
     readonly property real at: [0.38, 0.12, 0.64, 1][place % 4]
-    // the first shows a third of its way, so that rows do not start in step
     readonly property real beat: (k + [0, 0.77, 0.23, 0.59][(place * 3 + Math.floor(place / 4)) % 4]) % 1
     property Image mask: Picture { source: "qrc:/App/resources/themes/ink/cover.webp"; asynchronous: true; mipmap: true }
     property Image picture: Picture { source: "qrc:/App/resources/themes/ink/waterfall.webp"; asynchronous: true; mipmap: true }

@@ -11,7 +11,6 @@ CheckBox {
     readonly property bool hasText: text.length > 0
     readonly property bool overlay: Ui.inOverlay(box)
 
-    // the label's own padding holds the box and the gap
     implicitWidth: (hasText ? Math.ceil(label.implicitWidth) : boxSize) + leftPadding + rightPadding
     implicitHeight: Math.max(boxSize, hasText ? label.implicitHeight : 0) + 8
     leftPadding: 0

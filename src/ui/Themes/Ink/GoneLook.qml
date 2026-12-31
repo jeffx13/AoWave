@@ -5,7 +5,6 @@ Skin {
     id: look
     // control has the card's picture and k, 0 there and 1 gone
     required property var control
-    // one for all that go together
     Component.onCompleted: if (control.index === 0) Sounds.play(control.back ? "brush" : "splash", 1.1, 0.5)
     ShaderEffectSource { id: taken; sourceItem: look.control.picture; hideSource: true; visible: false }
     ShaderEffect {

@@ -14,7 +14,6 @@ Skin {
     property var month: ({})
     property var finished: []
     readonly property var done: finished.map(one => one.link)
-    // 0 to 1 while a leaf goes over, and which way
     property real turned: 0
     property int way: 1
     property bool turning: false
@@ -35,7 +34,6 @@ Skin {
             return read()
         }
         wanted = to
-        // an older month lies to the left, so it is the left leaf that goes over
         way = by > 0 ? -1 : 1
         turned = 0
         turning = true
@@ -43,7 +41,7 @@ Skin {
     }
     function save() { Ui.savePicture(page, qsTr("Album %1").arg(Ui.dateText(page.first, "month"))) }
 
-    // a board made later, once what covered the page has gone, asks for it too
+    // kept for a board made later, once what covered the page has gone
     function tell(shown) {
         Scenes.kept.statistics = shown
         if (Scenes.kept.board) Scenes.kept.board.statistics = shown

@@ -8,7 +8,6 @@
 
 struct BrowseRequest;
 
-// filtering the app does itself on a site's pages, where the site cannot
 struct LocalFilter {
     qint64 minViews = 0;
     qint64 from = 0, to = 0;  // upload times in seconds since the epoch, 0 for an open end
@@ -27,7 +26,6 @@ class SearchResults : public QAbstractListModel
     Q_PROPERTY(int  count     READ count     NOTIFY countChanged)
     Q_PROPERTY(bool ran       READ ran       NOTIFY countChanged)
     Q_PROPERTY(QString failure READ failure  NOTIFY countChanged)
-    // the failure goes away once the user signs in to the site
     Q_PROPERTY(bool wantsSignIn READ wantsSignIn NOTIFY countChanged)
     Q_PROPERTY(QString moreFailure READ moreFailure NOTIFY moreChanged)
     Q_PROPERTY(bool hasMore   READ hasMore   NOTIFY moreChanged)
@@ -36,7 +34,6 @@ class SearchResults : public QAbstractListModel
     Q_PROPERTY(int  hidden    READ hidden    NOTIFY moreChanged)
     // the app's own filters left nothing of the last pages fetched, so more waits for retryMore()
     Q_PROPERTY(bool filterPaused READ filterPaused NOTIFY moreChanged)
-    // the last fetch was cancelled; reload() or retryMore() takes it up again
     Q_PROPERTY(bool cancelled READ cancelled NOTIFY countChanged)
 public:
     enum { TitleRole = Qt::UserRole, CoverRole, LinkRole, LatestTxtRole, SubtitleRole,
@@ -71,7 +68,6 @@ public:
     Q_INVOKABLE void retryMore();
     Q_INVOKABLE void reload();
     Q_INVOKABLE void cancel();
-    // the list on screen is kept while a search or an uploader's videos take its place
     Q_INVOKABLE void putAside();
     Q_INVOKABLE void takeBack();
     Q_INVOKABLE void dropAside(int keep = 0) { m_aside.resize(qMin<qsizetype>(keep, m_aside.size())); }
@@ -98,8 +94,8 @@ private:
     struct Page {
         QList<ShowData> shows;
         QString error;
-        int hidden = 0;  // left out by the app's own filters
-        int next = 0;    // the site's page to fetch next
+        int hidden = 0;
+        int next = 0;
         bool more = false;
     };
     using Landed = std::function<void(QList<ShowData> all, QList<ShowData> kept, int next)>;
@@ -120,7 +116,7 @@ private:
         SearchFunc search;
         int page = 1, nextSitePage = 1, rawNext = 1, hidden = 0, repeats = 0;
         bool hasMore = false, rawMore = false, filterPaused = false;
-        bool came = false;  // else it was still on its way, and is asked for again
+        bool came = false;
         bool cancelled = false, wantsSignIn = false;
     };
     QList<Aside> m_aside;
@@ -141,13 +137,13 @@ private:
     int m_hidden = 0;
     bool m_filterPaused = false;
     bool m_cancelled = false;
-    // the last request's site pages unfiltered, so filter changes show at once; key omits filters
+    // the last request's pages unfiltered, so the key leaves out filters
     QString m_rawKey;
     QList<ShowData> m_raw;
     int m_rawNext = 1;
     bool m_rawMore = false;
     int m_repeats = 0;
-    bool m_landed = false;  // the run fetching now has shown a page
+    bool m_landed = false;
     // until the run's end reaches this thread, after its last page
     bool m_running = false;
 };

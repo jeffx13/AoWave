@@ -30,7 +30,6 @@ QtObject {
     function count(n) { return n === 1 ? qsTr("1 episode") : qsTr("%1 episodes").arg(n) }
     function showFor(title) { return shows.find(show => show.title === title) ?? null }
 
-    // seeded by the number, so that a week always reads the same
     function dice(salt) {
         const s = Math.sin(number * 91.7 + salt * 47.3) * 43758.5453
         return s - Math.floor(s)

@@ -30,7 +30,6 @@ function pick(words, n) {
     for (let i = 0; i < text.length; i++) sum = (sum * 31 + text.charCodeAt(i)) % 65521
     return sum % n
 }
-// folders and days take their colours by turns, and each keeps its own as long as the app runs
 const met = { folder: {}, day: {} }
 function placeOf(kind, name) {
     const all = met[kind]

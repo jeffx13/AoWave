@@ -9,7 +9,6 @@ layout(std140, binding = 0) uniform buf {
     mat4 qt_Matrix;
     float qt_Opacity;
     float at;
-    // 1 going back, from the left
     float back;
     // edge is the share of the width that lies left of the page
     float edge;

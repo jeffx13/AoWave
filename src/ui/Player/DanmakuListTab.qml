@@ -12,12 +12,11 @@ Item {
     readonly property bool byTime: !root.player.danmakuList.byLikes
     // the comment shown last; -1 before the first one and by likes
     property int firedRow: -1
-    // the row whose buttons the pointer is on
     property Item usedRow: null
     readonly property Shades pal: Ui.shadesOf(root)
 
     function focusSearch() { list.focusSearch() }
-    // from mpv's exact time and again as the next comment shows, since time changes each whole second
+    // from mpv's exact time, as time changes only each whole second
     function findFired() {
         nextTimer.stop()
         if (!root.visible) return
@@ -35,7 +34,7 @@ Item {
         const before = App.settings.danmakuBlockWords
         const words = before.split("\n").map(word => word.trim()).filter(word => word !== "")
         const shown = text.trim()
-        // a comment written as /text/ would read as a pattern, so it goes in as one matching it literally
+        // a comment written /text/ would read as a pattern, so it is escaped
         const word = shown.length > 2 && shown.startsWith("/") && shown.endsWith("/")
                      ? "/" + shown.replace(/[.*+?^${}()|[\]\\\/]/g, "\\$&") + "/" : shown
         if (word === "" || words.indexOf(word) >= 0) return
@@ -124,7 +123,6 @@ Item {
             onEditorReleased: root.editorReleased()
             onNoneActed: root.findRequested()
             onTimeOrderAsked: root.player.danmakuList.byLikes = false
-            // the sidebar's and the panel's lists share one search
             query: root.player.danmakuList.query
             onQueryChanged: root.player.danmakuList.query = query
             tools: IconButton {
@@ -187,7 +185,6 @@ Item {
                         maximumLineCount: 3
                         elide: Text.ElideRight
                     }
-                    // white is every comment's default, so only a chosen colour shows its dot
                     Rectangle {
                         visible: line.colour.r < 1 || line.colour.g < 1 || line.colour.b < 1
                         implicitWidth: Ui.sp(7)
@@ -220,7 +217,6 @@ Item {
                             root.seekTo(line.time)
                     }
                 }
-                // over the line's end while hovered, so its text never rewraps; built only then, as rows come and go
                 Loader {
                     id: lineTools
                     active: lineHover.hovered

@@ -13,7 +13,6 @@ Skin {
     SlipFrame { id: note; place: "corner"; cross: true; mends: 420; width: Math.max(352, left + 10 + look.control.tools); left: look.pictured ? 86 : 26; top: 10; right: 10; bottom: 9; small: true; apart: 8; folds: 6000 }
     ScrapShade { anchors { fill: parent; margins: Ui.sp(5); topMargin: Ui.sp(14) } dark: look.dark; fall: [1, 2, 8, 28] }
     ScrapPic {
-        // the torn sides of its picture are partly see-through
         anchors { fill: parent; topMargin: -Ui.sp(17); rightMargin: -Ui.sp(24) }
         name: "sheet"
         dim: "slate"

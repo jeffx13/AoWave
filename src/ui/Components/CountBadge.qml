@@ -6,7 +6,6 @@ Rectangle {
 
     property int count: 0
     property int cap: 99
-    // of new episodes, for which a theme may have a sign of its own
     property bool news: false
     readonly property string picture: news ? Theme.look.badge.news : Theme.look.badge.picture
     property color tint: news ? Theme.pal.newsBadge : Theme.pal.badge

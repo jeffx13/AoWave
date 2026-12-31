@@ -4,7 +4,6 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import App
 
-// one list scrolls it all, the show's head before the episodes and the other tabs after them
 Item {
     id: infoPage
     focus: true
@@ -12,17 +11,14 @@ Item {
     readonly property string pageUrl: currentShow.link !== "" ? App.showUrl(-1, false) : ""
     readonly property string siteName: currentShow.provider?.name ?? ""
     readonly property real inner: width - 2 * Ui.pageMargin
-    // episodes, about, comments, trackers or download; one with nothing to show falls back to about
+    // "episodes", "about", "comments", "trackers" or "download"
     property string tab: "episodes"
-    // the page shows but the rest is still on its way or failed
     readonly property bool waits: App.show.arriving || App.show.failure !== ""
-    // threads of single episodes are there once the episodes are
     readonly property bool commentsThere: showComments.available || waits && App.show.failure === "" && commentThreads.episodes
     readonly property string shownTab: tab === "comments" && !commentsThere
                                        || tab === "download" && App.show.episodeCount === 0
                                        || tab === "episodes" && App.show.episodes.count === 0 && !waits ? "about" : tab
     property var tabScroll: ({})
-    // the strip stays put while in view; once scrolled past, each tab returns where it was left
     function openTab(key, then) {
         if (key === shownTab) {
             then?.()
@@ -56,13 +52,11 @@ Item {
         const playing = App.show.rowOfLink(App.playlist.currentItemLink())
         return App.show.episodeLink(playing >= 0 ? playing : Math.max(App.show.continueIndex, 0))
     }
-    // fetched only while the tab shows, else just named so the tab knows it is there
     function openComments() {
         const sole = App.show.soleEpisodeLink()
         showComments.open(infoPage.siteName, App.show.link, sole !== "" ? sole : commentEpisode, shownTab === "comments")
     }
     property string lastTab: "episodes"
-    // pick boxes need every row, so filters are cleared and put back after
     property var filters: null
     function showEveryRow() {
         filters = { text: epFilterField.text, only: App.show.episodes.only }
@@ -100,7 +94,6 @@ Item {
                .concat(commentsPerEpisode ? App.show.episodeChoices() : [])
     }
     function numberText(number) { return Math.floor(number) === number ? String(number) : number.toFixed(1) }
-    // a thread picked by hand stays, any other follows the episode watched
     property bool threadPicked: false
     function pickThread(index) {
         const choice = threadChoices[index]
@@ -121,7 +114,6 @@ Item {
             spacing: Ui.sp(2)
             readonly property int at: Math.max(0, infoPage.threadChoices.findIndex(choice => choice.link === infoPage.commentEpisode))
             readonly property int first: infoPage.commentThreads.show ? 1 : 0
-            // the episode list's own number for a row
             function boxOf(index) {
                 const choice = infoPage.threadChoices[index]
                 return choice?.tag ?? ""
@@ -147,7 +139,6 @@ Item {
                 id: pill
                 secondary: true
                 text: picker.nameOf(picker.at)
-                // an extra's title, which is site data, may be cut
                 Layout.maximumWidth: Ui.sp(240)
                 property bool mayElide: true
                 rightPadding: Ui.sp(32)
@@ -190,7 +181,6 @@ Item {
                             }
                             GridView {
                                 id: grid
-                                // an issue is a word, not a number
                                 readonly property bool wordy: App.show.episodes.titled
                                 readonly property int columns: Math.max(1, Math.min(wordy ? 5 : 8, count))
                                 property int pointed: -1
@@ -253,7 +243,6 @@ Item {
 
     HoverHandler { cursorShape: Qt.ArrowCursor }
 
-    // overwrites many rows' progress, so it offers Undo and pushes once that has passed
     function markMany(first, last, watched, season) {
         const before = App.show.watchState()
         const link = App.show.link
@@ -263,7 +252,6 @@ Item {
         if (marked.length === 0) return
         const told = App.markedEpisode(link)
         for (const group of progressGroups(App.show.watchState(), marked)) App.library.markEpisodes(link, group.rows, group.progress)
-        // the ones that already were as marked do not count
         const changed = Math.abs(App.show.watchedRows() - seen)
         if (watched && changed === 0) return
         const tag = first === last ? App.show.episodes.tagOf(first) : ""
@@ -279,7 +267,7 @@ Item {
                          // restoreWatchState moves an open show's pointer back
                          if (!open)
                              App.library.updateProgress(link, before.place, Number(before.progress[before.place] ?? 0))
-                         // the stored place itself, as it may lie past the list; a reloaded list restores none
+                         // the stored place itself, as it may lie past the list
                          if (groups.length > 0) App.library.restorePlace(link, stored)
                      },
                      () => App.pushMarked(link, told))
@@ -307,7 +295,6 @@ Item {
         return range[2] === "?" ? qsTr("Since %1").arg(dateText(range[1]))
                                 : dateText(range[1]) + " – " + dateText(range[2])
     }
-    // a plain score is followed by the site's count of ratings, which About then leaves out
     readonly property bool ratingsInHeadline: /^\d+(\.\d+)?$/.test(currentShow.rating)
     readonly property var headline: {
         const show = currentShow
@@ -319,7 +306,6 @@ Item {
             fact("length"),
             fact("studio"),
             show.views && qsTr("%1 views").arg(show.views),
-            // a bare day needs saying what it is, a site's own words do not
             updated !== (show.updateTime ?? "").trim() ? qsTr("Updated %1").arg(updated) : updated
         ].filter(part => part)
     }
@@ -335,7 +321,6 @@ Item {
         if (shownTab === "comments") followComments()
     }
 
-    // how far the downloads of this show are, by row
     property var underWay: ({})
     Timer {
         interval: 500
@@ -349,7 +334,7 @@ Item {
         downloadRevision++
         underWay = App.downloadsUnderWay()
     }
-    // a batch download inserts its rows one at a time, and each bump lists the show folder per row
+    // a batch inserts rows one at a time, and each bump lists the show folder per row
     Connections {
         target: App.downloads
         function onRowsInserted() { Qt.callLater(infoPage.bumpDownloads) }
@@ -366,13 +351,11 @@ Item {
         else App.downloadCurrentShow(row, -1, downloadQuality.maxHeight)
     }
 
-    // cached tracker entries, read without asking the trackers
     readonly property var trackers: {
         void App.trackers.authenticatedCount
         return App.trackers.authenticatedNames()
     }
     property int trackerRevision: 0
-    // of the season the user is in, where the show has several entries
     function trackerEntry(service) {
         void trackerRevision
         void App.show.lastWatchedNumber
@@ -384,7 +367,6 @@ Item {
     }
 
     function openMigrate() { build(infoMigrateDialog).openForLink(App.show.link) }
-    // one built ahead spreads over frames, and asking for it meanwhile finishes it
     function buildAhead(later) {
         if (later.active) return
         later.asynchronous = true
@@ -400,21 +382,18 @@ Item {
         if (view) Qt.callLater(() => list.holdAt(view.scroll - list.originY))
     }
     property string shownLink: ""
-    // the site has yet to answer, so the rows it may fill keep their room until the next show
     property bool expectsRows: false
     Connections {
         target: App.show
         function onArrivingChanged() { if (App.show.arriving) infoPage.expectsRows = true }
     }
-    // each show's tab and scroll, given back when Back or Forward returns to it
     property var views: ({})
     property string restoreNext: ""
-    // the show whose place is noted, until the next one stands
     property string leftLink: ""
     function leaveShow() {
         if (shownLink === "" || leftLink === shownLink) return
         leftLink = shownLink
-        // counted from the rows, as the head above them may still grow once the place is given back
+        // counted from the rows, as the head above may still grow after the place is restored
         views[shownLink] = { tab: tab, scroll: list.contentY }
     }
     Connections {
@@ -441,7 +420,6 @@ Item {
             infoPage.leaveShow()
             infoPage.leftLink = ""
             const view = infoPage.restoreNext === App.show.link ? infoPage.views[App.show.link] : undefined
-            // its place is found once all of it has come
             if (!App.show.arriving) infoPage.restoreNext = ""
             infoPage.shownLink = App.show.link
             infoPage.expectsRows = App.show.arriving
@@ -461,7 +439,6 @@ Item {
         target: App.library
         function onLibraryChanged() { libraryComboBox.rebuildModel() }
     }
-    // the names change with the language
     Connections {
         target: Ui
         function onLibraryTypeNamesChanged() { libraryComboBox.rebuildModel() }
@@ -524,7 +501,6 @@ Item {
         model: infoPage.shownTab === "episodes" || picking ? App.show.episodes : null
         header: Item { width: 1; height: head.height }
         bottomMargin: Ui.miniRoom
-        // footer keeps the height a tab needs to stay in its place
         footer: Item { width: 1; height: Math.max(tail.height, list.least - head.height - Math.ceil(list.count / list.columns) * list.cellHeight) }
         property real least: 0
         function holdAt(from) {
@@ -532,10 +508,10 @@ Item {
             forceLayout()
             contentY = originY + Math.max(0, from)
         }
-        // what is scrolled away from is given up; later, since the footer's height moves the view
+        // called later, since the footer's height moves the view
         function letGo() { if (least > 0) least = contentY - originY > 1 ? Math.min(least, contentY - originY + height) : 0 }
 
-        // holds the top while the head resizes; contentYChanged is too late, originY may move first
+        // contentYChanged is too late to hold the top, as originY may move first
         property real topWas: 0
         onOriginYChanged: {
             if (contentY <= topWas + 1) contentY = originY
@@ -624,7 +600,6 @@ Item {
                 height: parent.height - list.gapY
                 form: list.form
                 title: ep.name
-                // seasons side by side say which one a number is of
                 tag: list.form !== "issue" && ep.head !== "" ? ep.head + ep.part
                      : ep.number !== "" && (App.show.episodes.season === 0 || App.show.episodes.filterText !== "") && App.show.episodes.seasons.length > 0 && ep.seasonNumber > 0
                      ? qsTr("S%1").arg(ep.seasonNumber) + " · " + ep.number
@@ -650,7 +625,6 @@ Item {
                 keyed: episodeKeys.activeFocus && episodeKeys.row === ep.index
                 downloadTip: ep.downloadState === 2 ? qsTr("Play from disk")
                              : ep.downloadState === 1 ? [qsTr("Queued"), qsTr("Downloading"), qsTr("Paused"), qsTr("Download failed")][infoPage.underWay[ep.source]?.state ?? 0]
-                             // the quality picked in the Download tab, which these buttons use too
                              : downloadQuality.picked ? qsTr("Download in %1").arg(Ui.qualityName(downloadQuality.maxHeight)) : qsTr("Download")
                 onPlayed: queued => list.picking ? picks.toggle(ep.source) : App.playFromEpisodeList(ep.source, queued)
                 onMenuAsked: ep.showMenu(null)
@@ -676,7 +650,6 @@ Item {
             id: poster
             y: Ui.sp(head.cut.coverTop)
             rotation: head.cut.coverTurn
-            // a landscape cover is known from earlier sightings before its site says so
             readonly property real shape: infoPage.currentShow.coverAspect > 0 ? infoPage.currentShow.coverAspect
                                           : Ui.coverShapes[String(infoPage.currentShow.coverUrl)] < 1 ? 9 / 16 : head.cut.coverShape || Ui.coverAspect
             width: Ui.sp(shape < 1 ? 300 : head.cut.coverWide)
@@ -705,7 +678,6 @@ Item {
                 if (mouse.button === Qt.RightButton) titleMenu.made().popup()
                 else if (!bare) coverPopup.made().open()
             }
-            // until it has come, the one from the list stands
             Picture {
                 id: larger
                 visible: false
@@ -720,14 +692,12 @@ Item {
             id: main
             x: poster.width + Ui.sp(head.cut.gap)
             y: Ui.sp(head.cut.words)
-            // a name that needs it takes the room that a theme keeps clear beside the facts
             readonly property bool wide: fullTitle.advanceWidth > board.x - Ui.sp(head.cut.clear) - x
             width: (head.roomy ? board.x - Ui.sp(wide ? 26 : head.cut.clear) : head.width) - x
 
             Text {
                 id: titleText
                 readonly property bool long: fullTitle.advanceWidth > parent.width
-                // a theme may write it as it does a page's name, no wider than this
                 readonly property real most: parent.width
                 width: plates.active ? plates.width : Math.min(implicitWidth, parent.width)
                 height: plates.active ? plates.height : undefined
@@ -761,7 +731,6 @@ Item {
                 }
             }
             Item { width: 1; height: Math.max(Ui.sp(8), Ui.sp(head.cut.low) - main.y - y) }
-            // one line of facts and one row of chips, for the room of those yet to come
             Text { id: oneLine; visible: false; text: " "; font.pixelSize: Ui.tp(Theme.bodySize) }
             Chip { id: oneChip; visible: false; use: "tag"; label: " " }
             Item {
@@ -816,7 +785,6 @@ Item {
                 spacing: Ui.sp(head.cut.apart)
                 Item {
                     id: playPlace
-                    // room for the longest of what it says, so the buttons beside it stay put
                     readonly property real reserved: {
                         void playWords.font
                         const longest = Math.max(...[qsTr("Play %1 again"), qsTr("Rewatch %1"), qsTr("Resume %1")]
@@ -824,7 +792,6 @@ Item {
                         return Math.ceil(longest) + continueButton.leftPadding + continueButton.rightPadding + Ui.sp(26)
                     }
                     FontMetrics { id: playWords; font { family: Ui.fontFamily; pixelSize: Ui.tp(Theme.buttonSize) } }
-                    // what the others leave in one row, unless that is too little to read
                     readonly property real spare: {
                         let left = showButtons.width
                         for (const other of showButtons.children) if (other !== playPlace && other.visible) left -= other.width + showButtons.spacing
@@ -938,7 +905,6 @@ Item {
                     visible: standing.counted
                     readonly property var count: [App.show.link, App.show.episodeCount, App.show.watchedCount]
                     property var last: []
-                    // what it says until the stamp is down on the episode, after which a theme may turn it over
                     property string former: ""
                     property real above: 0
                     function words([show, all, seen]) { return seen >= all ? (all === 1 ? qsTr("Watched") : qsTr("All %1 watched").arg(all)) : qsTr("%1 of %2 watched").arg(seen).arg(all) }
@@ -1063,7 +1029,6 @@ Item {
             readonly property var shown: infoPage.trackers.map((name, at) => ({ name, at, off: infoPage.trackerEntry(name).valid ? 0 : 1 }))
                                                           .sort((a, b) => a.off - b.off || a.at - b.at).slice(0, 3).map(one => one.name)
             readonly property real side: ground.skin?.inset ?? 0
-            // the Trackers tab has its own, and this one keeps its room there so that nothing moves
             readonly property bool there: infoPage.shownTab !== "trackers"
             readonly property bool crowded: main.wide
             opacity: there ? 1 : 0
@@ -1095,7 +1060,6 @@ Item {
                             readonly property real cell: Ui.sp(board.row.cell)
                             readonly property var entry: infoPage.trackerEntry(modelData)
                             readonly property var features: App.trackers.features(modelData)
-                            // a season's name gives way to the count behind it
                             readonly property string season: (entry.count ?? 0) < 2 ? "" : entry.season > 0 ? qsTr("Season %1").arg(entry.season) : entry.name
                             readonly property string stands: {
                                 if (!entry.valid) return qsTr("Not linked")
@@ -1178,7 +1142,6 @@ Item {
             ].filter(part => part.shown)
             current: infoPage.shownTab
             onPicked: key => infoPage.openTab(key)
-            // the other tabs are built as the pointer comes to the strip
             HoverHandler {
                 onHoveredChanged: {
                     if (!hovered) return
@@ -1197,7 +1160,6 @@ Item {
             width: head.width
             columnSpacing: Ui.sp(8)
             rowSpacing: Ui.sp(8)
-            // the last two take a line of their own where the others need this one, matches or not
             columns: sieve.implicitWidth - (matches.visible ? matches.implicitWidth + sieve.spacing : 0) + orders.implicitWidth + columnSpacing > width ? 1 : 2
             RowLayout {
                 id: sieve
@@ -1304,13 +1266,11 @@ Item {
                 }
                 AppComboBox {
                     id: downloadQuality
-                    // starts at Maximum quality and sets only the downloads started on this page
                     readonly property int maxHeight: Ui.qualityHeights[currentIndex] ?? -1
                     readonly property bool picked: maxHeight !== App.settings.maxHeight
                     model: Ui.qualityHeights.map(Ui.qualityName)
                     currentIndex: Math.max(0, Ui.qualityHeights.indexOf(App.settings.maxHeight))
                     Accessible.name: qsTr("Quality")
-                    // a pick holds for its show; another show starts at the Settings quality again
                     property string pickedFor: ""
                     property int pickedHeight: -1
                     function follow() {
@@ -1330,7 +1290,6 @@ Item {
                     }
                 }
             }
-            // on a row of its own, so what it says never rewraps the choices
             Row {
                 id: ask
                 y: choices.height + Ui.sp(10)
@@ -1424,10 +1383,8 @@ Item {
 
     component LookUps: Item {
         id: lookUps
-        // the trackers that have no line above it
         property int more: 0
         property real topPadding: 0
-        // wide enough to put the signs on the heading's line
         property bool beside: false
         implicitHeight: signs.y + signs.height
         Text {
@@ -1465,7 +1422,6 @@ Item {
                     readonly property string page: {
                         const entry = modelData.page ? infoPage.trackerEntry(modelData.name) : null
                         if (entry?.valid) return modelData.page + entry.remoteId
-                        // AniList knows it by MyAnimeList's number too
                         const mal = modelData.key === "mal" ? infoPage.trackerEntry("AniList").malId ?? "" : ""
                         return mal !== "" ? modelData.page + mal : ""
                     }
@@ -1561,7 +1517,6 @@ Item {
         }
     }
 
-    // the global extras switch; off, extras are not played, counted, downloaded or announced
     component ExtrasChip: Chip {
         visible: App.show.episodes.extraCount > 0
         implicitHeight: Ui.controlHeight
@@ -1572,7 +1527,6 @@ Item {
         label: qsTr("Extras") + "  " + App.show.episodes.extraCount
         onClicked: infoPage.keepPlace(() => {
             App.settings.showExtras = !App.settings.showExtras
-            // the boxes to pick from show all of it
             if (infoPage.shownTab === "download") App.show.episodes.part = -1
         })
         Tip { visible: parent.hovered; text: App.settings.showExtras ? qsTr("Hide the extras of every show") : qsTr("Show the extras of every show") }
@@ -1585,7 +1539,6 @@ Item {
         Accessible.name: qsTr("Season")
         onActivated: index => infoPage.keepPlace(() => {
             App.show.episodes.season = App.show.episodes.seasons[index] ?? 0
-            // the boxes to pick from show all of it
             if (infoPage.shownTab === "download") App.show.episodes.part = -1
         })
     }
@@ -1632,8 +1585,6 @@ Item {
             own = rows.includes(row) ? rows.filter(one => one !== row) : rows.concat(row).sort((a, b) => a - b)
             way = "own"
         }
-        // numbers begin again with each season, so where all are shown a row is named with its own
-        // a row picked in a season no longer shown says its own too
         readonly property bool seasoned: {
             const season = App.show.episodes.season
             return App.show.episodes.seasons.length > 0 && (season === 0 || rows.some(row => {
@@ -1645,7 +1596,6 @@ Item {
             const number = App.show.episodes.episodeNumber(row), tag = number >= 0 ? infoPage.numberText(number) : ""
             return seasoned && tag !== "" ? "S" + App.show.episodes.seasonOf(row) + "E" + tag : tag
         }
-        // the picked rows by their shown numbers, as in 7 to 11, 15
         readonly property string written: {
             const parts = []
             for (let i = 0; i < rows.length; ++i) {
@@ -1661,7 +1611,6 @@ Item {
             for (const said of text.replace(/[第期]/g, "").replace(/\s*[-–—~～－]\s*/g, "-").split(/[,;，、；\s]+/)) {
                 const at = said.match(/^(?:s(\d+)e?)?(\d+(?:\.\d+)?)(?:-(?:s(\d+)e?)?(\d+(?:\.\d+)?))?$/i)
                 if (!at) continue
-                // an end without a season has that of the other; with none at all it counts in every season
                 const first = Number(at[1] ?? at[3] ?? 0), last = Number(at[3] ?? first)
                 const ends = [first * 1e6 + Number(at[2]), last * 1e6 + Number(at[4] ?? at[2])]
                 spans.push({ seasoned: first > 0, from: Math.min(...ends), to: Math.max(...ends) })
@@ -1680,7 +1629,6 @@ Item {
             const key = [App.show.link, App.show.continueIndex, episodes.season, episodes.seasonLast].join("/")
             if (key === resetFor) return
             resetFor = key
-            // rows picked by hand last as long as their show is open
             if (way === "own" && resetLink === App.show.link) return
             resetLink = App.show.link
             way = left > 0 ? "next" + App.settings.value("download/nextCount", 3) : App.show.episodes.season !== 0 ? "season" : "all"
@@ -1727,7 +1675,6 @@ Item {
         Waiting {
             id: arrival
             width: parent.width
-            // what it says and offers stays in sight
             tall: Math.max(Ui.sp(100), Math.min(Ui.sp(200), list.height - (tail.y - list.originY) - Ui.sp(190)))
             visible: infoPage.waits && (infoPage.shownTab === "about" || infoPage.shownTab === "episodes" && App.show.episodes.count === 0)
             loading: App.show.arriving
@@ -1873,7 +1820,6 @@ Item {
             closePolicy: Popup.CloseOnEscape
             Overlay.modal: Rectangle { color: Qt.alpha(Qt.darker(Theme.over.paper, 2.5), 0.92) }
             background: Item {}
-            // the largest picture is asked for only while the viewer is open
             property bool sought: false
             onAboutToShow: {
                 sought = true
@@ -1886,7 +1832,6 @@ Item {
                 property real zoom: 1
                 property real shiftX: 0
                 property real shiftY: 0
-                // the running zoom's target, which the next wheel step goes on from
                 property var aim: ({ zoom: 1, x: 0, y: 0 })
                 property point pressedAt
                 property point shiftedFrom
@@ -1926,7 +1871,6 @@ Item {
                 Behavior on zoom { enabled: viewing.opened; NumberAnimation { duration: Theme.dur(120); easing.type: Easing.OutCubic } }
                 Behavior on shiftX { enabled: viewing.opened && !viewer.pressed; NumberAnimation { duration: Theme.dur(120); easing.type: Easing.OutCubic } }
                 Behavior on shiftY { enabled: viewing.opened && !viewer.pressed; NumberAnimation { duration: Theme.dur(120); easing.type: Easing.OutCubic } }
-                // the head's picture, until the largest has come
                 Picture {
                     id: stand
                     readonly property real fit: implicitWidth > 0 ? Math.min(viewer.width * 0.86 / implicitWidth, viewer.height * 0.9 / implicitHeight) : 0
@@ -1996,7 +1940,6 @@ Item {
         MigrateDialog {}
     }
 
-    // shows that another's page leads to
     component AlsoShows: Item {
         id: also
         required property var from
@@ -2063,7 +2006,6 @@ Item {
             }
             Grid {
                 id: wall
-                // a video's related are videos, so they take its shape
                 readonly property real aspect: also.from.coverAspect > 0 && also.from.coverAspect < 1 ? also.from.coverAspect : Ui.coverAspect
                 readonly property int shortCount: columns * 2
                 Layout.fillWidth: true
@@ -2074,7 +2016,6 @@ Item {
                     delegate: ShowItem {
                         id: card
                         required property var modelData
-                        // one without a link is not on the site
                         readonly property bool here: modelData.link !== ""
                         width: (also.width - (wall.columns - 1) * wall.spacing) / wall.columns
                         height: framed + foot.height
@@ -2283,7 +2224,6 @@ Item {
                         Item {
                             width: parent.width
                             height: called.height + called.y
-                            // selectable, so part of a name can be searched for
                             RichText {
                                 id: called
                                 x: Ui.sp(faces.label?.left ?? 0)
@@ -2452,7 +2392,6 @@ Item {
             property string pageUrl: ""
             readonly property bool seasons: App.show.episodes.seasons.length > 0 && season > 0
 
-            // at is the tile when a key opened the menu
             function show(index, watched, preview, downloadState, season, at) {
                 episodeActions.index = index
                 episodeActions.watched = watched
@@ -2467,7 +2406,6 @@ Item {
 
             Action { text: qsTr("Play"); icon.name: "play"; onTriggered: App.playFromEpisodeList(episodeActions.index, false) }
             Action {
-                // what plays goes on with its own next episode
                 property bool shown: !episodeActions.playing
                 text: qsTr("Queue")
                 icon.name: "list-plus"

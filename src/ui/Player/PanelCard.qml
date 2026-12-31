@@ -5,7 +5,6 @@ import QtQuick.Layouts
 Item {
     id: card
     property string title: ""
-    // title to use where the note would not fit beside the full one
     property string brief: ""
     property string icon: ""
     // shown beside the title; a shorter form for less room may follow a \u009C
@@ -15,7 +14,6 @@ Item {
     default property alias content: rows.data
     property alias tools: slot.data
     readonly property real pad: Ui.sp(12)
-    // the widest choice beside its name; one nearly as wide takes its width, to begin at one line
     readonly property real even: Math.max(0, ...Array.from(rows.children, child => {
         const choice = (child as SettingRow)?.control as PanelChoice
         return choice && choice.natural <= choice.beside ? choice.natural : 0

@@ -14,20 +14,16 @@ Item {
     readonly property string told: [meta, must].filter(part => part).join(" · ")
     property string tag: ""
     property string icon: "play"
-    // an issue's part and its release day in two lines; fresh marks one out in the last days
     property string part: ""
     property string weekday: ""
     property string day: ""
     property bool fresh: false
-    // an extra, which stands apart from the issues
     property bool aside: false
     property url still
     property bool seen: false
-    // the one to go on with
     property bool now: false
-    // not to be played yet
     property bool early: false
-    // how much is played of one that is begun, else -1
+    // -1 when not begun
     property real progress: -1
     // 0 not here, 1 on its way, 2 on this PC
     property int onDisk: 0
@@ -41,9 +37,8 @@ Item {
     property bool preview: false
     property bool keyed: false
     property string downloadTip: qsTr("Download")
-    // a picture alone takes the click, not the name under it
     readonly property bool hovered: hover.hovered && (!shot || hover.point.position.y <= shotHeight)
-    // 0 to 1 as the watched mark comes down, which waits while the page is out of sight
+    // 0 to 1
     property real stamp: 1
     property bool made: false
     Component.onCompleted: made = true
@@ -182,7 +177,6 @@ Item {
             }
             Meta {
                 id: said
-                // a name of two lines keeps most of the width
                 text: name.implicitWidth + all.advanceWidth + Ui.sp(10) + 2 * (back.skin?.brim ?? 0) + (back.skin?.tail ?? 0) <= parent.width
                       || tile.lines > 1 && all.advanceWidth <= parent.width * 0.42 ? tile.told : tile.must
                 TextMetrics { id: all; font: said.font; text: tile.told }
@@ -213,7 +207,6 @@ Item {
                 anchors { right: parent.right; rightMargin: Ui.sp(4); verticalCenter: parent.verticalCenter }
                 spacing: Ui.sp(6)
                 Meta { anchors.verticalCenter: parent.verticalCenter; rightPadding: Ui.sp(2); words: back.skin?.wordInk ?? null }
-                // the theme's mark of a watched one is the button that takes it back
                 Item {
                     visible: !tile.preview || tile.seen
                     anchors.verticalCenter: parent.verticalCenter
@@ -288,7 +281,6 @@ Item {
                         text: tile.tag !== "" ? tile.tag : tile.title
                         color: issue.ink
                         font.pixelSize: Ui.tp(tile.tag !== "" ? 19 : Theme.bodySize)
-                        // a number is never cut short
                         fontSizeMode: tile.tag !== "" ? Text.HorizontalFit : Text.FixedSize
                         minimumPixelSize: Ui.tp(Theme.captionSize)
                         elide: Text.ElideRight
@@ -338,10 +330,8 @@ Item {
         }
     }
 
-    // what a box and an issue carry over their words
     component Marks: Item {
         id: marks
-        // the theme draws the progress itself
         property bool drawn: false
         property color ink
         anchors.fill: parent

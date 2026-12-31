@@ -54,7 +54,6 @@ PStream::PStream(QObject *parent) : Provider(parent) {
         "cGlfcmVhZCJdLCJ2ZXJzaW9uIjoxfQ.ScGHs1VZTLGpUKWPG7EA-2T29OPcqW_qpJjKL5Yhrjc").toString();
 }
 
-// the app's language as TMDB writes it
 static QString shownLanguage() {
     static const QHash<QString, QString> codes{{"zh_CN", "zh-CN"}, {"zh_TW", "zh-TW"}, {"ja", "ja-JP"}, {"ko", "ko-KR"}};
     return codes.value(Settings::instance().uiLanguage(), QStringLiteral("en-US"));
@@ -103,7 +102,6 @@ QList<ShowData> PStream::search(Client *client, const QString &query, int page) 
     for (const char *side : {"cast", "crew"})
         for (const QJsonValue &one : work[QLatin1String(side)].toArray())
             if (!one["adult"].toBool()) parts << one.toObject();
-    // the best known first
     std::stable_sort(parts.begin(), parts.end(), [](const QJsonObject &a, const QJsonObject &b) { return a["vote_count"].toInteger() > b["vote_count"].toInteger(); });
     QJsonArray sorted;
     for (const QJsonObject &one : std::as_const(parts)) sorted.append(one);
@@ -170,13 +168,11 @@ QList<ShowData> PStream::browse(Client *client, const BrowseRequest &request, in
     if (request.sort == QLatin1String("popular")) {
         params["sort_by"] = "popularity.desc";
     } else if (request.sort == QLatin1String("rated")) {
-        // a floor keeps out titles a handful of perfect votes would put first
         params["sort_by"] = "vote_average.desc";
         params["vote_count.gte"] = "300";
     } else {
         params["sort_by"] = dated + ".desc";
         params[dated + ".lte"] = QDate::currentDate().toString(Qt::ISODate);
-        // one vote keeps out the stubs nobody has seen
         params["vote_count.gte"] = "1";
     }
     if (const QString genre = request.filter("genre"); !genre.isEmpty()) params["with_genres"] = genre;
@@ -224,7 +220,6 @@ void PStream::fillDetails(ShowData &show, const QJsonObject &json, bool movie) c
     QStringList countryNames;
     for (const QVariant &country : countryOptions(countries)) countryNames << country.toMap().value("label").toString();
     show.addFact("region", countryNames.join(QStringLiteral(", ")));
-    // xx is a film without words
     if (const QString language = json["original_language"].toString(); !language.isEmpty() && language != QLatin1String("xx"))
         show.addFact("language", languageName(language));
     for (const QJsonValue &value : json["production_companies"].toArray()) companies << value["name"].toString();
@@ -286,7 +281,7 @@ PStream::Aired::Aired(const QJsonObject &series) {
     total = own > 0 && episode > own ? episode : earlier + episode;
 }
 
-// in the app's language, which the show itself comes with only by a second request for all of it
+// translated here, as the show itself would need a second request for all of it
 QStringList PStream::genreNames(Client *client, const QString &kind, const QJsonArray &genres) const {
     QHash<qint64, QString> shown;
     if (const QString language = shownLanguage(); !language.startsWith(QLatin1String("en")) && !genres.isEmpty())
@@ -300,7 +295,6 @@ QStringList PStream::genreNames(Client *client, const QString &kind, const QJson
     return names;
 }
 
-// English where nobody has written it in the app's language
 static QString overview(const QJsonObject &json) {
     const QString language = shownLanguage();
     for (const QJsonValue &one : json["translations"].toObject()["translations"].toArray())
@@ -351,7 +345,6 @@ int PStream::loadShow(Client *client, ShowData &show, LoadParts parts) const {
         if (json["vote_average"].toDouble() > 0)
             show.score   = QString::number(json["vote_average"].toDouble(), 'f', 1);
         show.releaseDate = json["first_air_date"].toString();
-        // a finished series gives its whole run, a running one its latest episode
         const QString last = json["last_air_date"].toString();
         if (show.ended() != 1) show.updateTime = last;
         else if (!show.releaseDate.isEmpty() && !last.isEmpty() && last != show.releaseDate) show.releaseDate += " to " + last;

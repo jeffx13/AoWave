@@ -2,7 +2,6 @@
 setlocal
 set "PRESET=%~1"
 if "%PRESET%"=="" set "PRESET=debug"
-rem a flag first (--target check) builds debug
 if "%PRESET:~0,1%"=="-" (set "PRESET=debug") else (shift /1)
 set "DIR=build\%PRESET%"
 if /i "%PRESET%"=="debug" set "DIR=build\Desktop_Qt_6_12_0_MSVC2022_64bit_Debug"
@@ -26,9 +25,8 @@ set ARGS=%ARGS% %1
 shift /1
 goto args
 :build
-rem a step below normal priority, so that the PC stays responsive
 start "" /b /wait /belownormal cmake --build "%DIR%" %ARGS% -- --quiet > "%DIR%\build.log" 2>&1
 set "RESULT=%errorlevel%"
-rem all but the compiler's own 8,000 characters long command line, before each error
+rem drops the compiler's own 8,000 character command line before each error
 findstr /v /c:" /nologo " "%DIR%\build.log" 2>nul
 exit /b %RESULT%

@@ -1,7 +1,6 @@
 import QtQuick
 import App
 
-// an AppToolTip built only while it shows, as most never do
 Belonging {
     id: tip
     property bool visible: false

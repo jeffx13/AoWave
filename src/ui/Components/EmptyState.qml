@@ -35,7 +35,6 @@ Item {
         id: land
         anchors.fill: parent
         active: root.painted && root.visible
-        // the words and the painting stay above the small player, as far as the page has room for them
         anchors.bottomMargin: root.painted ? Math.max(0, Math.min(Ui.miniRoom, root.height - root.implicitHeight - Ui.sp(60))) : 0
         sourceComponent: Skinned { part: "Empty"; control: root }
     }

@@ -39,12 +39,11 @@ public:
         report(message, header, Error, action);
     }
 
-    // news takes a header; without one it answers the user's own click
+    // news takes a header, without one it answers the user's own click
     void reportInfo(const QString &message, const QString &header = QString()) {
         report(message, header, Info);
     }
 
-    // for what the user just did, brief and never kept in the bell
     void reportDone(const QString &message) {
         report(message, QString(), Done);
     }
@@ -70,7 +69,6 @@ public:
         setEntry(comboBox, row);
         QMetaObject::invokeMethod(comboBox, "activated", row);
     }
-    // for what covers the page without being a popup, where Tab would lead on beneath it
     Q_INVOKABLE static void keepTabIn(QQuickItem *item);
 
     Q_INVOKABLE void replayRightClick(qint64 openedAt) {
@@ -94,7 +92,6 @@ public:
 
 private:
     enum Kind { Done, Info, Warning, Error };
-    // shown text logs at Debug when the caller's warning or error already records the cause
     void report(const QString &message, const QString &header, Kind kind, const QString &action = QString(),
                 std::optional<bool> causeLogged = std::nullopt) {
         const bool logged = causeLogged.value_or(Log::problemLoggedWithin(1500));
@@ -171,7 +168,6 @@ protected:
         if (QQuickItem *focus = window->activeFocusItem(); isText(focus)) {
             // a spin box hands the focus back to its field, so the box lets go, which keeps a typed number
             if (focus->parentItem() && focus->parentItem()->inherits("QQuickSpinBox")) focus = focus->parentItem();
-            // a popup of its own, such as Browse's search history, keeps it typing
             if (!shows(focus, at) && !onPopup(window, at, focus)) focus->setFocus(false);
         }
         QQuickItem *owner = m_selectionOwner;
@@ -192,7 +188,6 @@ private:
             if ((at == item || at->clip()) && !at->contains(at->mapFromScene(scenePos))) return false;
         return true;
     }
-    // a press on a menu keeps the selection it acts on; the popup holding the text is no such menu
     static bool onPopup(QQuickWindow *window, const QPointF &scenePos, const QQuickItem *owner) {
         for (QQuickItem *layer : window->contentItem()->childItems())
             if (layer->inherits("QQuickOverlay"))

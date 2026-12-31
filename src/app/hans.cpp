@@ -10,7 +10,7 @@
 
 namespace {
 
-// Windows' table gets the first 13 wrong and lacks the rest, common in Taiwan and Hong Kong
+// Windows' table gets the first 13 wrong and lacks the rest
 constexpr std::u16string_view kCorrections =
     u"麼么 囉啰 懍懔 瀋沈 犛牦 絳绛 諮咨 逕径 鉅巨 鍾钟 鑑鉴 鹼碱 勣绩 "
     u"勳勋 嚐尝 塚冢 屍尸 崑昆 慾欲 昇升 燻熏 璿璇 癒愈 盃杯 紮扎 綑捆 羶膻 蒐搜 蓆席 蝨虱 蠍蝎 譁哗 谿溪 "

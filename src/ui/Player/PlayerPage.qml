@@ -27,21 +27,16 @@ Item {
     readonly property real aboveControls: compact ? Ui.sp(24) : controlBar.height - Ui.sp(26)
     function peek() { mpv.peek() }
     readonly property bool canNext: controlBar.canNext
-    // Up next stands, over what picture-in-picture would draw there
     readonly property bool asksNext: nextCountdown.visible
-    // the episode on its way, or repeated steps would jump blindly
     readonly property string coming: episodeLine(App.playlist.asked)
     onCompactChanged: if (compact) endBoost()
     property bool onPlayer: false
-    // nobody sees the picture
     property bool away: false
-    // the page that came lies over this one
     property bool covered: true
     Component.onCompleted: covered = away
     // the bar goes too, or the tip of a button under the pointer would stay over the next page
     onAwayChanged: if (!away) mpv.resting = covered = false; else controlBar.shown = false
     Timer { interval: 500; running: mpvPage.away; onTriggered: mpvPage.covered = true }
-    // an episode asked for waits here from the click to its first picture, or says why it did not come
     property var asked: ({})
     property string failure: ""
     property bool begun: App.launchedToPlay
@@ -56,26 +51,21 @@ Item {
     }
     readonly property bool opening: App.playlist.isLoading || mpv.isLoading
     onOpeningChanged: {
-        // a step to another episode is no request, and leaves the refusal behind too
         if (opening) failure = ""
         else if (!requested) begun = false
     }
-    // one that comes while no picture stands waits here too, as after a file that did not open
     readonly property bool waits: begun || failure !== "" || opening && mpv.state === MpvPlayer.Stopped
     readonly property bool waitsHere: waits && !compact && !Ui.pipMode && !away
-    // info is nowPlaying or asked
     function episodeLine(info) {
         return [info.season > 1 ? qsTr("Season %1").arg(info.season) : "", (info.number ?? -1) > -1 ? Ui.episodeOf(info.number, 0) : "",
                 info.extra ? qsTr("Extra") : "", info.name ?? ""].filter(part => part !== "").join(", ")
     }
-    // the playlist learns what it opens while it opens it
     function learn() { if (App.playlist.asked.title) asked = App.playlist.asked }
     Connections {
         target: App.playlist
         function onAskedChanged() { mpvPage.learn() }
         function onIsLoadingChanged() { mpvPage.learn() }
     }
-    // the page it was asked for on, which Esc goes back to
     property bool called: false
     function dropWaiting() {
         failure = ""
@@ -89,9 +79,7 @@ Item {
     }
     readonly property bool cardFits: !away && !compact && !Ui.pipMode
     onCardFitsChanged: if (!cardFits) mpv.subtitles.lookup.close()
-    // a glance at another page leaves the shaders loaded
     Timer { interval: 2000; running: mpvPage.away && mpv.state === MpvPlayer.Playing; onTriggered: mpv.resting = true }
-    // what picture-in-picture's own controls take of the bottom
     property real pipControls: 0
 
     MpvPlayer {
@@ -113,7 +101,6 @@ Item {
             else if (mpvPage.away) Ui.offerAction(qsTr("Up next: %1").arg(next), qsTr("Play now"), nextCountdown.playNow, "upNext")
         }
 
-        // the video a failed one was to replace went on
         onMpvStateChanged: if (mpv.state === MpvPlayer.Playing) mpvPage.failure = ""
 
         Component.onCompleted: {
@@ -153,7 +140,6 @@ Item {
 
             anchors {
                 top: mpv.top
-                // the shade over the controls leaves the picture its clicks
                 bottom: controlBar.visible ? controlBar.top : mpv.bottom
                 bottomMargin: controlBar.visible ? -controlBar.clear : 0
                 left: mpv.left; right: mpv.right
@@ -164,7 +150,7 @@ Item {
                          || playerPanel.up || controlBar.trackList?.visible === true || contextMenu.up ? Qt.ArrowCursor : Qt.BlankCursor
 
             onPressed: {
-                // the press that closed the track list only does that, and a double click on a track is one choice
+                // the press that closed the track list does only that, and a double click picks once
                 closedPopup = mpv.subtitles.lookup.open || Date.now() - (controlBar.trackList?.closedAt ?? 0) < 100
                               || Date.now() - (controlBar.trackList?.pickedAt ?? 0) < Application.styleHints.mouseDoubleClickInterval
                 mpv.subtitles.lookup.close()
@@ -173,7 +159,7 @@ Item {
             }
             onDoubleClicked: (mouse) => {
                 if (mouse.button !== Qt.LeftButton || closedPopup) return
-                // a slow double-click comes after its first click played or paused, which it puts back
+                // a slow double click comes after its first click toggled playback, which is put back
                 if (!clickToggle.running && Date.now() - clickToggledAt < Application.styleHints.mouseDoubleClickInterval)
                     mpvPage.playPause()
                 clickToggle.stop()
@@ -194,7 +180,6 @@ Item {
                 if (mouse.button === Qt.LeftButton && !afterDoubleClick && !closedPopup && !Ui.pipMode) clickToggle.restart()
             }
 
-            // a double-click toggles fullscreen only, so the single click waits to see if one follows
             Timer {
                 id: clickToggle
                 interval: Math.min(Application.styleHints.mouseDoubleClickInterval, 250)
@@ -216,7 +201,6 @@ Item {
         SubtitleLayer {
             id: subtitleLayer
             anchors.fill: parent
-            // hidden while an episode loads, as these lines belong to the one before
             opacity: 1 - waitingRoom.opacity
             subtitles: mpv.subtitles
             firstOnly: mpvPage.compact || Ui.pipMode
@@ -256,7 +240,6 @@ Item {
             maximumHeight: under ? parent.height - controlBar.height - word.y - word.height - gap * 2 : foot - gap * 2
             x: Math.round(Math.max(gap, Math.min(parent.width - width - gap, (word.height > 0 ? word.x + word.width / 2 : parent.width / 2) - width / 2)))
             y: Math.round(under ? word.y + word.height + gap : foot - gap - height)
-            // the control bar goes again
             onVisibleChanged: if (!visible) mpv.peek()
         }
         Connections {
@@ -290,7 +273,6 @@ Item {
             visible: opacity > 0.001
             opacity: 0
             states: State { when: mpvPage.waitsHere; PropertyChanges { waitingRoom.opacity: 1 } }
-            // one that opens at once shows none of it
             transitions: [
                 Transition { to: "*"; SequentialAnimation { PauseAnimation { duration: Theme.dur(mpvPage.failure !== "" ? 0 : 160) } NumberAnimation { property: "opacity"; duration: Theme.dur(180) } } },
                 Transition { to: ""; NumberAnimation { property: "opacity"; duration: Theme.dur(160) } }
@@ -330,7 +312,6 @@ Item {
                 }
             }
         }
-        // for loads in place, such as the next episode, another server or a stall
         AppSpinner {
             id: inPlace
             anchors.centerIn: parent
@@ -372,7 +353,6 @@ Item {
             visible: due && nextName !== "" && !cancelled && !mpvPage.compact
             anchors { right: parent.right; bottom: parent.bottom
                       rightMargin: slim ? Ui.sp(10) : Ui.sp(22)
-                      // in a small window it comes down, clear of the window buttons
                       bottomMargin: slim ? Math.max(Ui.sp(14), Math.min(Ui.sp(48), mpv.height - height - Ui.sp(36)))
                                          : mpvPage.aboveControls + Ui.sp(Theme.look.signs) }
             width: countdownColumn.implicitWidth + Ui.sp(slim ? 24 : 36)
@@ -402,7 +382,6 @@ Item {
                 target: mpv
                 function onIsLoadingChanged() { if (mpv.isLoading) nextCountdown.ended = false }
                 function onMpvStateChanged() { if (mpv.state === MpvPlayer.Playing) nextCountdown.ended = false }
-                // a seek back re-arms a cancelled Up next
                 function onTimeChanged() {
                     // a reload starts over at 0 and is no seek
                     if (mpv.isLoading) return
@@ -446,7 +425,6 @@ Item {
                 player: mpv
                 footRoom: controlBar.height
                 onAboutToShow: mpv.subtitles.lookup.close()
-                // the sidebar it took the place of, which comes back as it closes
                 property bool listWaits: false
                 onClosed: {
                     if (listWaits && !Ui.pipMode) playlistBar.shown = true
@@ -483,14 +461,12 @@ Item {
             z: mpv.z + 1
             player: mpv
             property bool shown: false
-            // the panel is built as the controls come up, over several frames, so its button opens it at once
             onShownChanged: if (shown && !playerPanel.active) {
                 playerPanel.asynchronous = true
                 playerPanel.active = true
             }
             visible: shown && !mpvPage.compact && !Ui.pipMode && !mpvPage.waits
             height: implicitHeight
-            // toasts clear the controls, buttons above them and two subtitle rows, shown or not, or jump
             Binding {
                 target: Ui
                 property: "toastLift"
@@ -560,7 +536,6 @@ Item {
                 iconName: "fast-forward"
                 readonly property real start: mpv.hasOP ? mpv.aniOPStart : mpv.skipOPStart
                 readonly property real end: start + (mpv.hasOP ? mpv.aniOPLength : mpv.skipOPLength)
-                // one skipped by itself plays when gone back into, so it needs the button again
                 visible: (mpv.openingPassed || (mpv.hasOP && !App.settings.aniskipAuto)) && !mpvPage.compact
                          && mpv.time >= start && mpv.time < end
                 onClicked: { mpv.seek(end); mpv.peek() }
@@ -600,13 +575,11 @@ Item {
             Timer { id: greeting; interval: 4000 }
         }
 
-        // the info card, shown on Tab and on Mark watched
         PopupBack {
             id: card
             Place.over: true
             readonly property bool small: mpvPage.compact || Ui.pipMode
             readonly property int pad: small ? Ui.sp(10) : Ui.sp(16)
-            // a card left from the full player would cover the mini player's buttons
             onSmallChanged: if (small) hide()
             property bool shown: false
             property bool watched: false
@@ -679,7 +652,7 @@ Item {
                 target: mpv
                 function onFileLoaded() {
                     card.introPending = true
-                    // the playlist moves to the new episode in its own fileLoaded handler
+                    // later, as the playlist moves to the new episode in its own fileLoaded handler
                     Qt.callLater(card.intro)
                 }
                 function onMpvStateChanged() {
@@ -771,7 +744,6 @@ Item {
             property real level: -1
             readonly property real iconSpace: icon !== "" ? osdIcon.width + Ui.sp(8) : 0
             readonly property real barSpace: level >= 0 ? Ui.sp(10) : 0
-            // below the cards, which may push it down but never pull it up while it shows
             readonly property real under: card.visible ? card.y + card.height + Ui.sp(8) : now.visible ? now.y + now.height + Ui.sp(8) : small ? card.y : now.y
             function place() { if (!visible || under > y) y = under }
             onUnderChanged: place()
@@ -879,7 +851,6 @@ Item {
             AppMenu {
                 id: videoActions
                 modal: true
-                // a window of its own in picture-in-picture, so it can reach past the small window's edges
                 popupType: Ui.pipMode ? Popup.Window : Popup.Item
 
                 AppMenu {
@@ -1009,7 +980,6 @@ Item {
         }
     }
 
-    // the panel and the playlist live on the full player, not on the page picture-in-picture returns to
     function leavePip() {
         if (!Ui.pipMode) return
         Ui.togglePip()
@@ -1041,7 +1011,6 @@ Item {
             playerPanel.kept.close()
         }
         playlistBar.shown = true
-        // a list never shown before is built now
         Qt.callLater(playlistBar.focusSearch)
     }
 
@@ -1057,7 +1026,6 @@ Item {
                 playlistBar.showCurrent()
                 return
             }
-            // a popup draws over every page
             playerPanel.kept?.close()
             if (left && nextCountdown.due) nextCountdown.cancelled = true
         }
@@ -1085,7 +1053,6 @@ Item {
     readonly property bool windowActive: Window.active
     onWindowActiveChanged: if (!windowActive) letGo()
     function endBoost() { isDoubleSpeed = false }
-    // the key that shows a blurred subtitle clearly, or the video as it comes, while it is down
     property int holdKey: 0
     function endHold() {
         holdKey = 0
@@ -1096,7 +1063,6 @@ Item {
         endBoost()
         endHold()
     }
-    // leaving the show's list by Next or Previous takes a second press within 3 s; autoplay does not
     property double crossAskedAt: 0
     property int crossAskedOffset: 0
     function step(offset, pressed = false) {
@@ -1124,7 +1090,6 @@ Item {
         mpv.stepVolume(steps)
     }
     function playPause() {
-        // the video that makes room for the next one would go on unseen
         if (waitsHere && failure === "") return
         if (!(controlBar.idle && App.playlist.resumeStopped())) mpv.togglePlayPause()
     }
@@ -1139,7 +1104,6 @@ Item {
         if (event.key === Qt.Key_Shift) endBoost()
         if (event.key === holdKey) endHold()
     }
-    // an open card of a word has its keys before the player
     function wordKey(event) {
         const word = mpv.subtitles.lookup
         if (!word.open || (event.modifiers & ~Qt.KeypadModifier)) return false
@@ -1186,10 +1150,8 @@ Item {
         const shortcuts = App.shortcuts
         const action = shortcuts.actionFor(shortcuts.keyText(event.key, event.modifiers), "player")
                        || shortcuts.actionFor(shortcuts.keyText(event.key, event.modifiers & ~Qt.ShiftModifier), "player")
-        // any other key with it ("+", "*", Ctrl+Shift+S) ends the boost; Shift held for a seek keeps it
         if (!/^(seek|skip)(Back|Forward)$/.test(action)) endBoost()
         if (event.key === Qt.Key_Control) return
-        // a held key repeats only the actions that step
         if (event.isAutoRepeat && action
                 && !/^(seek|skip)(Back|Forward)$|^volume|^faster$|^slower$|Earlier$|Later$|^frame|Chapter$|Line$/.test(action)) {
             event.accepted = true
@@ -1215,7 +1177,6 @@ Item {
     }
 
     function runAction(action, event) {
-        // the episode behind the waiting screen is not to be moved or marked unseen
         if (waitsHere && /^(seek|skip)(Back|Forward)$|Chapter$|^(previousLine|lineAgain|nextLine|skipSegment|abLoop|screenshot|copyFrame|frameStep|frameBackStep|toggleWatched)$/.test(action))
             return true
         switch (action) {
@@ -1309,7 +1270,6 @@ Item {
         case "upscalerArtCnnFast": mpv.pickUpscaler("artcnn-fast"); break
         case "upscalerOff":     mpv.pickUpscaler(""); break
         case "danmaku":
-            // after Stop the last video's comments are no video's
             if (mpv.hasDanmaku && (mpv.state !== MpvPlayer.Stopped || mpv.isLoading)) mpv.danmakuShown = !mpv.danmakuShown
             else mpv.showText(qsTr("No danmaku for this video"), "danmaku-off")
             break

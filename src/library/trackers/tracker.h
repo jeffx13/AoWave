@@ -41,7 +41,6 @@ public:
 
     struct Entry {
         QString remoteId;
-        // the row in the user's list, where the site numbers those too
         QString listId;
         bool    valid = false;
         bool    onList = false;
@@ -59,9 +58,7 @@ public:
         bool    favourite = false;
         bool    remoteFavourite = false;
         QString malId;
-        // the title in the show's own language
         QString original;
-        // how many episodes each season has, where one entry is the whole show
         QList<int> seasons;
         // the first episode an update may add, for a site that keeps each play; 0 for all up to progress
         int     from = 0;
@@ -69,28 +66,23 @@ public:
         bool    signInNeeded = false;
     };
 
-    // an episode as the show's site numbers it, and the show's episode an entry begins at
     struct Place {
         int through = 0;
         int season = 0, number = 0;
         int begins = 1;
     };
-    // its number in the entry
     static int numberIn(const Entry &entry, const Place &place);
     static int listed(const Entry &entry) { return entry.seasons.isEmpty() ? entry.total : std::accumulate(entry.seasons.cbegin(), entry.seasons.cend(), 0); }
-    // the season an episode of a whole show falls in and its number there, 0 where there is none
+    // season and the number in it, 0 where there is none
     static std::pair<int, int> seasonOf(const QList<int> &seasons, int episode);
 
     static bool advance(Entry &entry, int episode, const QStringList &vocabulary, QDate today);
-    // begins a completed entry again, one of a single episode with its end
     static bool replay(Entry &entry, int episode, const QStringList &vocabulary, QDate today);
 
-    // one of a show's entries, on a site that has one for each season
     struct Season {
         QString id, malId;
         QString title, original;
         QStringList names;
-        // a film, a song or an OVA is no part of the count
         bool    counts = true;
         bool    special = false;
         // 0 while nobody knows
@@ -102,18 +94,16 @@ public:
         QString status;
         double  score = 0;
         int     progress = 0;
-        // the site said how the user stands with it
         bool    read = false;
     };
     virtual bool hasSeasons() const { return false; }
     virtual bool listsFilms() const { return true; }
-    // its sequels and prequels and itself, oldest first; empty when the site does not answer
+    // oldest first with itself included, empty when the site does not answer
     virtual QList<Season> seasonsWith(Client *client, const QString &remoteId) { Q_UNUSED(client) Q_UNUSED(remoteId) return {}; }
 
     virtual QString name() const = 0;
     bool isAuthenticated() const { return !accessToken().isEmpty(); }
     QString accountName() const { return m_accountName; }
-    // asks the site who is signed in, so a refused token shows before a push fails
     void check();
     bool checking() const { return m_checking; }
     bool refused() const { return m_refused; }
@@ -132,10 +122,8 @@ public:
     virtual QString registrationHint() const = 0;
 
     virtual void authenticate() {}
-    // with a password or a key, which go to the site and are not kept
     virtual void signIn(const QString &account, const QString &secret) { Q_UNUSED(account) Q_UNUSED(secret) }
     void signOut();
-    // a code the user types on the site's page while a sign-in waits for it; empty otherwise
     QString pendingCode() const { return m_pendingCode; }
     virtual void cancelSignIn() { setPendingCode({}); }
 
@@ -150,7 +138,6 @@ public:
 
     void shutdown();
 
-    // where a site's API answers; tests point it at a local server
     static inline QString apiOverride;
     static QString api(const char *base) { return apiOverride.isEmpty() ? QString::fromLatin1(base) : apiOverride; }
 
@@ -170,9 +157,8 @@ protected:
     void loadToken();
     void setAccountName(const QString &name);
     void lookUpAccount(std::function<QString(Client &)> ask);
-    // the grant and whose it is; an empty token is a refusal or no answer
+    // an empty token is a refusal or no answer
     void signInBy(std::function<Grant(Client &, QString &account)> ask, const QString &refusal);
-    // asked once per token, for a site that wants its user named in each call
     QString userOf(const QString &token, const std::function<QString()> &ask);
     virtual void fetchViewer() = 0;
     // signOuts is as the check began, so answers about an account since replaced are dropped
@@ -183,7 +169,7 @@ protected:
     QString accessToken() const;
     Entry signInAgain(Entry entry) const;
     Entry failed(Entry entry, const Client &client) const;
-    // serialised, as refresh tokens are single-use; empty on refusal or no answer (*unanswered)
+    // serialised, as refresh tokens are single-use, empty on refusal or no answer
     QString freshToken(Client *client, bool *unanswered = nullptr);
     // refreshed first, or an expired token would read as refused; if that fails the site judges it
     QString tokenToCheck(Client *client) {
@@ -209,7 +195,6 @@ private:
     qint64         m_expiresAt = 0;
     quint64        m_signOuts = 0;
     std::optional<Grant> m_unsaved;
-    // a token and whose it is
     QPair<QString, QString> m_user;
     QString        m_clientId;
     QString        m_clientSecret;
@@ -217,7 +202,6 @@ private:
     QString        m_pendingCode;
     bool           m_checking = false;
     bool           m_refused = false;
-    // signed in from signed out, which the next account check announces
     bool           m_announce = false;
     qint64         m_checkedAt = 0;
     CancelToken    m_cancel;
@@ -340,7 +324,6 @@ private:
     QString m_verifier;
 };
 
-// signs in with a code the user confirms on the site's page
 class CodeTracker : public Tracker {
     Q_OBJECT
 public:
@@ -544,7 +527,6 @@ public:
     Q_INVOKABLE void signOut(const QString &name);
     Q_INVOKABLE void cancelSignIn(const QString &name);
     Q_INVOKABLE void check(const QString &name);
-    // checks each signed-in list not checked for 10 minutes, as Trackers and sync opens
     Q_INVOKABLE void checkIfOld();
     Q_INVOKABLE QVariantMap features(const QString &name) const;
 
@@ -560,12 +542,10 @@ public:
     // {max, step, decimals}, since a fixed 0-100 spinner writes 85 into a POINT_10 account
     Q_INVOKABLE QVariantMap scoreScale(const QString &name) const;
 
-    // a failed automatic push waits 1, then 5 of these; tests shorten it
     static inline int retryMinuteMs = 60'000;
     struct Episode {
         QString tracker, showLink, remoteId;
         Tracker::Place place;
-        // an automatic one is sent again only while its entry is still linked
         std::function<bool()> stands;
     };
     void sendEpisode(const Episode &episode, int attempt = 0);
@@ -574,23 +554,19 @@ public:
     static QVariantMap toMap(const Tracker::Entry &entry);
     static Tracker::Entry fromMap(const QVariantMap &map);
 
-    // a site's title without its remarks in brackets
     Q_INVOKABLE QString searchTitle(const QString &title) const;
-    // the rows of a search named exactly so, by main title or, with none, by another name
     Q_INVOKABLE QList<int> sameTitle(const QString &title, const QVariantList &results) const;
     Q_INVOKABLE void search(const QString &name, const QString &query);
     void load(const QString &name, const QString &showLink, const QString &remoteId);
-    // without accents on Latin letters, which AniList's search takes for other letters
+    // AniList's search takes accented Latin letters for other letters
     Q_INVOKABLE static QString plain(const QString &text);
-    // the season a title names, 0 for none
+    // 0 for none
     static int seasonIn(const QString &title);
-    // work of a push runs with the pushes, so that quitting waits for it
     template <typename F> void run(bool pushes, F &&task) {
         if (pushes && !m_quitGrace.isForever()) m_quitGrace.setRemainingTime(kQuitGraceMs);
         if (pushes) m_pushes.add(QtConcurrent::run(&m_pushPool, std::forward<F>(task), m_pushCancel));
         else m_runs.add(QtConcurrent::run(std::forward<F>(task), m_cancel));
     }
-    // the fields edited, which go over the entry as the site has it then
     Q_INVOKABLE void pushEntry(const QString &name, const QString &showLink, const QVariantMap &changes);
 
     int rowCount(const QModelIndex &parent = {}) const override;
@@ -602,7 +578,6 @@ signals:
     void searchFinished(QString tracker, QString query, QVariantList results, QString error);
     void entryLoaded(QString tracker, QString showLink, QVariantMap entry);
     void pushFinished(QString tracker, QString showLink, bool ok, QString error, QVariantMap entry, bool automatic);
-    // the first episode of an entry the site has as completed was watched again
     void seenAgain(QString tracker, QString showLink, QString remoteId);
 
 private:
@@ -619,7 +594,6 @@ private:
     void stop();
 
     QDeadlineTimer m_quitGrace{QDeadlineTimer::Forever};
-    // tells of each failed push that waits to be sent again
     QHash<int, std::function<void()>> m_retries;
     int m_lastRetry = 0;
 };

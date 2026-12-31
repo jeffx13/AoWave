@@ -1,7 +1,5 @@
 #version 440
 
-// a strip of washi tape: its pattern as long as it is, its ends cut with a zigzag, a thin shadow under
-// it
 layout(location = 0) in vec2 qt_TexCoord0;
 layout(location = 0) out vec4 fragColor;
 layout(binding = 1) uniform sampler2D source;
@@ -10,16 +8,13 @@ layout(std140, binding = 0) uniform buf {
     float qt_Opacity;
     float pad;
     float dim;
-    // body is the tape's opacity
     float body;
     float bite;
     float teeth;
-    // 1 where it hangs upright, cut at its top alone
     float upright;
     float pale;
     vec2 size;
     vec2 from;
-    // lap is one repeat of the pattern, along the strip and across
     vec2 lap;
 };
 

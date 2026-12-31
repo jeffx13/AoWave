@@ -120,7 +120,6 @@ public:
     IyfApi::Session    session      () const;
     static QString     cover        (const QString &image);
     static QString     clarityLabel (int height, const QString &name);
-    // how far a show is, from the site's lastName
     static QString     progressText (const QString &last);
     QString            detailCover  (const QString &url) const override;
 
@@ -133,7 +132,6 @@ private:
     QString         commentId(Client *client, const QString &showLink) const;
     void            renewIfOver(Client *client, const IyfApi::Session &session) const;
     Source          sourceFor(Client *client, const VideoServer &server, const IyfApi::Session &viewer);
-    // with the account, then as a guest where the site refuses that
     IyfApi::Reply   askAsViewer(Client *client, const std::function<IyfApi::Reply(const IyfApi::Session &)> &ask) const;
 
     static constexpr const char *kCategoryIds[] = {
@@ -175,9 +173,7 @@ public:
 
     void signIn() override;
     void signInWithToken(const QString &token);
-    // renews a session the site refuses, and says once if it cannot
     void renew();
-    // a video server turned the account away, so the card says what stands behind it
     void refused();
     void refresh() override;
     void signOut() override;
@@ -199,7 +195,6 @@ private:
     QFuture<void> m_signIn, m_check;
     bool m_signingIn = false, m_checking = false, m_recheck = false, m_tellEnded = false;
     QDateTime m_refusedAt;
-    // the token of a session that could not be renewed, so nothing retries it
     QString m_endedToken;
     std::unique_ptr<IyfLogin> m_login;
 };

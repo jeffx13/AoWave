@@ -11,7 +11,6 @@ Rectangle {
     Picture { anchors.fill: parent; source: "qrc:/App/resources/themes/manga/speed.webp"; opacity: 0.35; asynchronous: true; mipmap: true }
     Row {
         id: row
-        // between the page's name and the switch at its right
         x: Math.round(fan.width * 0.34)
         y: Ui.barHeight + Ui.sp(4)
         spacing: Ui.sp(14)

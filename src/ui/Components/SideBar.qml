@@ -26,7 +26,6 @@ Item {
     onLockedChanged: App.settings.setValue("ui/sidebarLocked", locked)
     onLockedExpandedChanged: App.settings.setValue("ui/sidebarExpanded", lockedExpanded)
     property bool hoverExpanded: false
-    // Tab through the items opens it, so each name shows with its focus ring
     property int focusedItems: 0
     readonly property bool expanded: locked ? lockedExpanded : hoverExpanded || focusedItems > 0
     readonly property real docked: locked ? width : Math.min(width, rail)
@@ -36,7 +35,6 @@ Item {
 
     visible: width > 0
     focus: false
-    // a theme's marks may reach out over the page (Skin.inset)
     clip: !(look.skin?.inset > 0)
     width: chromeVisible ? (expanded ? expandedWidth : rail) : 0
     Behavior on width { NumberAnimation { duration: Theme.dur(170); easing.type: Easing.OutCubic } }
@@ -57,14 +55,11 @@ Item {
         property int badge: 0
         property bool alert: false
         readonly property real labelWidth: labelText.implicitWidth
-        // how far the bar is open beside the signs
         readonly property real opened: Math.max(0, width - sideBar.rail)
-        // what it does where it is no page
         signal pressed()
         readonly property bool hovered: itemHover.hovered && isEnabled
         width: parent ? parent.width : 0
         height: sideBar.itemHeight
-        // Logs opens from Settings
         property bool isSelected: (Ui.page === MainWindow.Logs ? MainWindow.Settings : Ui.page) === page
         readonly property bool isEnabled: needsShow ? App.show.exists : true
         readonly property real glow: sideBar.glow
@@ -120,7 +115,6 @@ Item {
             id: labelText
             anchors { left: parent.left; leftMargin: sideBar.rail + Ui.sp(9); right: parent.right; rightMargin: Ui.sp(12); verticalCenter: parent.verticalCenter }
             text: si.label
-            // the mark may reach under it
             color: mark.skin?.wordInk ?? Theme.pal.deepInk
             opacity: sideBar.expanded ? (si.isSelected || si.hovered ? 1 : 0.8) : 0
             font.pixelSize: Ui.tp(Theme.bodySize)
@@ -154,7 +148,6 @@ Item {
         anchors { left: parent.left; right: parent.right; top: parent.top; topMargin: Ui.sp(6) }
 
         Item {
-            // the bar's own buttons and what lies on it take the night's colours
             Place.over: true
             opacity: sideBar.glow
             width: parent.width

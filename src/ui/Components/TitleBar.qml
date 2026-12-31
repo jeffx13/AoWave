@@ -6,7 +6,6 @@ Item {
     id: bar
 
     property string title: ""
-    // a click on it opens something, with this for a tip
     property string titleOpens: ""
     property bool   canGoBack: false
     property bool   canGoForward: false
@@ -14,10 +13,8 @@ Item {
     property string nowPlayingEpisode: ""
     property bool   canPrevious: false
     property bool   canNext: false
-    // an error waits beside the bell, in a button whose middle is here
     property bool   trouble: false
     readonly property real troubleX: bell.x - Ui.sp(6) - troubleButton.width / 2
-    // where the bell and what stands beside it begin
     readonly property real signsAt: (privateChip.visible ? privateChip : troubleButton.visible ? troubleButton : bell).x
 
     signal moveRequested()
@@ -74,7 +71,6 @@ Item {
         onTitleChanged: if (title !== "") shown = title
         anchors { left: steps.right; leftMargin: Ui.sp(12); verticalCenter: parent.verticalCenter }
         readonly property real free: npPill.visible ? npPill.x - x - Ui.sp(12) - (bar.titleOpens !== "" ? opener.width + Ui.sp(4) : 0) : bar.width * 0.32
-        // too short a scrap of the title says nothing
         readonly property bool fits: free >= Math.min(implicitWidth * 0.7, Ui.sp(110))
         width: fits ? Math.min(implicitWidth, free) : 0
         part: "BarTitle"
@@ -97,13 +93,11 @@ Item {
         MouseArea { x: name.x - opener.x; width: -x; height: parent.height; cursorShape: Qt.PointingHandCursor; onClicked: Ui.barTitleOpened(opener) }
     }
 
-    // one width and place per window, so the now-playing buttons stay put
     Item {
         id: npPill
         anchors.verticalCenter: parent.verticalCenter
         visible: bar.nowPlayingTitle !== ""
         height: Math.min(Ui.sp(40), Math.max(0, bar.height - 2))
-        // leaves the page name's room even without a name, up to the signs at the right
         readonly property real from: steps.x + steps.width + Ui.sp(212)
         readonly property real until: bar.signsAt - Ui.sp(12)
         width: Math.min(Ui.sp(560), Math.round(bar.width * 0.46), Math.max(Ui.sp(180), until - from))
@@ -247,7 +241,6 @@ Item {
                     else if (index === 1) bar.maximiseToggled()
                     else                  bar.minimiseRequested()
                 }
-                // Close reaches on into the corner
                 readonly property real beyond: index === 0 ? Ui.sp(14) : 0
                 width: dot.width + Ui.sp(9) + beyond
                 height: bar.height

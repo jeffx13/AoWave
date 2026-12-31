@@ -29,7 +29,6 @@ GridLayout {
                     id: line
                     required property var modelData
                     readonly property var at: Secrets.found[modelData.id]
-                    // a big one goes by its name from the start and comes when it is called, in its own theme
                     readonly property bool calls: modelData.calls === true || modelData.again === true && !!at
                     Layout.fillWidth: true
                     spacing: Ui.sp(9)

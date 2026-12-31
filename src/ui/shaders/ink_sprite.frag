@@ -2,17 +2,13 @@
 #extension GL_GOOGLE_include_directive : enable
 #include "noise.glsl"
 
-// a painted creature: its picture's light between ink and paper, or its darkness alone as ink
-// it comes up as ink comes up in wet paper, and its far end can swim
 layout(location = 0) in vec2 qt_TexCoord0;
 layout(location = 0) out vec4 fragColor;
 layout(binding = 1) uniform sampler2D pic;
 layout(std140, binding = 0) uniform buf {
     mat4 qt_Matrix;
     float qt_Opacity;
-    // 0 nothing yet, 1 all there
     float appear;
-    // 0 ink alone, 1 a body with paper in its lights
     float solid;
     float wave;
     float phase;

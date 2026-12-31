@@ -45,7 +45,7 @@ void Tracker::storeToken(const Grant &grant) {
     }
     {
         QMutexLocker lock(&m_authMutex);
-        // a check still out with the token before answers for that one
+        // a check still out used the token before, so its answer is for that one
         if (grant.token != m_token) ++m_signOuts;
         if (m_token.isEmpty() && !grant.token.isEmpty()) m_announce = true;
         m_token = grant.token;
@@ -247,7 +247,6 @@ void Tracker::check() {
 void Tracker::viewerChecked(const QString &account, bool refused, quint64 signOuts) {
     m_checking = false;
     if (signOuts == signOutCount()) {
-        // a check that got no answer says nothing of the sign-in
         if (refused || !account.isEmpty()) m_refused = refused;
         if (!account.isEmpty()) {
             m_checkedAt = QDateTime::currentMSecsSinceEpoch();
@@ -356,7 +355,6 @@ void CodeTracker::authenticate() {
         if (deviceCode.isEmpty()) {
             if (cancel.isCancelled()) return;
             logWarn() << "Sync" << name() + QLatin1Char(':') << "device code request failed:" << response.code << response.error;
-            // only a refusal has to do with the Client ID
             const bool refused = response.code > 0 && response.code < 500;
             MainWindow::instance().reportError(
                 refused ? tr("Could not start the %1 sign-in (HTTP %2). Check the Client ID.").arg(name()).arg(response.code)
@@ -367,7 +365,6 @@ void CodeTracker::authenticate() {
         QMetaObject::invokeMethod(this, [this, deviceCode, userCode, url, interval, expires]() {
             // the address can bring the code along
             if (!url.contains(userCode)) QGuiApplication::clipboard()->setText(userCode);
-            // the tracker's card shows it until the sign-in ends, since a toast would be gone too soon
             setPendingCode(userCode);
             QDesktopServices::openUrl(QUrl(url));
             pollForToken(deviceCode, interval, expires);
@@ -580,14 +577,12 @@ TrackerList::~TrackerList() {
 
 void TrackerList::finish() {
     stop();
-    // no retry comes any more, so the bell hears of what did not go through
     QCoreApplication::sendPostedEvents(this, QEvent::MetaCall);
     for (const auto &tell : std::exchange(m_retries, {})) tell();
 }
 
 void TrackerList::stop() {
     m_cancel.cancel();
-    // a push made while quitting, such as for the episode just watched, gets a few seconds
     const QDeadlineTimer grace = m_quitGrace.isForever() ? QDeadlineTimer(kQuitGraceMs) : m_quitGrace;
     while (!m_pushes.finished() && !grace.hasExpired())
         QThread::msleep(20);
@@ -787,7 +782,6 @@ void TrackerList::sendEpisode(const Episode &sent, int attempt) {
             error = tr("%1 lists only %2 episodes.").arg(name).arg(listed);
             retry = false;
         } else if ((changed = Tracker::advance(entry, number, vocabulary, QDate::currentDate()))) {
-            // the seasons before keep what they have, as they do where each has an entry of its own
             if (const int within = Tracker::seasonOf(entry.seasons, entry.progress).second; within > 0) entry.from = entry.progress - within + 1;
             error = tracker->update(&client, entry);
         }
@@ -892,7 +886,6 @@ void TrackerList::search(const QString &name, const QString &query) {
                                    {"otherTitles", result.otherTitles}, {"cover", result.cover},
                                    {"episodes", result.episodes}, {"year", result.year}});
         if (cancel.isCancelled()) return;
-        // an empty list from a failed request is an error, not no matches
         const QString error = !out.isEmpty() ? QString()
                             : client.lastStatus() == 401 ? tr("Sign in to %1 again.").arg(name)
                                                          : client.lastError();
@@ -921,7 +914,7 @@ void TrackerList::pushEntry(const QString &name, const QString &showLink, const 
     if (!m_quitGrace.isForever()) m_quitGrace.setRemainingTime(kQuitGraceMs);
     m_pushes.add(QtConcurrent::run(&m_pushPool, [this, tracker, name, showLink, changes, cancel = m_pushCancel]() {
         Client client(cancel, false);
-        // the fields edited, over the entry as it is now, so a push that ran first keeps the rest
+        // the edits go over the entry as it is now, so a push that ran first is kept
         Tracker::Entry entry = tracker->entryFor(&client, changes.value("remoteId").toString());
         QString error = entry.valid ? QString() : entry.error.isEmpty() ? tr("%1 did not respond.").arg(name) : entry.error;
         if (entry.valid) {

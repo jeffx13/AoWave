@@ -11,16 +11,13 @@ Item {
     property string mode: "browse"  // a sort, "search", or "uploader" for an uploader's videos
     property string searchedFor: ""
     property string uploaderName: ""
-    // the lists left for a search or an uploader's videos, whose rows App.results keeps, for Back
     property var trail: []
     Binding { target: Ui; property: "browseInside"; value: browsePage.mode !== "browse" }
     readonly property var sortOption: App.providers.sorts.find(option => option.value === App.providers.sort) ?? null
     readonly property string figure: mode === "browse" && sortOption ? (sortOption.figure ?? "") : ""
-    // as Library has it for the arrow at the foot, so that posters are the same size on both pages
     readonly property real side: Math.max(Ui.pageMargin, scrollNav.width + Ui.sp(16))
     readonly property var sortKeys: ({ latest: "sortLatest", popular: "sortPopular", rated: "sortRated", added: "sortAdded" })
 
-    // covers a control with nothing to offer, stopping presses and keeping the arrow
     component Shut: MouseArea {
         readonly property alias hovered: over.hovered
         anchors.fill: parent
@@ -28,17 +25,14 @@ Item {
         // blocking, or the hand cursor below would show and the shut control would light up
         HoverHandler { id: over; blocking: true; cursorShape: Qt.ArrowCursor }
     }
-    // one size whatever the site, type or list on screen, so nothing beside it moves
     component ToolbarComboBox: AppComboBox {
         id: box
-        // why it offers nothing now, "" while it does
         property string why: ""
         readonly property bool shut: why !== ""
         framed: true
         opacity: shut ? 0.42 : enabled ? 1 : 0.55
         focusPolicy: shut || settled ? Qt.NoFocus : Qt.TabFocus
         Layout.fillHeight: true
-        // gives way in the smallest window
         Layout.fillWidth: true
         Layout.minimumWidth: leastWidth
         Layout.maximumWidth: Math.ceil(implicitWidth)
@@ -47,7 +41,6 @@ Item {
         Tip { visible: box.shut && lid.hovered; text: box.why }
     }
 
-    // the type and filters of the list on screen, taken before another site brings its own
     property var held: null
     function hold() { held = { type: App.providers.currentTypeIndex, filters: Ui.browseFilters } }
     function putAside(away = false) {
@@ -78,7 +71,6 @@ Item {
             gridView.contentY = gridView.originY + step.scroll
         })
     }
-    // remember false for a search the app makes, kept out of the search history
     function search(remember = true) {
         const q = searchTextField.text.trim()
         historyPopup.kept?.close()
@@ -86,7 +78,6 @@ Item {
         if (remember) App.settings.prependToHistory("search/history", q)
         seek(q)
     }
-    // clean searches without the browsing filters, which come back with the list
     function seek(words, clean = false) {
         fade.settle()
         if (mode === "browse") putAside(clean)
@@ -100,13 +91,11 @@ Item {
         searchedFor = words
         fade.turn(() => App.search(words, Ui.browseFilters))
     }
-    // ends a search or uploader view in place, to browse the site now on screen
     function leave() {
         fade.settle()
         if (trail.length > 0 && trail[trail.length - 1].site === App.providers.currentName) goBack()
         else browse("")
     }
-    // the user's Search, which fetches anew when it asks again for what is on screen
     function submit() {
         const q = searchTextField.text.trim()
         historyPopup.kept?.close()
@@ -114,7 +103,7 @@ Item {
         if (q.length > 0 && mode === "search" && q === searchedFor) App.results.reload()
         else search()
     }
-    // "" is the sort last picked for this site and type; picking the shown one refetches
+    // "" is the sort last picked for this site and type
     function browse(sort) {
         fade.settle()
         if (mode === "browse" && sort !== "" && sort === App.providers.sort) { App.results.reload(); return }
@@ -125,7 +114,6 @@ Item {
         trail = []
         held = null
         App.results.dropAside()
-        // the words of a search that ends, not ones being typed
         if (mode !== "browse") searchTextField.text = ""
         mode = "browse"
         fade.turn(() => App.browse(sort, Ui.browseFilters))
@@ -141,7 +129,6 @@ Item {
         if (Ui.pendingTyped) App.settings.prependToHistory("search/history", query)
         seek(query, true)
     }
-    // at is the card when a key opened the menu
     function openCardMenu(index, card, at) {
         const link = App.results.linkAt(index), menu = contextMenu.made()
         menu.card = card
@@ -153,12 +140,10 @@ Item {
         if (at) menu.popup(at, at.width / 2, at.height / 2)
         else menu.popup()
     }
-    // an uploader belongs to its site, so on another the search before it runs again
     function rerun() {
         if (mode === "search" || (mode === "uploader" && trail.some(step => step.mode === "search"))) seek(searchedFor)
         else browse("")
     }
-    // a site switched off in Settings leaves its list to the next one
     function followSite() {
         // a list not yet asked for still names the old site
         if (!fade.waiting && !["", App.providers.currentName].includes(App.results.site) && !Ui.pendingGenre && !Ui.switching) rerun()
@@ -173,7 +158,6 @@ Item {
 
     function applies(group) {
         if (mode === "uploader") return false
-        // ties a group to another's choice, as Popular's Issue is to Weekly picks
         if (group.when && Object.keys(group.when).some(key => (Ui.browseFilters[key] ?? "") !== group.when[key]))
             return false
         if (group.sorts) return group.sorts.includes(mode === "search" ? "search" : App.providers.sort)
@@ -191,7 +175,6 @@ Item {
         const owner = App.providers.filterGroups.find(other => other.key === key)
         return owner ? qsTr("Only with %1.").arg(Ui.labelled(owner.label, valueLabel(owner, group.when[key]))) : ""
     }
-    // one button per name, shared by same-named groups, so buttons do not come and go
     readonly property var filterNames: App.providers.filterGroups.map(group => group.label)
                                            .filter((name, at, all) => all.indexOf(name) === at)
     readonly property string firstFilter: filterNames.find(name => App.providers.filterGroups.some(
@@ -222,7 +205,6 @@ Item {
     function applyFilters(filters) {
         Ui.setBrowseFilters(filters)
         if (mode === "uploader") return
-        // a filter refines the search on screen, not text typed since
         if (mode === "search" && searchedFor !== "") {
             fade.settle()
             fade.turn(() => App.search(searchedFor, filters))
@@ -277,10 +259,9 @@ Item {
             CoverShelf.shapes[type] = shape
         }
     }
-    // later, since a provider switch clears the filters in a handler that runs after
+    // later, as a provider switch clears the filters in a handler that runs after
     Connections {
         target: Ui
-        // before the other site is chosen, whose filters come with it
         function onSwitchingChanged() { if (Ui.switching) browsePage.hold() }
         function onPendingGenreChanged() { Qt.callLater(browsePage.applyPendingGenre) }
         function onPendingSearchChanged() { browsePage.applyPendingSearch() }
@@ -290,7 +271,6 @@ Item {
         function onFilterGroupsChanged() { Qt.callLater(browsePage.applyPendingGenre) }
         function onCurrentIndexChanged() { Qt.callLater(browsePage.followSite) }
     }
-    // one count for every card, so a library change re-reads each card's type once
     property int libraryRevision: 0
     Connections {
         target: App.library
@@ -311,7 +291,6 @@ Item {
         id: historyPopup
         AppPopup {
             id: past
-            // a press in the field leaves it open
             parent: searchTextField
             toggledByParent: true
             y: searchTextField.height + 4
@@ -341,7 +320,6 @@ Item {
             }
             function step(delta) {
                 if (!visible) return offer()
-                // Clear history is the row after the last search
                 const at = (clearAllBtn.keyed ? historyItems.length : historyList.currentIndex) + delta
                 clearAllBtn.keyed = at >= historyItems.length
                 historyList.currentIndex = clearAllBtn.keyed ? -1 : Math.max(-1, at)
@@ -359,7 +337,6 @@ Item {
                 searchTextField.forceActiveFocus()
                 if (historyItems.length === 0) close()
             }
-            // Enter on the row the arrows marked
             function take() {
                 if (visible && clearAllBtn.keyed) clearAll()
                 else if (visible && historyList.currentIndex >= 0) pick(historyItems[historyList.currentIndex])
@@ -384,7 +361,6 @@ Item {
                     model: past.historyItems
                     width: parent.width
                     height: implicitHeight
-                    // keeps Clear history in view under large text in a short window
                     implicitHeight: Math.min(count * (rowHeight + spacing), Ui.sp(280), browsePage.height - 3 * Ui.controlHeight)
                     readonly property int rowHeight: Ui.controlHeight
                     clip: true
@@ -518,7 +494,6 @@ Item {
                         popup.filtering = true
                         popup.sync()
                     }
-                    // the ✕ ends the search, where emptying it by hand waits for Search
                     onCleared: if (browsePage.mode === "search") browsePage.leave()
                     Keys.onDownPressed: historyPopup.made().step(1)
                     Keys.onUpPressed: historyPopup.made().step(-1)
@@ -597,7 +572,6 @@ Item {
                     pictureOf: index => App.providers.logo(textAt(index))
                     onActivated: (index) => { App.providers.currentIndex = index; browsePage.rerun() }
 
-                    // how the site has answered lately, read again as Browse shows, loads or changes site
                     readonly property bool failing: {
                         void App.results.isLoading
                         void browsePage.visible
@@ -636,7 +610,6 @@ Item {
 
         Item {
             id: filterRow
-            // its usual height until another site's filters are here
             property real kept: Ui.controlHeight
             y: toolbar.height + Ui.sp(8)
             width: tools.width
@@ -653,7 +626,7 @@ Item {
 
                 Repeater {
                     id: filterRepeater
-                    // all of them, so a choice that brings or takes others leaves the keys with its own chip
+                    // all of them, so a choice that adds or drops groups leaves the keys on its chip
                     model: browsePage.filterNames
                     delegate: Chip {
                         id: filterChip
@@ -719,7 +692,6 @@ Item {
                                 focus: true
                                 y: filterChip.height + Ui.sp(6) + Ui.hang
                                 readonly property real widest: Math.min(560, browsePage.width - 32)
-                                // options that fit on one line get a popup their size; a typed minimum or range needs the room
                                 width: filterChip.kind === "min" || filterChip.kind === "range" || optionFlow.natural <= 0 ? widest
                                        : Math.min(widest, Math.max(Ui.sp(200), optionFlow.natural + 2 * padding + 1))
                                 margins: Ui.sp(8)
@@ -770,7 +742,6 @@ Item {
                                         id: optionScroll
                                         readonly property real tallest: 340
                                         Layout.fillWidth: true
-                                        // keeps the height of all the choices while typed text narrows them
                                         implicitHeight: Math.min(optionFlow.tall || optionFlow.implicitHeight, tallest)
                                         contentHeight: optionFlow.implicitHeight
                                         clip: true
@@ -781,7 +752,6 @@ Item {
                                             id: optionFlow
                                             width: parent.width - gutter
                                             spacing: 6
-                                            // the chips in one line, what each full row's chips grow by, and room for the scroll bar
                                             property real natural: 0
                                             property real tall: 0
                                             property var extras: []
@@ -806,7 +776,6 @@ Item {
                                             }
                                             // from the chips' sizes alone, so the scroll bar's room is right before the first layout
                                             function justify() {
-                                                // closed, it keeps the size it had, so it opens at that size
                                                 if (!optionsCard.visible) return
                                                 const widths = []
                                                 let chipHeight = 0
@@ -867,7 +836,6 @@ Item {
                                                     checkable: true
                                                     use: "option"
                                                     onClicked: optionsCard.pick(optionPill.modelData.value)
-                                                    // what Enter picks
                                                     FocusRing { shown: optionPill.index === 1 && optionsCard.typed !== ""; outset: -2; radius: height / 2 }
                                                 }
                                             }
@@ -992,7 +960,6 @@ Item {
         GridView {
             id: skeletonGrid
             readonly property bool loading: App.results.isLoading && !App.results.isLoadingMore
-            // until the results have faded in over it
             property bool there: false
             onLoadingChanged: {
                 if (!loading) { reveal.restart(); return }
@@ -1038,9 +1005,7 @@ Item {
             x: Ui.pageMargin
             width: browsePage.width - Ui.pageMargin - browsePage.side + gap
             height: browsePage.height
-            // room for the painted top and tools, and for a card's hover lift below them
             header: Item { width: 1; height: strip.height + Ui.sp(14) + tools.height + Ui.sp(18) }
-            // a list on its way has the last one's rows still
             imageAspectRatio: skeletonGrid.loading || App.results.count === 0 ? browsePage.knownShape()
                               : App.results.listAspect > 0 ? App.results.listAspect : Ui.coverAspect
             pulled: sizePopup.up
@@ -1154,7 +1119,6 @@ Item {
                 target: App.results
                 function onIsLoadingChanged() {
                     if (!App.results.isLoading) fetchDebounce.restart()
-                    // the loading cards stand where a list begins
                     else if (!App.results.isLoadingMore) gridView.positionViewAtBeginning()
                 }
             }
@@ -1171,7 +1135,6 @@ Item {
                 visible: gridView.visible
                 x: browsePage.width - width - Ui.sp(6)
                 y: Ui.barHeight
-                // over the tools, whose ground takes the pointer, and under the painted top
                 z: 4.5
                 height: browsePage.height - y
             }
@@ -1311,7 +1274,7 @@ Item {
         }
     }
 
-    // at the press, as the tap that ends it can open a filter's list, which takes the keys
+    // at the press, as the tap ending it can open a filter list, which takes the keys
     TapHandler {
         onPressedChanged: if (pressed) browsePage.forceActiveFocus()
     }

@@ -8,7 +8,6 @@ ShaderEffect {
     // the name of a night tone in scenes.js
     property string dim: ""
     property bool dark: Theme.night
-    // strength of the light rim that sets dark paper off a dark page
     property real halo: 0
     property Image source: Picture {
         source: pic.name === "" ? "" : "qrc:/App/resources/themes/scrapbook/" + pic.name + ".webp"

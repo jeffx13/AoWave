@@ -31,7 +31,6 @@ AppTextField {
     onTextEdited: if (valid) edited(text)
     onActiveFocusChanged: {
         if (activeFocus) return
-        // Escape reaches it only through the field
         calendar.kept?.close()
         if (!valid) text = Qt.binding(() => dateField.date)
     }

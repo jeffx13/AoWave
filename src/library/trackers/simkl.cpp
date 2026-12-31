@@ -153,7 +153,6 @@ Tracker::Entry Simkl::entryFor(Client *client, const QString &remoteId) {
             if (const int number = season["number"].toInt(); number > 0)
                 seasons.insert(number, {season["episodes_total"].toInt(), season["episodes_watched"].toInt()});
         if (kind == QLatin1String("tv")) {
-            // the numbers run through its seasons
             for (auto it = seasons.cbegin(); it != seasons.cend(); ++it) {
                 entry.seasons.resize(it.key());
                 entry.seasons.last() = it->first;
@@ -175,7 +174,7 @@ QString Simkl::update(Client *client, const Entry &entry) {
     Client session = client->withSession(QStringLiteral("simkl"));
     const bool movie = entry.remoteId.startsWith(QLatin1String("movies/"));
     const QJsonObject ids{{"simkl", entry.remoteId.section(QLatin1Char('/'), 1).toInt()}};
-    // anime goes among the shows too
+    // anime is sent among the shows too
     const auto say = [&](const char *path, QJsonObject item) {
         item["ids"] = ids;
         return send(session, QLatin1String(path), QJsonDocument(QJsonObject{{movie ? "movies" : "shows", QJsonArray{item}}}), token);
@@ -184,7 +183,6 @@ QString Simkl::update(Client *client, const Entry &entry) {
     const bool moved = !entry.status.isEmpty() && entry.status != entry.remoteStatus;
     const bool finished = moved && entry.status == QLatin1String("completed");
     bool scored = qRound(entry.score) != qRound(entry.remoteScore);
-    // a series has its episodes within its seasons
     const auto within = [&](int from, int to) -> std::optional<QJsonObject> {
         if (entry.seasons.isEmpty()) return QJsonObject{{"episodes", numbers(from, to)}};
         QJsonArray seasons;

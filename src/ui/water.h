@@ -19,7 +19,7 @@ public:
 
     // at is 0 to 1 across; push is down, or up when negative
     Q_INVOKABLE void stir(double at, double push);
-    // all of it to the right, or to the left below zero
+    // positive is to the right, negative to the left
     Q_INVOKABLE void tilt(double push);
 
     static constexpr int kPoints = 16;

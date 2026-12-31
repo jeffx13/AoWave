@@ -1,7 +1,6 @@
 import QtQuick
 import App
 
-// the user's note on a show, in ink on a ruled leaf
 Item {
     property alias text: note.text
     property alias lines: note.maximumLineCount

@@ -1,7 +1,5 @@
 #version 440
 
-// the album's spine in book cloth: its weave as wide as the bar is, rounded by light and shade and
-// sewn along its edge
 layout(location = 0) in vec2 qt_TexCoord0;
 layout(location = 0) out vec4 fragColor;
 layout(binding = 1) uniform sampler2D source;
@@ -9,7 +7,6 @@ layout(std140, binding = 0) uniform buf {
     mat4 qt_Matrix;
     float qt_Opacity;
     float dim;
-    // how long one stitch and its gap are
     float stitch;
     vec2 size;
     vec2 lap;

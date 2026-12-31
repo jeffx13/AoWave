@@ -3,7 +3,6 @@ import App
 
 Item {
     id: logo
-    // the provider's name
     property string site: ""
     readonly property url picture: App.providers.logo(site)
     implicitWidth: Ui.sp(24)

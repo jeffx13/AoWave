@@ -6,9 +6,9 @@ class QByteArray;
 class QWindow;
 
 namespace Voice {
-// a recording, at a volume of 0 to 100
+// volume is from 0 to 100
 void play(const QByteArray &recording, double volume);
-// by a voice of Windows; false where it has none of the language
+// false where Windows has no voice for the language
 bool say(const QString &words, const QString &language, double volume);
 }
 

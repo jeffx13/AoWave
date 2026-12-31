@@ -2,7 +2,6 @@
 #extension GL_GOOGLE_include_directive : enable
 #include "manga.glsl"
 
-// the ink drawing where the colour is rubbed off, its edge ragged
 layout(location = 0) in vec2 qt_TexCoord0;
 layout(location = 0) out vec4 fragColor;
 // in ink, red is lines and blacks, green is where dots go
@@ -12,7 +11,6 @@ layout(std140, binding = 0) uniform buf {
     mat4 qt_Matrix;
     float qt_Opacity;
     float light;
-    // 1 where all of it has come free
     float whole;
     float pitch;
     vec2 area;

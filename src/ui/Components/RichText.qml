@@ -6,9 +6,7 @@ TextEdit {
     id: richText
     // off where the caller routes links itself, since its own handler runs beside this one
     property bool opensLinks: true
-    // for a name, whose menu searches all of it when nothing is selected
     property bool searchesWhole: false
-    // a click on its words does something
     property bool acts: false
     signal acted()
     ContextMenu.onRequested: (position) => { textMenu.active = true; (textMenu.item as TextMenu).popup(position) }

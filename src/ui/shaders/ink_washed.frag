@@ -2,7 +2,6 @@
 #extension GL_GOOGLE_include_directive : enable
 #include "noise.glsl"
 
-// a card as fresh ink under running water; coming back it is painted again, stroke by stroke
 layout(location = 0) in vec2 qt_TexCoord0;
 layout(location = 0) out vec4 fragColor;
 layout(binding = 1) uniform sampler2D pic;
@@ -12,7 +11,6 @@ layout(std140, binding = 0) uniform buf {
     // 0 there, 1 gone
     float k;
     float back;
-    // how much longer this is than the card, for what runs down below it
     float below;
     float night;
 };

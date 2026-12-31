@@ -3,7 +3,6 @@ import App
 
 ShaderEffect {
     id: hatch
-    // its column and row, so the strokes run on from one to the next
     property real place: 0
     property color ink: Qt.alpha(Theme.pal.text, 0.34)
     readonly property size size: Qt.size(width, height)

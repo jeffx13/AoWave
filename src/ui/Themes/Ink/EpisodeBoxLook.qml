@@ -44,7 +44,6 @@ Skin {
         ink: look.pal.primary
     }
     Tinted {
-        // a download's sign has the corner before the seen mark
         visible: look.control.seen && !look.here && !look.picked && !look.running && look.sign !== "waiting" && look.sign !== "failed"
         anchors { right: parent.right; top: parent.top; margins: Ui.sp(4) }
         readonly property var set: Scenes.stamped(look.control.stamp * 2)

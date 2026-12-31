@@ -15,9 +15,7 @@ Item {
     signal seekRequested(real seconds)
     readonly property Shades pal: Ui.shadesOf(comments)
     implicitHeight: column.implicitHeight
-    // spoilers shown and long comments opened, by comment
     readonly property var kept: ({})
-    // inside a page the rows are built a few a frame, the earlier ones first
     property int built: 0
     readonly property bool building: !scrolls && built < threadRows.count
     onThreadChanged: built = 0
@@ -140,7 +138,6 @@ Item {
             delegate: rowComponent
             footer: footerComponent
             clip: true
-            // each row draws the line and the room after its thread
             spacing: 0
             boundsBehavior: Flickable.StopAtBounds
             ScrollBar.vertical: AppScrollBar {
@@ -149,7 +146,7 @@ Item {
                 y: rows.y
                 height: rows.height
             }
-            // atYEnd stays true on a short page, so height pages on too, later as the footer is mid-write
+            // atYEnd stays true on a short page, and paging waits as the footer is mid-write
             function pageOn() { if (atYEnd && comments.thread.hasMore) comments.thread.loadMore() }
             onAtYEndChanged: Qt.callLater(pageOn)
             onContentHeightChanged: Qt.callLater(pageOn)
@@ -166,7 +163,6 @@ Item {
                     id: slot
                     required property var model
                     required property int index
-                    // stays built once its turn has come
                     property bool due: false
                     readonly property bool next: index <= comments.built + 2
                     onNextChanged: if (next) due = true
@@ -232,7 +228,6 @@ Item {
             modal: true
             focus: true
             padding: 8
-            // its size from the start, not the picture's once that has come
             width: Ui.appWidth > 0 ? Ui.appWidth * 0.8 : 1000
             height: Ui.appHeight > 0 ? Ui.appHeight * 0.85 : 800
             contentItem: Picture {

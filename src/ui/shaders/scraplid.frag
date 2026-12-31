@@ -1,6 +1,5 @@
 #version 440
 
-// a strip of the page's paper, torn along its foot, and the shadow it throws on what goes under it
 layout(location = 0) in vec2 qt_TexCoord0;
 layout(location = 0) out vec4 fragColor;
 layout(binding = 1) uniform sampler2D source;

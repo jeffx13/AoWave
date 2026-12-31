@@ -197,7 +197,6 @@ SubDl::Query SubDl::parseQuery(QString text) {
         parsed.season = match.captured(1).toInt();
         text.remove(match.capturedStart(), match.capturedLength());
     }
-    // a season in the show's own name goes before the one beside the episode
     for (int look = 0; look < 2 && parsed.episode == 0; ++look) {
         const SeasonEpisode found = seasonEpisodeIn(text);
         if (found.at < 0) break;
@@ -288,7 +287,6 @@ QList<SubDl::Result> SubDl::search(Client *client, const Query &parsed,
             try {
                 batch = searchPage(client, params, page);
             } catch (const AppException &e) {
-                // a later page failing still leaves the first ones to pick from
                 if (page == 1) throw;
                 logWarn() << "Subtitles" << "SubDL page" << page << "failed:" << e.what();
                 break;
@@ -413,7 +411,7 @@ QString SubDl::fetch(Client *client, const Result &result) {
 
 namespace {
 
-// how alike two releases are, from 0 to 1; what sets their episodes apart weighs on all alike
+// from 0 to 1, what sets episodes apart weighs on all releases alike
 double likeness(const QString &one, const QString &other) {
     const auto words = [](const QString &release) {
         static const QRegularExpression apart(QStringLiteral(R"([^\p{L}\p{N}]+)"));
@@ -447,7 +445,6 @@ FoundSubtitle findSubtitle(Client &client, const FindRequest &request) {
     const SubDl::Query named = SubDl::parseQuery(request.hints.show);
     const SubDl::Query asked{named.title, request.hints.season > 0 ? request.hints.season : named.season, request.hints.episode};
     const QStringList followed = request.release.split(QLatin1Char('\t'));
-    // Jimaku knows Japanese best; the last episode's source goes first
     QStringList sources;
     if (!request.jimakuKey.isEmpty() && request.language == QLatin1String("ja")) sources << QStringLiteral("Jimaku");
     if (!request.subdlKey.isEmpty()) sources << QStringLiteral("SubDL");
@@ -491,7 +488,6 @@ FoundSubtitle findSubtitle(Client &client, const FindRequest &request) {
             QFile file(path);
             if (path.isEmpty() || !file.open(QIODevice::ReadOnly)) continue;
             const CueSheet sheet = Cues::parse(Cues::decode(file.readAll(), request.language));
-            // its words say whether it is what its label promises
             const auto speaks = [&request](const QString &told) {
                 if (told.isEmpty()) return lettersOf(request.language).isEmpty();
                 const QString lang = TrackLanguage::truer(request.language, told), chinese = QStringLiteral("zh");
@@ -507,7 +503,6 @@ FoundSubtitle findSubtitle(Client &client, const FindRequest &request) {
             const bool chinese = script.startsWith(QLatin1String("zh-"));
             const FoundSubtitle found{path, r.name, r.origin(), chinese ? script : request.language, fit, {}};
             if (!chinese || TrackLanguage::same(script, request.language)) return found;
-            // the other Chinese script is better than none
             if (spare.path.isEmpty()) spare = found;
         }
     }
@@ -537,7 +532,6 @@ QStringList releaseTags(const QString &text) {
     return tags;
 }
 
-// the chip beside it says the language
 QString prettyName(const QString &name, const QString &language) {
     static const QRegularExpression extension(R"(\.(srt|ass|ssa|vtt|sub|txt)$)", QRegularExpression::CaseInsensitiveOption);
     static const QRegularExpression last(R"([.\s_-]+([a-z]{2,10}(?:-[a-z]{2,4})?)$)", QRegularExpression::CaseInsensitiveOption);
@@ -627,7 +621,6 @@ QVariant SubtitleSearch::data(const QModelIndex &index, int role) const {
     const Row &row = m_rows[index.row()];
     switch (role) {
     case DisplayNameRole: return row.displayName;
-    // most files are named after their release
     case ReleaseRole:     return squashed(row.result.name).contains(squashed(row.result.releaseName)) ? QString() : row.result.releaseName;
     case LanguageRole:    return row.result.language;
     case AuthorRole:      return row.result.author;
@@ -669,7 +662,7 @@ void SubtitleSearch::setResults(const QList<SubDl::Result> &results) {
 
 namespace {
 
-// SubDL mislabels whole uploads, which only the words of a file here can tell
+// SubDL mislabels whole uploads, which only a file's words can tell
 QString trueLanguage(const SubDl::Result &result) {
     QFile file(SubDl::cachePath(result.fileId));
     if (!file.open(QIODevice::ReadOnly)) return result.language;
@@ -680,7 +673,7 @@ QString trueLanguage(const SubDl::Result &result) {
     return Settings::subdlCodes(told).section(QLatin1Char(','), 0, 0);
 }
 
-// one file speaks for its upload, so the first of each near the top is read before the list shows
+// one file speaks for its upload, so only the first of each near the top is read
 void checkLanguages(const Client &client, QList<SubDl::Result> &results, const QString &languages) {
     constexpr int kUploads = 8;
     QHash<QString, QFuture<QString>> reading;
@@ -709,7 +702,6 @@ Asked askedNow(const QString &query) {
     return {query.trimmed(), settings.subdlLanguages(), settings.subdlApiKey(), settings.jimakuApiKey()};
 }
 
-// the same words for another episode are another search
 QString named(const Asked &asked, const QVariantMap &hints) {
     QStringList parts{asked.query, asked.languages, asked.subdlKey, asked.jimakuKey};
     for (const char *hint : {"show", "season", "episode"}) parts << hints.value(QLatin1String(hint)).toString();
@@ -763,7 +755,6 @@ void SubtitleSearch::search(const QString &query, const QVariantMap &hintMap) {
         };
         if (!asked.subdlKey.isEmpty()) add([&] { return SubDl::search(&client, parsed, asked.subdlKey, asked.languages, hints); });
         if (jimaku) {
-            // Jimaku's go among SubDL's Japanese results, wherever that language ranks
             const QList<SubDl::Result> found = std::exchange(outcome.results, {});
             add([&] { return SubDl::searchJimaku(&client, parsed, asked.jimakuKey, hints); });
             const QStringList order = asked.languages.split(QLatin1Char(','));
@@ -772,7 +763,6 @@ void SubtitleSearch::search(const QString &query, const QVariantMap &hintMap) {
                 return order.indexOf(a.language) < order.indexOf(b.language);
             });
         }
-        // results from one source outweigh the other's error
         if (!outcome.results.isEmpty()) outcome.error.clear();
         checkLanguages(client, outcome.results, asked.languages);
         return outcome;
@@ -795,7 +785,6 @@ void SubtitleSearch::use(int row, int slot) {
         open(m_rows[row]);
         return;
     }
-    // the last pick waits for the running fetch, unless that is its own
     const bool running = m_rows[row].fetching && m_rows[row].result.fileId != m_queuedFileId;
     if (running || m_fetchWatcher.isRunning()) {
         if (const int queued = rowForFileId(m_queuedFileId); queued >= 0 && queued != row) {

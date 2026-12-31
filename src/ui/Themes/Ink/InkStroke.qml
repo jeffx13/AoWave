@@ -1,16 +1,14 @@
 import QtQuick
 import App
 
-// rim is the size its ends keep, run from 0 to 1 lets it come in from the left
+// rim is the size the ends keep, run from 0 to 1 lets it in from the left
 ShaderEffect {
     id: stroke
     property string name: "full"
     property color ink: Theme.textPrimary
     property real rim: 0
-    // the size the right end keeps, where it differs from rim
     property real tip: rim
     property real run: 1
-    // how much of the picture shows, from its left
     property real part: 1
     // each picture's ends as shares of it, left, top, right, bottom
     readonly property var ends: ({ full: [0.219, 0, 0.219, 0], stroke: [0.185, 0, 0.185, 0], frame: [0.1, 0.333, 0.1, 0.333], box: [0.0917, 0.157, 0.0917, 0.157],

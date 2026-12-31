@@ -15,7 +15,6 @@ Skin {
         issues = App.keepsakes.issues()
         read = Number(App.settings.value("manga/read", 0))
     }
-    // every issue's week is counted back from the newest one's
     readonly property var newest: issues > 0 ? App.keepsakes.issue(issues) : ({})
     function monday(n) {
         const from = new Date(newest.from + "T00:00:00")
@@ -43,7 +42,6 @@ Skin {
             model: Math.max(0, Math.ceil((slice.width + slice.at - slice.first * look.piece) / look.piece) + 1)
             Picture {
                 required property int index
-                // the scroll begins again at its end
                 readonly property int which: (slice.first + index) % 7
                 x: Math.floor((slice.first + index) / 7) * look.length + which * look.piece - slice.at
                 width: (which === 6 ? 16188 - 6 * 2400 : 2400) * look.scale_

@@ -27,7 +27,7 @@ public:
     };
 
     static Html parse(const QString &html) { return Html(html); }
-    // a site's text with its entities read (&amp; &#39;), also in capitals or without the semicolon
+    // entities are also read in capitals or without the semicolon
     static QString decoded(const QString &text);
     static QString plain(const QString &text) { return decoded(text).simplified(); }
     static QString fromPlainText(const QString &text) {
@@ -45,7 +45,6 @@ private:
 
 namespace Js {
 
-// how long a packed script may run before it is stopped; tests shorten it
 inline std::chrono::milliseconds unpackBudget{5000};
 
 QString unpack(const QString &html);

@@ -40,7 +40,7 @@ const Schema &schema() {
     return loaded;
 }
 
-// AoWave 1.0's
+// AoWave 1.0's store version
 constexpr int kOldest = 9;
 
 int firstInt(QSqlQuery &query, const QString &sql) {
@@ -121,7 +121,6 @@ QSqlDatabase Store::open(const QString &connectionName, QString *error) {
         QSqlQuery pragma(db);
         pragma.exec(QStringLiteral("PRAGMA journal_mode=WAL"));
         pragma.exec(QStringLiteral("PRAGMA synchronous=NORMAL"));
-        // what is deleted leaves nothing behind in the file
         pragma.exec(QStringLiteral("PRAGMA secure_delete=ON"));
         problem = prepareSchema(db);
         if (!problem.isEmpty()) db.close();

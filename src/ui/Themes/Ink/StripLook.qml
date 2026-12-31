@@ -49,7 +49,6 @@ Skin {
         Item { width: 1; height: Ui.sp(11) }
         ProgressLine {
             width: Ui.sp(262)
-            // its room is kept, so that the buttons stand still as the show changes
             opacity: look.strip.last.watchState === "resume" ? 1 : 0
             progress: look.strip.last.episodeProgress
         }

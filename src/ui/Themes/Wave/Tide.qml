@@ -4,7 +4,6 @@ import App
 Rectangle {
     id: tide
     property real place: 0
-    // the swell lifts each a little later than the one to its left
     readonly property real beat: Ui.shimmer * Math.PI * 2 - place * 0.7
     function level(at, late) { return height * (at + 0.055 * Math.sin(beat - late)) }
     readonly property SlowClock clock: SlowClock { on: tide.visible && tide.width > 0 }
@@ -13,7 +12,6 @@ Rectangle {
         GradientStop { position: 0; color: Theme.night ? "#0d1a33" : "#e9b9a0" }
         GradientStop { position: 0.55; color: Theme.night ? "#2a4a72" : "#f6e3bd" }
     }
-    // the moon, since no red sun stands behind this sea
     Rectangle {
         visible: Theme.night
         x: tide.width * 0.64

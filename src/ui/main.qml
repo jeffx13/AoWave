@@ -83,7 +83,6 @@ ApplicationWindow {
 
     function stepPage(delta) {
         if (root.onPlayer && mpvPage.stepTabs(delta)) return
-        // Logs opens from Settings
         let at = navOrder.indexOf(Ui.page === MainWindow.Logs ? MainWindow.Settings : Ui.page)
         for (let i = 0; i < navOrder.length; ++i) {
             at = (at + delta + navOrder.length) % navOrder.length
@@ -130,7 +129,6 @@ ApplicationWindow {
         raise()
     }
 
-    // another resolution, a monitor gone or back, a moved taskbar
     readonly property string ground: [Screen.virtualX, Screen.virtualY, Screen.width, Screen.height,
                                       Screen.desktopAvailableWidth, Screen.desktopAvailableHeight].join()
     onGroundChanged: if (Ui.maximised || Ui.fullscreen) groundLater.restart()
@@ -179,12 +177,10 @@ ApplicationWindow {
     property bool pipAuto: false
     property bool pipWasMaximised: false
     property bool pipWasFullscreen: false
-    // where the window stood, which may be another monitor than the small one's
     property rect pipFrom
     property real pipSince: 0
     readonly property real pipMinWidth: Ui.sp(240)
     readonly property real pipMargin: 16
-    // of picture-in-picture and of the small player
     readonly property real videoShape: Ui.mpv && Ui.mpv.videoAspect > 0
                                        ? Math.max(0.75, Math.min(2.4, Ui.mpv.videoAspect)) : 16 / 9
 
@@ -228,7 +224,7 @@ ApplicationWindow {
         }
     }
 
-    // where it was left, within a monitor's area, which need not start at 0,0
+    // a monitor's area need not start at 0,0
     function pipRect() {
         const saved = String(App.settings.value("pip/rect", "")).split(",").map(Number)
         const known = saved.length === 4 && saved.every(n => isFinite(n)) && saved[2] > 0
@@ -320,7 +316,7 @@ ApplicationWindow {
     }
 
     property var history: [MainWindow.Browse]
-    // a Details step's show {link, provider, title, cover}, so Back and Forward open it again
+    // {link, provider, title, cover} of a Details step, so Back and Forward open it again
     property var historyShows: [null]
     property int historyIndex: 0
     function currentShowStep() {
@@ -352,13 +348,12 @@ ApplicationWindow {
         function onCurrentItemChanged() {
             root.nowPlayingTitle = App.playlist.currentShowName()
             const episode = App.playlist.currentItemName()
-            // a film's one part goes by the film's name
             root.nowPlayingEpisode = episode === root.nowPlayingTitle ? "" : episode.replace(/\s*\n\s*/g, "  ")
         }
     }
 
     function gotoPage(page, isHistory = false, backwards = false) {
-        // picture-in-picture shows only the player; a page asked for outright leaves it through showPage
+        // only a page asked for through showPage leaves picture-in-picture
         if (Ui.fullscreen || Ui.page === page || (Ui.pipMode && page !== MainWindow.Player)) return
         if (page === MainWindow.Details && !App.show.exists) return
 
@@ -445,7 +440,6 @@ ApplicationWindow {
 
         canGoBack: root.historyIndex > 0 || (Ui.page === MainWindow.Browse && Ui.browseInside)
         canGoForward: root.historyIndex + 1 < root.history.length
-        // the mini player says the same and has the same buttons
         readonly property bool pill: root.nowPlayingActive && !root.onPlayer && !root.miniPlayer
         nowPlayingTitle: pill ? root.nowPlayingTitle : ""
         nowPlayingEpisode: pill ? root.nowPlayingEpisode : ""
@@ -534,7 +528,6 @@ ApplicationWindow {
     Item {
         z: 1
         anchors.fill: contentArea
-        // disabled so that keys miss the page under the finale
         enabled: !finale.shown
         // or the player beneath feels the pointer, and shows its bar's tips over the page
         HoverHandler { blocking: true; cursorShape: Qt.ArrowCursor }
@@ -585,7 +578,6 @@ ApplicationWindow {
         Item {
             id: pageStack
             anchors { fill: parent; leftMargin: Ui.sp(Theme.look.lead); bottomMargin: updateBanner.height }
-            // a full-page loader or error lies on bare paper, so the page under it fades out
             opacity: 1 - notifier.instead
 
             readonly property var pages: [
@@ -599,7 +591,6 @@ ApplicationWindow {
             ]
             function placeOf(page) { return pages.findIndex(entry => entry.page === page) }
 
-            // what no field, button or page wanted plays and pauses the mini player
             Keys.onPressed: event => {
                 if (event.key === Qt.Key_Escape && root.closeNote()) { event.accepted = true; return }
                 if (!root.miniPlayer || event.isAutoRepeat || Ui.recordingKey) return
@@ -684,7 +675,6 @@ ApplicationWindow {
                 // a skipped ending would play on behind it
                 if (finale.shown) Ui.mpv.pause()
             }
-            // a video opened from outside would play behind it
             function onIsLoadingChanged() { if (App.playlist.isPlayRequested) finale.close() }
             function onCurrentItemChanged(index) { if (index.valid) finale.close() }
         }
@@ -727,7 +717,6 @@ ApplicationWindow {
                 acceptedButtons: Qt.AllButtons
                 onPressed: surprise.end()
             }
-            // over it, so that a button of its own can be pressed
             Skinned { anchors.fill: parent; part: "Hidden"; control: surprise }
         }
     }
@@ -755,7 +744,6 @@ ApplicationWindow {
 
     Timer { id: miniSnapTimer; interval: 260; onTriggered: root.miniSnapping = false }
 
-    // the same step as the player's, so its end pills and second press apply here too
     function playPause() { mpvPage.playPause() }
     function miniStep(offset) { mpvPage.step(offset, true) }
 
@@ -934,7 +922,6 @@ ApplicationWindow {
         Item {
             id: miniProgress
             anchors { left: parent.left; right: parent.right; bottom: parent.bottom
-                      // past the grip where that sits at the bottom
                       leftMargin: root.miniRight && !root.miniBottom ? Ui.sp(26) : 0
                       rightMargin: !root.miniRight && !root.miniBottom ? Ui.sp(26) : 0 }
             height: Ui.sp(28)
@@ -1027,13 +1014,12 @@ ApplicationWindow {
             Qt.callLater(root.focusCurrentPage)
         }
         property SettingsPage settingsSource: null
-        // Settings is built on the first query, not on opening, which mostly picks a recent show
+        // Settings is built on the first query, as opening mostly picks a recent show
         findSettings: q => {
             if (!settingsSource) Qt.callLater(() => quickSearch.settingsSource = pageStack.settingsPage())
             return settingsSource ? settingsSource.find(q) : []
         }
         onSettingsSourceChanged: if (settingsSource && open) lookInSettings()
-        // its pages are made a slice at a time, so the rest of what it found comes a moment later
         Connections {
             target: quickSearch.settingsSource
             function onFoundMore() { quickSearch.lookInSettings() }
@@ -1142,7 +1128,6 @@ ApplicationWindow {
         target: App.downloads
         property int total: 0
         property int already: 0
-        // the episodes the showing message has counted
         property var counted: ({})
         function onQueued(added, skipped, newKeys, oldKeys) {
             if (!toast.showing("queued")) {
@@ -1205,7 +1190,6 @@ ApplicationWindow {
                 root.quitAsked = true
                 root.close()
             }
-            // the last one ended while it asked, so there is nothing left to ask about
             readonly property int unfinished: App.downloads.active
             onUnfinishedChanged: if (unfinished === 0 && opened) {
                 close()
@@ -1214,7 +1198,7 @@ ApplicationWindow {
             }
         }
     }
-    // text fields take Ctrl+Z first and the Player uses it to skip back, so toasts get a button
+    // text fields and the Player take Ctrl+Z, so toasts get a button
     Shortcut {
         sequences: [StandardKey.Undo]
         enabled: toast.undoAction !== null && (!root.onPlayer || Ui.pipMode) && !Ui.recordingKey
@@ -1231,7 +1215,6 @@ ApplicationWindow {
         onClosed: if (!Ui.covered) root.focusCurrentPage()
     }
 
-    // built the first time it shows, then kept so it reopens on the same tab
     Loader {
         id: bossScreen
         // beside Qt's popup layer and above it, so a menu or dialog left open stays under the sheet
@@ -1240,7 +1223,6 @@ ApplicationWindow {
         z: (Overlay.overlay?.z ?? 0) + 1
         visible: false
         active: false
-        // or the pointer would be the one of the page under it
         HoverHandler { cursorShape: Qt.ArrowCursor }
         Binding { target: Ui; property: "covered"; value: bossScreen.visible }
         Binding { target: App; property: "covered"; value: bossScreen.visible }
@@ -1265,7 +1247,6 @@ ApplicationWindow {
         target: MainWindow
         function onErrorReported(message, header, action) {
             Ui.worry()
-            // an error about an episode asked for shows in the player, where it was to play
             if (action === "play" && root.onPlayer && !Ui.pipMode && !Ui.covered) {
                 mpvPage.failure = message
                 // lets the next try show the same message again
@@ -1275,7 +1256,6 @@ ApplicationWindow {
         function onInfoReported(message, header)  { toast.show(message, header, "info") }
         function onDoneReported(message)          { toast.show(message, "", "done") }
         function onWarningReported(message, header, action) { root.showWarning(message, header, action) }
-        // playback starts where the player is, picture-in-picture too; any other page was asked for outright
         function onNavigateRequested(page) {
             if (page === MainWindow.Player) {
                 mpvPage.called = !root.onPlayer

@@ -2,7 +2,6 @@ import QtQuick
 import QtQuick.Controls
 import App
 
-// the lists a card's plus offers
 LibraryTypeMenu {
     id: menu
     modal: true

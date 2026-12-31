@@ -69,7 +69,6 @@ private:
     IDXGISwapChain2 *m_swapchain = nullptr;
     QRect m_rect;
     std::atomic<bool> m_shown{false};
-    // until when mpv is watched for its new size
     std::atomic<qint64> m_followUntil{0};
     QFuture<void> m_following;
     QSize m_size;
@@ -88,7 +87,6 @@ public:
     ~VideoUnderlay() { release(); }
 
     bool sync(QQuickWindow *window, IDXGISwapChain2 *video, const QRect &deviceRect, QSize display, bool fills);
-    // polled while mpv resizes, true when the window must draw again
     bool follow(IDXGISwapChain2 *video);
     void release();
     // DirectComposition needs a commit; Qt commits only its own
@@ -112,7 +110,6 @@ private:
     QRect m_rect;
     QSize m_buffer, m_display;
     bool m_fills = false;
-    // m_matrix is the swapchain's and m_visual the visual's; together they give wanted()
     Fit m_matrix, m_matrixBefore, m_visual;
     // a matrix was set and waits for mpv's next present, by its count
     bool m_waiting = false;
@@ -124,7 +121,6 @@ private:
 };
 
 namespace ShaderCache {
-// copies the shaders the build prepared, once for each set of them
 void seed(const QString &prepared);
 QString fingerprint(const QString &configDir);
 // true when nothing is left to prepare

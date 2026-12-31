@@ -19,18 +19,16 @@ Item {
         } else pageKeys.take(event)
     }
 
-    // follows the field a moment later, so quick typing is not held up
     property string query: ""
     onQueryChanged: {
         settingsScroll.contentY = 0
         firstWanted = false
     }
-    // how far each page was left, for the visit
     property var scrolled: ({})
     function turnTo(page) {
         if (query === "") scrolled[category] = settingsScroll.contentY
         category = page
-        // once its cards are there, since one too short for the place would lose it
+        // set once its cards are there, as a page still too short would lose the place
         settingsScroll.contentY = scrolled[page] ?? 0
     }
     Timer { id: queryLater; interval: 60; onTriggered: settingsPage.query = searchField.text.trim().toLowerCase() } // uilint: ok a pause, not motion
@@ -40,10 +38,8 @@ Item {
         query = ""
     }
     readonly property real controlWidth: Math.min(Ui.sp(280), rootCol.column * 0.46)
-    // boxes fit their widest choice in quarter steps so they line up, at most half a card
     function fit(needed) { return Math.min(Math.ceil(needed * 4 / controlWidth) * controlWidth / 4, rootCol.column / 2) }
 
-    // rows match on labels, options and synonyms, never field values; words may match apart
     function matches(texts, q) {
         const all = texts.join("\n").toLowerCase()
         return q.split(/\s+/).every(word => all.includes(word))
@@ -59,13 +55,10 @@ Item {
             hits += child.searchHit === undefined ? hitsIn(child) : child.searchHit || child.foundInside === true ? 1 : 0
         return hits
     }
-    // by category, each built when first shown
     readonly property var parts: Array.from(rootCol.children).filter(item => item.isPart === true)
     readonly property bool allBuilt: parts.length > 0 && parts.every(part => part.status === Loader.Ready)
-    // a search needs every card, the page's own as long as it has words and quick search until it closes
     property bool finding: false
     readonly property bool wholeWanted: query !== "" || finding
-    // ahead in the background while the page is open; for a search at once, with room for keys between
     Timer {
         interval: settingsPage.wholeWanted ? 1 : 100 // uilint: ok a pause, not motion
         repeat: true
@@ -78,7 +71,7 @@ Item {
             }
         }
     }
-    // what nobody opened is let go after the page, before MainWindow gives freed memory back
+    // unopened pages are let go before MainWindow gives freed memory back
     Timer {
         interval: 2500 // uilint: ok a pause, not motion
         running: !settingsPage.wholeWanted && !settingsPage.visible && settingsPage.parts.some(part => part.searched && !part.visited)
@@ -87,14 +80,12 @@ Item {
     function build(category) {
         for (const part of parts) if (part.category === category) part.visited = true
     }
-    // quick search is owed a second answer
     property bool owing: false
     signal foundMore()
     function doneFinding() {
         finding = false
         owing = false
     }
-    // Enter before every page is in waits, as the first hit may be on one still to come
     property bool firstWanted: false
     onAllBuiltChanged: {
         if (!allBuilt) return
@@ -130,7 +121,6 @@ Item {
         return null
     }
 
-    // the command palette's settings results; at tells reveal() where each stands
     function find(q) {
         finding = true
         owing = !allBuilt
@@ -140,7 +130,6 @@ Item {
             if (!row.shown || !own && !(card?.byTitle && matches([card.title, card.also], q)) || found.some(entry => entry.label === row.label)) return
             found.push({ at: row.label, label: row.label, card: card ? card.title : "", icon: "settings", own: own })
         })
-        // what is named so before what only stands in a part named so
         found.sort((a, b) => b.own - a.own)
         const named = (page, icon, id, name) => found.push({ at: page + "/" + id, page: page, label: name, card: nameOf(page), icon: icon })
         for (const action of keysPart?.actions ?? []) {
@@ -194,7 +183,7 @@ Item {
         const first = itemWhere(item => item.visible && item.searchHit === true) ?? itemWhere(item => item.visible && item.settingsCard === true)
         if (first) showItem(first)
     }
-    // a toast's Sign in opens the account it is about; key is a card title or part of one
+    // key is a card title or part of one
     function open(which, key) {
         clearSearch()
         category = which
@@ -206,9 +195,7 @@ Item {
 
     property var testing: ({})
     property var tested: ({})
-    // the provider whose account is open under its row
     property string openedSite: ""
-    // for a toast's Sign in, which names the site as its account does
     function openAccount(label) {
         const name = App.providers.ordered.find(provider => provider.account && (provider.name === label || provider.account.label.includes(label)))?.name
         if (name) openSite(name)
@@ -229,7 +216,7 @@ Item {
             settingsPage.tested = done
         }
     }
-    // layouts arrange only on a shown page (one leaving the player fades in), at a frame's polish
+    // layouts arrange only on a shown page, at a frame's polish
     property Item scrollTarget: null
     function showItem(item) {
         scrollTarget = item
@@ -258,7 +245,6 @@ Item {
         ["es", "Español"], ["pt", "Português"], ["fr", "Français"], ["de", "Deutsch"], ["it", "Italiano"],
         ["ru", "Русский"], ["ar", "العربية"], ["id", "Bahasa Indonesia"], ["th", "ไทย"], ["vi", "Tiếng Việt"]
     ]
-    // without is the whole hint, for when no keys are bound
     function perPress(withKeys, without, actions) {
         const keys = keysOf(actions)
         return keys !== "" ? withKeys.arg(keys) : without
@@ -272,7 +258,7 @@ Item {
         ",": qsTr("Comma"), ".": qsTr("Period"), ";": qsTr("Semicolon"), "'": qsTr("Quote"), "-": qsTr("Minus"),
         "=": qsTr("Equals"), "+": qsTr("Plus"), "/": qsTr("Slash"), "\\": qsTr("Backslash"), "[": qsTr("Left bracket"), "]": qsTr("Right bracket")
     })
-    // Qt names numpad 5 without Num Lock "Clear"; a bare punctuation mark is spelled out
+    // Qt names numpad 5 without Num Lock "Clear"
     function keyLabel(key) {
         const text = String(key)
         return keyNames[text] ?? text.replace(/\bClear$/, "Num 5")
@@ -312,10 +298,8 @@ Item {
         }
     }
 
-    // library shows whose posters fill the preview of the poster size
     property var shelf: []
 
-    // accounts signed out behind an Undo, which every page here shows as signed out meanwhile
     property var leaving: []
     function signOutLater(accounts) {
         const names = accounts.map(account => account.title), phone = accounts.some(account => account.phone)
@@ -337,7 +321,6 @@ Item {
         return found.filter(account => !leaving.includes(account.title))
     }
 
-    // drops one entry, what is older than months, or everything of a kind
     function deleteStored(kind, name, months, entry) {
         const dropped = App.stored.drop(kind, months, entry ? [entry.id] : [])
         if (dropped === 0) Ui.showInfo(qsTr("Nothing is that old."))
@@ -385,7 +368,6 @@ Item {
     ]
     readonly property var keysPart: shortcutsPart.status === Loader.Ready ? (shortcutsPart.item as Group)?.lead ?? null : null
 
-    // scenes are the paintings over a page, one a day
     readonly property var groups: [
         [ { id: "general", icon: "settings", name: qsTr("General"), holds: qsTr("Language, Windows, updates"), scenes: ["general", "about"] },
           { id: "appearance", icon: "palette", name: qsTr("Look"), holds: qsTr("Theme, paintings, sizes") } ],
@@ -396,12 +378,10 @@ Item {
           { id: "trackers", icon: "user", name: qsTr("Accounts"), holds: qsTr("Phone, watch lists, Discord") },
           { id: "data", icon: "folder-open", name: qsTr("Files and data"), holds: qsTr("Downloads, backup, clean up"), scenes: ["data", "downloads"] } ]
     ]
-    // behind the button beside the search
     readonly property var keysPage: ({ id: "shortcuts", icon: "keyboard", name: qsTr("Keyboard shortcuts") })
     readonly property bool keysShown: query === "" && category === keysPage.id
     readonly property var categories: groups.reduce((pages, group) => pages.concat(group), [])
     readonly property var page: category === keysPage.id ? keysPage : categories.find(page => page.id === category) ?? categories[0]
-    // what a page is set to, in a word
     function saidOf(category) {
         switch (category) {
         case "general":    return ["English", "简体中文", "繁體中文", "日本語", "한국어"][["en", "zh_CN", "zh_TW", "ja", "ko"].indexOf(App.settings.uiLanguage)] ?? ""
@@ -416,10 +396,8 @@ Item {
         return ""
     }
     function nameOf(category) { return (category === keysPage.id ? keysPage : categories.find(page => page.id === category))?.name ?? "" }
-    // found is how many hits of a search it has
     function goTo(id, found) {
         const searched = query !== ""
-        // its count is not in while the page is still being made
         if (searched) build(id)
         const hit = found > 0 ? rootCol.cards.find(card => card.category === id && card.visible) : null
         if (hit) return showItem(hit)
@@ -430,7 +408,6 @@ Item {
         clearSearch()
         category = id
     }
-    // set while the keys walk the rail, so they go with it
     property bool walking: false
     function walk(by) {
         turning.turn(() => {
@@ -578,7 +555,6 @@ Item {
         FocusRing { shown: tile.visualFocus; outset: Ui.sp(7) }
     }
 
-    // what few rows need, built as one first does
     component Once: Loader {
         property bool wanted: false
         active: false
@@ -586,7 +562,6 @@ Item {
         onWantedChanged: if (wanted) active = true
     }
 
-    // what a tracker wants to know before it can be signed in to
     component SignInForm: ColumnLayout {
         id: signInForm
         required property string name
@@ -602,7 +577,6 @@ Item {
                 secretField.clear()
                 return
             }
-            // the button takes no focus, so a pasted id is still in its field
             App.trackers.setClientId(name, idField.text)
             App.trackers.setClientSecret(name, secretField.text)
             if (App.trackers.canAuthenticate(name)) App.trackers.authenticate(name)
@@ -663,24 +637,21 @@ Item {
     }
 
     component Group: Item {
-        // what the page reaches for in it
         property var lead: null
     }
 
-    // a category's cards, built when it is first shown, or in the background for a search
     component Part: Loader {
         id: part
         readonly property bool isPart: true
         property string category
         default property Component body
         readonly property bool current: settingsPage.category === category
-        // shown or used, it keeps its cards and what was typed into them
         property bool visited: false
         property bool searched: false
         property bool hurried: false
         active: current || visited || searched
         asynchronous: !current && !visited && !hurried
-        // or cards still being made would show at the top
+        // cards still being made would show at the top
         visible: status === Loader.Ready
         sourceComponent: part.body
         onCurrentChanged: if (current) visited = true
@@ -697,7 +668,6 @@ Item {
         nextCheckState: function() { return checkState === Qt.Checked ? Qt.Unchecked : Qt.Checked }
         onClicked: {
             picked(checkState === Qt.Checked)
-            // the last provider stays on, and its box says so
             checkState = Qt.binding(() => groupBox.state_)
         }
     }
@@ -720,11 +690,9 @@ Item {
     component KeyCap: Item {
         id: cap
         property string key
-        // the action it belongs to
         property string of
         property bool listening: false
         signal picked()
-        // keyed is true when the keyboard asked for it
         signal dropped(bool keyed)
         implicitWidth: capChip.implicitWidth
         implicitHeight: capChip.implicitHeight
@@ -771,7 +739,6 @@ Item {
         readonly property bool isSettingRow: true
         property bool shown: true
         property var options: []
-        // everyday words for it that it does not show
         property string also: ""
         Layout.minimumHeight: Ui.controlHeight
         readonly property var searchTexts: [label, sublabel, also].concat(options)
@@ -824,27 +791,20 @@ Item {
         property string category
         readonly property string page: settingsPage.nameOf(category)
         property string also: ""
-        // whether the card's own name finds all of it, or only the page's name does
         property bool byTitle: true
         readonly property bool titleHit: settingsPage.query !== "" && settingsPage.matches(byTitle ? [title, page, also] : [page], settingsPage.query)
-        // what is not a row shows when nothing is searched or the search names the card
         readonly property bool whole: settingsPage.query === "" || titleHit
         property int hits: settingsPage.query === "" ? 0 : settingsPage.hitsIn(cardCol)
         property bool shown: true
         readonly property bool listed: shown && (settingsPage.query === "" ? category === settingsPage.category : titleHit || hits > 0)
         visible: listed
-        // the column it stands in where there are two
         property int side: 0
         property bool across: false
-        // on a sheet of its own, whatever the theme lays under a part
         property bool boxed: false
-        // data, not children: Connections cannot assign to a QQuickItem list
+        // data, not children, as Connections cannot assign to a QQuickItem list
         default property alias content: cardCol.data
-        // what belongs to the part as a whole, at the end of its heading
         property alias items: cardHead.items
-        // false where the part brings its own heading
         property bool headed: true
-        // without a sheet
         property bool plain: false
         readonly property Measures.OfSheet cut: Theme.look.settings.sheet
         readonly property real gap: Ui.sp(16)
@@ -878,9 +838,7 @@ Item {
                 Layout.bottomMargin: Ui.sp(2 + (card.plain || card.cut.inside ? 0 : card.cut.top))
                 Layout.leftMargin: card.cut.inside || card.boxed ? 0 : -card.margin
                 Layout.rightMargin: Layout.leftMargin
-                // a shortcuts group found by a search has its page's name to say too
                 ruled: !card.boxed || settingsPage.query === ""
-                // the page's own name stands over it, so a part of the same name needs none
                 visible: text !== "" && (card.headed || settingsPage.query !== "")
                 iconName: card.icon
                 text: card.title === card.page ? (settingsPage.query === "" ? "" : card.page)
@@ -1059,13 +1017,11 @@ Item {
         property string kind
         property string sublabel
         property string amount
-        // the setting that keeps it
         property string keep
         property string action: qsTr("Delete")
         property bool some: true
         property bool opens: false
         property bool opened: false
-        // entries the page holds itself; the others come from App.stored
         property var given: null
         signal acted(Item button)
         signal dropped(var entry)
@@ -1102,7 +1058,6 @@ Item {
                 onToggled: App.settings[stored.keep] = checked
                 Accessible.name: stored.label + ", " + qsTr("Keep it")
             }
-            // its room stays, so the buttons of a part line up
             IconButton {
                 enabled: stored.opens && stored.some
                 opacity: enabled ? 1 : stored.opens ? 0.35 : 0
@@ -1247,20 +1202,15 @@ Item {
     Item {
         id: rail
         readonly property Measures.OfList cut: Theme.look.settings.list
-        // which page shows, for themes that paint something else beside each
         readonly property int place: Math.max(0, settingsPage.categories.findIndex(page => page.id === settingsPage.category))
-        // what a page holds stands under its name where all of them fit so
         readonly property real tall: Math.ceil(Ui.tp(Theme.bodySize + Theme.captionSize) * 1.3 + Ui.sp(12))
         readonly property bool told: !compact && railFlick.height >= settingsPage.categories.length * tall + (settingsPage.groups.length - 1) * Ui.sp(cut.rule) + Ui.sp(8)
-        // the room below the list
         readonly property real spare: Math.max(0, height - railFlick.y - railList.y - railList.implicitHeight)
         anchors { left: parent.left; top: parent.top; bottom: parent.bottom }
-        // room for the longest name beside a search's count
         readonly property real whole: Math.max(Ui.sp(cut.wide), widest + Ui.sp(cut.left + cut.right + 24 + 30 + 36) + 4)
         readonly property bool compact: settingsPage.width - whole < Ui.sp(560)
         readonly property bool finding: searchField.activeFocus || searchField.text !== ""
         width: compact ? Ui.sp(cut.left + cut.right + 24 + 18 + 12) : whole
-        // the open page's name may reach over onto the page
         z: compact && finding ? 5 : cut.over > 0 ? 1 : 0
         readonly property real widest: {
             void railMetrics.font
@@ -1346,9 +1296,7 @@ Item {
                                 readonly property bool hovered: railHover.hovered
                                 readonly property int matches: settingsPage.query === "" ? -1 : settingsPage.matchCount(modelData.id)
                                 readonly property string value: rail.cut.said && matches < 0 ? settingsPage.saidOf(modelData.id) : ""
-                                // the name keeps its room before the value does
                                 readonly property string said: railWords.implicitWidth + railSaid.implicitWidth + Ui.sp(66) <= width ? value : ""
-                                // where a theme draws the dots between the two
                                 readonly property real wordsEnd: railText.x + railWords.contentWidth + Ui.sp(18)
                                 readonly property real wordsLow: height / 2 + Ui.sp(5) - (rail.told ? railWords.height / 2 : 0)
                                 readonly property real saidStart: width - Ui.sp(18) - railSaid.implicitWidth
@@ -1361,7 +1309,6 @@ Item {
                                     railFlick.keepInView(railItem)
                                     if (settingsPage.walking) forceActiveFocus(Qt.TabFocusReason)
                                 }
-                                // one stop for Tab, and the arrows walk the pages
                                 activeFocusOnTab: settingsPage.query === "" ? current || settingsPage.keysShown && place === 0 : matches > 0
                                 onActiveFocusChanged: if (activeFocus) railFlick.keepInView(railItem)
                                 Keys.onUpPressed: event => { event.accepted = activeFocusOnTab && settingsPage.query === ""; if (event.accepted) settingsPage.walk(-1) }
@@ -1450,7 +1397,6 @@ Item {
                 const scenes = settingsPage.page.scenes ?? [settingsPage.category]
                 return scenes[Math.floor(Date.now() / 86400000) % scenes.length]
             }
-            // the open search field lies where the name stands in a narrow window
             PageTitle { id: named; visible: !(rail.compact && rail.finding); text: banner.title; low: true }
             AppButton {
                 id: folderButton
@@ -1473,7 +1419,6 @@ Item {
             id: jumpBar
             readonly property var keys: settingsPage.keysPart
             readonly property real home: keys ? rootCol.y + keys.y + keys.column.y + keys.spot.y - settingsScroll.contentY : 0
-            // clear of what a theme finishes the strip above with
             readonly property real gap: Ui.sp(12)
             readonly property real highest: Math.max(Ui.barHeight, room.starts) + gap
             readonly property bool named: {
@@ -1499,7 +1444,6 @@ Item {
                 const groups = keys?.groups
                 if (!groups) return 0
                 if (jumped >= 0 && Math.abs(settingsScroll.contentY - jumpedAt) < 1) return jumped
-                // the last groups never reach the top, so the end of the page is the last one's
                 if (settingsScroll.contentY > 0 && settingsScroll.contentY >= settingsScroll.contentHeight - settingsScroll.height - 1)
                     for (let i = groups.count - 1; i >= 0; --i)
                         if (groups.itemAt(i)?.listed) return i
@@ -1629,7 +1573,6 @@ Item {
             readonly property real gap: Ui.sp(18)
             readonly property bool two: width >= Ui.sp(900)
             readonly property real column: two ? (width - gap) / 2 : Math.min(width, Ui.sp(660))
-            // every built category's cards, in the order they have here
             readonly property var cards: {
                 const found = []
                 for (let i = 0; i < children.length; ++i) {
@@ -1642,7 +1585,6 @@ Item {
             }
             readonly property var arranged: {
                 const places = [], ends = [0, 0]
-                // while words narrow the page, each takes the shorter column
                 const narrowed = settingsPage.query !== "" || (settingsPage.keysPart?.wanted ?? "") !== ""
                 let height = 0
                 for (const card of cards) {
@@ -2004,7 +1946,6 @@ Item {
                                     id: small
                                     readonly property real page: settingsPage.width - 2 * Ui.pageMargin
                                     function across(size) { return Math.max(1, Math.floor(page / (Ui.posterCell * size / 100))) }
-                                    // one scale for every size, at which a row of the largest posters stands whole
                                     readonly property real largest: (page / across(200) - Ui.sp(18)) * Ui.coverAspect
                                     readonly property real zoom: Math.min(stage.width / page, (stage.height - Ui.sp(7)) / largest)
                                     readonly property int columns: across(App.settings.cardSize)
@@ -2095,7 +2036,6 @@ Item {
                         readonly property var bound: App.shortcuts.bindings
                         readonly property var words: actions.map(action => ({ name: (names[action.id] ?? action.id).toLowerCase(),
                                                                               keys: (bound[action.id] ?? []).map(key => settingsPage.keyLabel(key).toLowerCase()) }))
-                        // where the actions of each card stand among them
                         readonly property var places: actions.reduce((found, action, at) => {
                             if (!found[action.card]) found[action.card] = []
                             found[action.card].push(at)
@@ -2107,11 +2047,9 @@ Item {
                         readonly property Item spot: jumpSpot
                         readonly property Repeater groups: keyGroups
                         function clearFilter() { keyFilter.text = "" }
-                        // a pressed key, or a text that is a key's whole name, stands for that key alone
                         readonly property bool byKey: wanted !== "" && (wanted === pressed || words.some(word => word.keys.includes(wanted)))
                         function answers(at) { return wanted === "" || (byKey ? words[at].keys.includes(wanted) : has(at, wanted)) }
                         function has(at, text) { return words[at].keys.some(key => key.includes(text)) || words[at].name.includes(text) }
-                        // the button the keys were on, which gets them back
                         property Item asked: null
                         onRecordingChanged: {
                             Ui.recordingKey = recording !== ""
@@ -2124,7 +2062,6 @@ Item {
                                 if (had && asked) Qt.callLater(refocus, asked)
                             }
                         }
-                        // a first key hides its button, so focus passes back to plus
                         function refocus(item) { (item.visible ? item : item.nextItemInFocusChain(false)).forceActiveFocus(Qt.TabFocusReason) }
                         // the property itself is a live view, which an Undo would find changed
                         function bindingsNow() { return JSON.parse(JSON.stringify(App.shortcuts.bindings)) }
@@ -2149,7 +2086,6 @@ Item {
                                               : old !== "" ? qsTr("Changed %1 to %2.").arg(settingsPage.keyLabel(old)).arg(label)
                                                            : qsTr("Added %1 to “%2”.").arg(label).arg(names[action] ?? action))
                         }
-                        // an app-wide key can take keys from both the player and Browse
                         function changedSince(before) {
                             const after = App.shortcuts.bindings, changed = {}
                             for (const id in before)
@@ -2262,7 +2198,6 @@ Item {
                                 iconName: "keyboard"
                                 placeholderText: qsTr("Press a key or type what it does")
                                 showClearButton: true
-                                // while empty or all chosen, a key that writes nothing is one to look up
                                 Keys.onPressed: event => {
                                     if (text !== "" && selectedText !== text) return
                                     if ([Qt.Key_Shift, Qt.Key_Control, Qt.Key_Alt, Qt.Key_Meta, Qt.Key_Tab, Qt.Key_Backtab, Qt.Key_Escape,
@@ -2319,7 +2254,6 @@ Item {
                             Keys.onPressed: (event) => {
                                 event.accepted = true
                                 if ([Qt.Key_Shift, Qt.Key_Control, Qt.Key_Alt, Qt.Key_Meta].includes(event.key)) return
-                                // Escape ends the recording, but for the action it belongs to
                                 const own = keysCard.actions.find(action => action.id === keysCard.recording)?.defaults.includes("Esc")
                                 if (event.key !== Qt.Key_Escape || own) keysCard.take(App.shortcuts.keyText(event.key, event.modifiers))
                                 keysCard.recording = ""
@@ -2412,7 +2346,6 @@ Item {
                                             anchors { right: parent.right; verticalCenter: parent.verticalCenter }
                                             width: Math.min(whole, keyRow.width * 0.62)
                                             spacing: Ui.sp(8)
-                                            // its room stays, so a changed key moves nothing
                                             Item {
                                                 width: Ui.sp(26)
                                                 height: keys.tall
@@ -2513,7 +2446,6 @@ Item {
                             label: qsTr("Mark as watched at")
                             also: qsTr("percent seen")
                             sublabel: qsTr("Episode counts as watched past this much")
-                            // 0% would mark an episode on its first frame
                             from: 5; to: 100; stepSize: 5
                             unitSuffix: "%"
                             value: App.settings.watchedPercent
@@ -3029,7 +2961,6 @@ Item {
                             function remove(word, at) {
                                 save(words.filter(kept => kept !== word))
                                 if (at >= 0) Qt.callLater(focusWord, at)
-                                // only the word comes back, so one added since stays
                                 Ui.offerUndo(qsTr("Removed “%1”.").arg(word), () => { if (words.indexOf(word) < 0) save(words.concat([word])) })
                             }
                             function focusWord(at) {
@@ -3059,10 +2990,8 @@ Item {
                                         id: wordChip
                                         required property string modelData
                                         required property int index
-                                        // a pattern that does not compile is skipped, so it says why
                                         readonly property string problem: App.settings.blockPatternError(modelData)
                                         label: modelData
-                                        // a whole comment blocked from the danmaku list can be longer than the card
                                         width: Math.min(implicitWidth, blockedWords.width)
                                         removable: true
                                         tint: problem !== "" ? Theme.danger : "transparent"
@@ -3278,7 +3207,6 @@ Item {
 
                             Repeater {
                                 id: providerRows
-                                // by number, so a row keeps the keys while the list behind it changes
                                 model: providerOrder.count
                                 delegate: Column {
                                     id: entry
@@ -3293,7 +3221,6 @@ Item {
                                         if (from > to && index >= to && index < from) return providerOrder.rowStep
                                         return 0
                                     }
-                                    // the place it would take if dropped now
                                     readonly property int place: dragging ? providerOrder.dropAt : index + Math.round(shift / providerOrder.rowStep)
                                     readonly property bool lastOn: provider.enabled === true && providerOrder.enabledCount === 1
                                     readonly property bool searchHit: settingsPage.query !== "" && String(provider.name).toLowerCase().includes(settingsPage.query)
@@ -3334,7 +3261,6 @@ Item {
                                         height: providerOrder.rowHeight
                                         hovered: rowHover.hovered
                                         last: entry.index === providerOrder.count - 1
-                                        // opaque over the rows it passes
                                         transform: Translate {
                                             y: entry.dragging ? entry.dragOffset : entry.shift
                                             // only while a row is held, as on the drop the rows are already in place
@@ -3422,7 +3348,6 @@ Item {
                                                 Text {
                                                     id: offer
                                                     Layout.fillWidth: true
-                                                    // a fault says nothing else, and an answer goes first, as the row may cut the rest
                                                     text: entry.failing ? entry.answers : entry.wrong ? entry.standing
                                                           : [entry.standing, entry.answers, entry.provider.language, (entry.provider.types ?? []).join(", ")].filter(part => !!part).join(" · ")
                                                     HoverHandler { id: offerHover }
@@ -3505,7 +3430,6 @@ Item {
                                             AppSwitch {
                                                 anchors.verticalCenter: parent.verticalCenter
                                                 checked: entry.provider.enabled === true
-                                                // Browse needs one provider, so the last one on stays on
                                                 enabled: !entry.lastOn
                                                 Accessible.name: entry.provider.name
                                                 onClicked: {
@@ -3672,7 +3596,6 @@ Item {
                         }
 
                         Repeater {
-                            // each has its row while the versions are read
                             model: ["yt-dlp", "ffmpeg", "N_m3u8DL-RE", "mpv", "Qt"]
                             delegate: SettingRow {
                                 id: toolRow
@@ -3680,7 +3603,6 @@ Item {
                                 readonly property string said: App.toolVersions.split("\n").find(tool => tool.startsWith(modelData + " ")) ?? ""
                                 label: modelData
                                 Text {
-                                    // build names are cut here, and Copy gives them whole
                                     readonly property var parts: /^\S+\s+v?(\d+(?:\.\d+)*)?(.*)$/.exec(toolRow.said) ?? ["", "", ""]
                                     text: parts[1] || parts[2]
                                     color: Theme.textMuted
@@ -3727,7 +3649,6 @@ Item {
                         SettingBlock {
                             id: mangayomiRow
                             readonly property bool unpairing: settingsPage.leaving.includes("Mangayomi")
-                            // set while the hub waits for AoWave to be allowed there
                             property bool pairing: false
                             readonly property bool linked: App.mangayomi.paired && !unpairing
                             readonly property bool busy: App.mangayomi.syncing || pairing
@@ -3839,7 +3760,6 @@ Item {
                             onToggled: on => App.settings.trackerAutoPush = on
                         }
 
-                        // columns of their own, so a tile that opens leaves no gap beside it
                         Item {
                             id: trackerTiles
                             readonly property Measures.OfTile cut: Theme.look.settings.tile
@@ -3881,7 +3801,6 @@ Item {
                                         void App.trackers.authenticatedCount
                                         return way === "app" && App.trackers.canAuthenticate(name)
                                     }
-                                    // the fields to sign in with; a refused password or key has to be typed again
                                     property bool opened: false
                                     readonly property bool asks: opened && (!signedIn || refused)
                                     readonly property bool searchHit: settingsPage.query !== "" && name.toLowerCase().includes(settingsPage.query)
@@ -3999,7 +3918,6 @@ Item {
                                             }
                                         }
 
-                                        // a device sign-in waits for this code on the site's page; it stays until the sign-in ends
                                         Once {
                                             Layout.fillWidth: true
                                             wanted: tracker.pendingCode !== ""
@@ -4244,7 +4162,6 @@ Item {
                                     }
                                     Flow {
                                         Layout.fillWidth: true
-                                        // its room before the sizes are measured
                                         Layout.minimumHeight: Ui.sp(22)
                                         spacing: Ui.sp(18)
                                         Repeater {
@@ -4279,7 +4196,6 @@ Item {
                         icon: "eye"
                         title: qsTr("What you do")
                         category: "data"
-                        // read while they show, since every play changes them
                         readonly property var counts: visible ? App.stored.counts : ({ shows: 0, files: 0, days: 0, searches: 0, choices: 0, servers: 0 })
                         function shows(count) { return count === 0 ? "" : count === 1 ? qsTr("1 show") : qsTr("%1 shows").arg(count.toLocaleString(Qt.locale(), "f", 0)) }
 
@@ -4410,7 +4326,6 @@ Item {
                         SettingRow {
                             label: qsTr("Configuration")
                             options: [qsTr("Data folder"), qsTr("mpv folder"), "mpv.conf", "settings.ini"]
-                            // shown during a search, as the page's own Data folder button hides then
                             RowButtons {
                                 stacked: 2
                                 AppButton { Layout.fillWidth: true; visible: settingsPage.query !== ""; text: qsTr("Data folder"); secondary: true; onClicked: Qt.openUrlExternally(Ui.fileUrl(App.settings.dataDir)) }

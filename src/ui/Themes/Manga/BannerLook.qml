@@ -155,7 +155,6 @@ Skin {
             color: look.yellow ? (Theme.night ? "#e5c900" : "#ffe200") : look.magenta ? (Theme.night ? "#c5006c" : "#e5007f") : "transparent"
         }
         Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 3; color: look.yellow || look.magenta ? "#1b1718" : look.pal.key }
-        // only where nothing is written on the strip
         Loader { active: look.scene !== "details"; anchors.fill: parent; sourceComponent: Item { MangaRunner {} } }
     }
 }

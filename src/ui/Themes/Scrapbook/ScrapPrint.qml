@@ -2,7 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import App
 
-// while k is under 1 the picture is still developing
+// under 1 the picture is still developing
 Item {
     id: card
     property url source

@@ -43,7 +43,6 @@ Item {
             Fold { visible: part.section === "stray"; anchors.bottom: parent.bottom }
         }
     }
-    // the rows whose length, year or name says they are of another video
     component Fold: AppButton {
         text: qsTr("%1 that don't fit").arg(root.finder.stray)
         iconName: root.finder.unfolded ? "chevron-down" : "chevron-right"
@@ -110,7 +109,6 @@ Item {
                 spacing: Ui.sp(6)
                 model: root.finder
                 section { property: "part"; delegate: partHead }
-                // search status sits below, where it moves nothing as it comes and goes
                 footer: Item {
                     id: foot
                     readonly property string news: root.finder.message !== "" ? root.finder.message : root.finder.searching ? qsTr("Searching…") : ""
@@ -152,7 +150,6 @@ Item {
                 }
                 move: Transition { NumberAnimation { property: "y"; duration: Theme.dur(200); easing.type: Easing.OutCubic } }
                 displaced: Transition { NumberAnimation { property: "y"; duration: Theme.dur(200); easing.type: Easing.OutCubic } }
-                // what was switched on goes up to the others, though not from under the pointer
                 HoverHandler { id: listHover; onHoveredChanged: if (!hovered) root.finder.settle() }
                 Connections {
                     target: root.finder
@@ -243,7 +240,6 @@ Item {
                             tip: qsTr("All episodes")
                             onClicked: root.finder.enter(found.index)
                         }
-                        // how many it has; asked for once the row has been in sight for a moment
                         Item {
                             visible: found.fits
                             implicitWidth: Math.max(Ui.sp(46), number.implicitWidth)

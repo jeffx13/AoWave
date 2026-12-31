@@ -21,7 +21,6 @@ namespace {
 // laid out at one size and scaled as shapes, so the window's size never rewraps words
 constexpr double kEm = 100, kRow = 1.33 * kEm, kAscent = 1.08 * kEm;
 constexpr double kEdge = 34;
-// share of the picture's width one row may take
 constexpr double kWidest = 0.9;
 
 QFont fontFor(const QString &lang, const QString &own, bool bold) {
@@ -49,7 +48,6 @@ int fill(QTextLayout &layout, double width, double first = 0) {
     return rows;
 }
 
-// width of the first of two rows broken near the middle, best after a comma
 double firstOfTwo(QTextLayout &layout, const QString &lang, double width) {
     const QString text = layout.text();
     if (text.isRightToLeft()) return 0;
@@ -101,7 +99,6 @@ std::shared_ptr<QTextLayout> laidOut(const Cue &cue, const QString &lang, const 
     }
     layout->setFormats(formats);
     int rows = fill(*layout, width);
-    // a row that names another speaker, or sings on, stays one of its own
     static const QRegularExpression speakers(QStringLiteral(R"(\n\s*[-‐–—―－>＞♪♫(（\[【＜≪])"));
     const int breaks = int(cue.text.count(QLatin1Char('\n')));
     if ((breaks == 0 && rows == 1) || speakers.match(cue.text).hasMatch()) return layout;
@@ -120,7 +117,6 @@ std::shared_ptr<QTextLayout> laidOut(const Cue &cue, const QString &lang, const 
     }
     if (rows == 2)
         if (const double first = firstOfTwo(*layout, lang, width); first > 0 && fill(*layout, width, first) == 2) return layout;
-    // narrows the width while the row count holds, so the rows come out even
     double low = width / rows, high = width;
     for (int i = 0; i < 9; ++i) {
         const double middle = (low + high) / 2;
@@ -224,7 +220,7 @@ SubtitlePicture::SubtitlePicture(const SubtitleFrame &frame, QSizeF size, double
                 for (int i = 0; i < paragraph.layout->lineCount(); ++i)
                     block.width = qMax(block.width, paragraph.layout->lineAt(i).naturalTextWidth());
                 block.rows += paragraph.layout->lineCount();
-                // the first line grows upward and the second downward, so what is there stays where it is
+                // the first line grows upward and the second downward, so neither moves what is there
                 if (slot == 0 && !top) block.paragraphs.prepend(paragraph);
                 else                   block.paragraphs.append(paragraph);
             }
@@ -307,7 +303,6 @@ QRectF SubtitlePicture::place(int index, const SubtitleCover &cover) const {
         // where the upper one ends, with room for the lower one, which may be silent now
         double end = qMin(base, qMin(rest, floor));
         if (m_frame.two) end = qMin(qMin(base - second, rest - qMax(1, below) * second), floor - qMax(1, below) * second) - gap;
-        // a black bar high enough takes the second line; empty is a row's unfilled top
         const double bar = tall * (1 - m_frame.filled) / 2, foot = tall - bar, empty = 0.15 * second;
         const double under = foot + qMin((bar - second - empty) / 2, 0.3 * second);
         const bool barred = m_frame.two && !m_frame.raised && bar >= second - empty;
@@ -315,7 +310,6 @@ QRectF SubtitlePicture::place(int index, const SubtitleCover &cover) const {
         end = qMax(top + upper, end);
         y = m_frame.two && block.slot == 1 ? end + gap : end - high;
         if (barred && block.slot == 1 && below == 1 && m_frame.pos >= 90 && under + second <= floor) y = qMax(y, under);
-        // beside a panel the last row stays at its height, else the first one does
         const double fixed = aside != 0 ? end + (m_frame.two ? gap + below * second : 0) : top;
         y = fixed + (y - fixed) * shrunk;
     }
@@ -477,7 +471,6 @@ void SubtitleLayer::setSubtitles(Subtitles *subtitles) {
 }
 
 void SubtitleLayer::updatePolish() {
-    // a sample is as tall as it turns out
     if (m_picture || width() <= 0 || (height() <= 0 && m_sample.isEmpty()) || !window()) return;
     SubtitleFrame frame = SubtitleFrame::plain();
     double unit = qMin(height() / 720, width() / 960);
@@ -601,7 +594,7 @@ void SubtitleLayer::mousePressEvent(QMouseEvent *event) {
     event->setAccepted(m_pressed);
 }
 
-// the first click has opened the word
+// the first click has already opened the word
 void SubtitleLayer::mouseDoubleClickEvent(QMouseEvent *) { m_pressed = false; }
 
 void SubtitleLayer::mouseReleaseEvent(QMouseEvent *event) {

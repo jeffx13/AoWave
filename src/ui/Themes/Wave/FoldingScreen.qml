@@ -10,7 +10,6 @@ Item {
     property real open: 0
     readonly property bool pictured: wide.status === Image.Ready
     readonly property bool staged: scenes.length === 6 && first.status === Image.Ready
-    // which of four old painted screens stands in, always the same for a show
     readonly property int old: Array.from(show).reduce((sum, letter) => (sum * 31 + letter.charCodeAt(0)) % 9973, 7) % 4
 
     onShowChanged: unfold.restart()
@@ -22,7 +21,6 @@ Item {
         anchors.fill: parent
         visible: false
         layer.enabled: true
-        // stays beneath the show's own pictures, which come over it one by one
         Picture {
             anchors.fill: parent
             source: "qrc:/App/resources/themes/wave/screen-" + (screen.old + 1) + ".webp"

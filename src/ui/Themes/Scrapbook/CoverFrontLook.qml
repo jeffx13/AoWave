@@ -28,10 +28,9 @@ CoverFace {
         active: look.lead
         sourceComponent: Item {
             id: hung
-            // the print itself, which the cover, the picture and this all lie on
             readonly property Item print_: look.parent?.parent ?? null
             ScrapHinge { id: swing }
-            // the page's one print serves every show, and a new one hangs by both strips
+            // one print serves every show, and a new one hangs by both strips
             Connections {
                 target: look.control
                 function onShowTitleChanged() { swing.loose = 0; swing.angle = 0; swing.speed = 0; swing.gone = 0 }
@@ -76,7 +75,6 @@ CoverFace {
         }
     }
 
-    // most covers bear no sign at all
     Loader {
         id: marks
         readonly property Item list: (item as CoverMarks)?.list ?? null
@@ -104,7 +102,6 @@ CoverFace {
                 NumberAnimation { id: slap; target: tag; property: "scale"; from: 1.9; to: 1; duration: Theme.dur(170); easing.type: Easing.InQuad }
                 visible: fresh && !look.control.selecting && !look.control.selected
                 x: -Ui.sp(8)
-                // below the count on a small poster, where the two would meet
                 y: kept.visible && x + width > kept.x - Ui.sp(2) ? kept.y + kept.height + Ui.sp(4) : Ui.sp(11)
                 width: flag.implicitWidth + Ui.sp(21)
                 height: Ui.sp(27)

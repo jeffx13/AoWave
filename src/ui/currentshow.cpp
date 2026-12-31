@@ -135,7 +135,6 @@ void CurrentShow::updateContinueEpisode() {
     auto list = playlist();
     const double watched = Settings::instance().watchedFraction();
     m_continueIndex = list ? list->resumeIndex(watched) : -1;
-    // watched to the last main episode and done airing, so it starts over
     const bool all = list && list->allWatched(watched) && m_continueIndex == list->placeIndex();
     const bool rewatch = all && !m_show.airs(QDate::currentDate());
     if (rewatch) m_continueIndex = list->stepRow(-1, 1);
@@ -161,7 +160,6 @@ void CurrentShow::updateContinueEpisode() {
     };
     const QString tag = tagged(m_continueIndex);
     const bool begun = episode->progress() > 0 && !list->isWatched(m_continueIndex, list->placeIndex(), watched);
-    // caught up, so the latest one plays again until the next is out
     m_continueText = tag.isEmpty() ? (rewatch ? tr("Rewatch") : begun ? tr("Resume") : tr("Play"))
                                    : (rewatch ? tr("Rewatch %1") : all ? tr("Play %1 again") : begun ? tr("Resume %1") : tr("Play %1")).arg(tag);
     // a Chinese character is about as wide as two letters
@@ -172,7 +170,6 @@ void CurrentShow::updateContinueEpisode() {
         if (const QString one = tagged(row); wide(one) > wide(m_longestTag)) m_longestTag = one;
 }
 
-// navigate opens Details at once; without it the show is about to play
 void CurrentShow::setShow(const ShowData &show, const ShowData::WatchState &watchState, bool navigate) {
     const bool busy = m_watcher.isRunning();
     if (busy) {
@@ -197,7 +194,6 @@ void CurrentShow::setShow(const ShowData &show, const ShowData::WatchState &watc
         return;
     }
     if (showRecent(show, watchState, navigate)) return;
-    // a page that waits for the load that ends here goes over to this one
     if (navigate || m_arriving) arrive(show, watchState);
     if (navigate) MainWindow::instance().navigateTo(MainWindow::Page::Details);
     if (!busy) start(show, watchState, navigate);
@@ -257,7 +253,6 @@ bool CurrentShow::showRecent(const ShowData &show, const ShowData::WatchState &w
     if (it == m_recent.cend()) return false;
     Recent back = *it;
     m_recent.erase(it);
-    // the player's copy of the list, when it has one, is the one that moves
     auto list = watchState.playlist ? watchState.playlist : back.show.playlist();
     if (!list) return false;
     if (!watchState.playlist)
@@ -322,7 +317,7 @@ void CurrentShow::load(ShowData show, ShowData::WatchState watchState, bool page
             ? tr("%1 returned nothing for %2. The show may have been removed from the site. A show in the library "
                  "can move to another provider from its menu there.").arg(provider, show.title)
             : tr("%1 could not load %2.\n\n%3").arg(provider, show.title, failure);
-        // the page keeps the list it had; a quiet refresh waits out another stale window
+        // a failed quiet refresh waits out another stale window
         if (reloading && quiet)
             QMetaObject::invokeMethod(this, [this, cancel] { if (!cancel.isCancelled()) m_loadedAt = QDateTime::currentSecsSinceEpoch(); },
                                       Qt::QueuedConnection);
@@ -401,7 +396,6 @@ QVariantList CurrentShow::mark(PlaylistItem &list, int first, int last, bool wat
     for (int i = qMax(first, 0); i <= last && i < list.count(); ++i) {
         const auto item = list.at(i);
         if (item->preview || (season != 0 && item->season != season)) continue;
-        // hidden extras are marked only one at a time
         if (item->extra && first != last && !Settings::instance().showExtras()) continue;
         item->setMark(watched ? 1.0 : 0.0);
         item->markedWatched = watched;
@@ -411,14 +405,12 @@ QVariantList CurrentShow::mark(PlaylistItem &list, int first, int last, bool wat
         if (low < 0) low = i;
         high = i;
     }
-    // what a jump ahead passed over counts by the place again
     if (watched)
         for (int i = 0; i < high; ++i)
             if (const auto item = list.at(i); item->skipped) {
                 item->setMark(item->progress());
                 if (!marked.contains(i)) marked.append(i);
             }
-    // unmarking only before the place leaves the rest watched and the place where it is
     if (!watched && high < place) {
         for (const QVariant &row : std::as_const(marked))
             if (const auto item = list.at(row.toInt()); !item->extra) item->unmarked = true;
@@ -434,7 +426,6 @@ QVariantList CurrentShow::mark(PlaylistItem &list, int first, int last, bool wat
         if (list.placeIndex() < 0) list.keepPlace(high);
     } else if (pointer >= low) {
         list.setCurrentIndex(low);
-        // a look back may have left the pointer on low already, with the place kept after it
         list.keepPlace(low);
     }
     return marked;
@@ -464,7 +455,7 @@ QVariantMap CurrentShow::watchState() const {
             {"progress", progress}};
 }
 
-// only the marked rows, as a pull may have moved others; grouped by progress for markEpisodes
+// only the marked rows, as a pull may have moved others
 QVariantList CurrentShow::restoreWatchState(const QVariantMap &state, const QVariantList &rows) {
     auto list = playlist();
     const QVariantList progress = state.value("progress").toList();
@@ -486,7 +477,6 @@ QVariantList CurrentShow::restoreWatchState(const QVariantMap &state, const QVar
         const int place = state.value("place", -1).toInt();
         place < 0 ? list->keepNoPlace() : list->keepPlace(place);
     }
-    // restoring to before the first play also clears the place the mark saved
     if (list->placeIndex() < 0) emit episodeMarked(list->link, -1, 0);
     else emitPlace(*list);
     onPlaybackIndexChanged();
@@ -501,7 +491,6 @@ QString EpisodeListModel::showLink() const {
     return playlist ? playlist->link : QString();
 }
 
-// the season being watched, or all of them where an episode belongs to none
 int EpisodeListModel::placeSeason() const {
     const auto playlist = m_playlist.toStrongRef();
     if (!playlist || m_seasons.isEmpty()) return 0;
@@ -529,7 +518,6 @@ void EpisodeListModel::setPlaylist(const QSharedPointer<PlaylistItem> &playlist)
         if (const auto ep = playlist->at(i); ep && ep->season > 0 && !seasons.contains(ep->season))
             seasons.append(ep->season);
     m_seasons = seasons.size() > 1 ? seasons : QVariantList();
-    // the season picked lasts for the visit
     m_season = had && (before == 0 || m_seasons.contains(before)) ? before : placeSeason();
     layOut();
     if (!again) toPlace();
@@ -609,7 +597,7 @@ void EpisodeListModel::showExtras() {
     emit partsChanged();
 }
 
-// a variety show's issue, an extra's too, else the episode's own; -1 for none
+// -1 for none
 double EpisodeListModel::episodeNumber(int sourceIdx) const {
     const auto playlist = m_playlist.toStrongRef();
     const auto episode = playlist ? playlist->at(sourceIdx) : nullptr;
@@ -687,7 +675,6 @@ QVector<int> EpisodeListModel::matches(const QString &sought, bool unwatched) co
     QVector<int> rows;
     const auto playlist = m_playlist.toStrongRef();
     if (!playlist) return rows;
-    // search takes either Chinese script; a number finds that episode alone or titles holding it
     const QString text = Hans::fold(sought.trimmed());
     bool numeric = false;
     const float asked = text.toFloat(&numeric);
@@ -698,7 +685,6 @@ QVector<int> EpisodeListModel::matches(const QString &sought, bool unwatched) co
         const auto ep = playlist->at(i);
         const bool beside = ep && (ep->extra || ep->preview);
         if (!ep || (beside && !extras)) continue;
-        // episodes of no season show in every season
         if (m_season != 0 && text.isEmpty() && ep->season != m_season && !(beside && ep->season <= 0)) continue;
         if (unwatched && (ep->preview || playlist->isWatched(i, place, watched))) continue;
         if (text.isEmpty() || (numeric && float(episodeNumber(i)) == asked) || Hans::fold(ep->name).contains(text, Qt::CaseInsensitive))
@@ -707,7 +693,6 @@ QVector<int> EpisodeListModel::matches(const QString &sought, bool unwatched) co
     return rows;
 }
 
-// pages of a hundred past 150 rows, not while searching or showing all seasons
 void EpisodeListModel::layOut() {
     m_rows = matches();
     const bool parted = m_filterText.isEmpty() && (m_seasons.isEmpty() || m_season != 0) && m_rows.size() > kPart * 3 / 2;
@@ -751,7 +736,6 @@ bool EpisodeListModel::issues() const {
 }
 
 QString EpisodeListModel::form() const {
-    // a name that says no more than which episode it is
     static const QRegularExpression bare(QStringLiteral("^\\s*(episode|ep\\.?|e|第)?\\s*[\\d.-]*\\s*(集|话|話|期|回|全集)?\\s*$"),
                                          QRegularExpression::CaseInsensitiveOption);
     const auto playlist = m_playlist.toStrongRef();
@@ -829,9 +813,8 @@ QVariant EpisodeListModel::data(const QModelIndex &index, int role) const {
     case AvailableAtRole:   return episode->availableAt;
     case ExtraRole:         return episode->extra;
     case TitledRole:        return episode->titled;
-    // placed means before the watch place; an extra counts only by its own progress
     case PlacedRole:        return !episode->extra && !episode->unmarked && sourceIndex(index.row()) < playlist->placeIndex();
-    // a row of two episodes is 273-274
+    // a row of two episodes is named like 273-274
     case HeadRole:          return episode->upTo > 0 ? episode->name : episode->titled ? VarietyTitle::parse(episode->name, true).head() : QString();
     case PartRole:          return episode->titled ? VarietyTitle::parse(episode->name, true).part : QString();
     default:                return {};

@@ -58,7 +58,6 @@ Item {
                 App.settings.subdlLanguages = next.join(",")
                 languagesChosen.restart()
             }
-            // several languages in a row are one search
             Timer { id: languagesChosen; interval: 800; onTriggered: root.search() }
 
             Repeater {
@@ -103,7 +102,6 @@ Item {
                 }
             }
             AppButton {
-                // without a key a retry can only fail again
                 readonly property bool noKey: App.settings.subdlApiKey === "" && App.settings.jimakuApiKey === ""
                 visible: outcome.failed
                 text: noKey ? qsTr("Settings") : qsTr("Retry")
@@ -197,7 +195,6 @@ Item {
                         }
                         LineButtons {
                             id: subLines
-                            // still there while it loads, or the row's text would wrap anew
                             opacity: subResult.fetching ? 0 : 1
                             enabled: !subResult.fetching
                             slot: subResult.slot
@@ -215,7 +212,6 @@ Item {
                         anchors.verticalCenter: parent.verticalCenter
                     }
                     HoverHandler { id: subHover; cursorShape: Qt.PointingHandCursor }
-                    // a double click is one choice
                     TapHandler { onSingleTapped: App.subtitleSearch.use(subResult.index) }
                     Loader {
                         active: subHover.hovered && !subLines.hovered && (title.truncated || releaseName.truncated)

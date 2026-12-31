@@ -59,7 +59,6 @@ static std::pair<qint64, qint64> fileStamp() {
     return {file.size(), file.lastModified().toMSecsSinceEpoch()};
 }
 
-// what other threads read
 void Settings::mirror() {
     s_preferDub.store(get(Config::PreferDub), std::memory_order_relaxed);
     s_watchedPercent.store(get(Config::WatchedPercent), std::memory_order_relaxed);
@@ -184,7 +183,6 @@ QMap<QString, QString> Settings::section(const Config::Section &path) const {
 
 void Settings::setSection(const Config::Section &path, const QMap<QString, QString> &values) {
     const QString prefix = QLatin1String(path.path) + QLatin1Char('/');
-    // an empty value clears its key, as section() reads one as absent
     for (const QString &key : m_settings.allKeys())
         if (key.startsWith(prefix) && key.indexOf(QLatin1Char('/'), prefix.size()) < 0 && values.value(key.mid(prefix.size())).isEmpty())
             m_settings.remove(key);
@@ -424,7 +422,6 @@ QStringList Settings::fontFamilies() const {
     if (const auto known = m_fontFamilies.constFind(language); known != m_fontFamilies.cend()) return *known;
     QStringList families = QFontDatabase::families(scripts.value(language, QFontDatabase::Latin));
     families.removeIf([](const QString &family) {
-        // the app's own is the default
         return family.startsWith(u'@') || family.startsWith(u"AoWave ") || QFontDatabase::isPrivateFamily(family);
     });
     m_fontFamilies.insert(language, families);

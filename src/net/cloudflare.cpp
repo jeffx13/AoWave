@@ -600,7 +600,7 @@ QString jsLiteral(const QJsonValue &value) {
         .mid(1).chopped(1);
 }
 
-// JSON endpoints get a bare 403; clear on an ordinary page
+// JSON endpoints get a bare 403, so clear on an ordinary page
 QUrl originRoot(const QUrl &url) {
     QUrl root;
     root.setScheme(url.scheme());
@@ -764,7 +764,6 @@ public:
 
     void closeAll() { m_sessions.clear(); }
 
-    // a session a request is using stays open
     void close(const QStringList &owners) {
         for (auto it = m_sessions.begin(); it != m_sessions.end();) {
             QReadWriteLock *lane = laneFor(it.key());
@@ -1064,7 +1063,6 @@ private:
                          : g_lastHumanCheck == HumanCheck::TimedOut
                              ? QObject::tr("%1 asked to confirm you are human, and the check was not finished in time. "
                                            "Try again.").arg(url.host())
-                         // a block page is no challenge, so there is nothing to solve
                          : g_lastWasRefusal
                              ? QObject::tr("%1 blocks this network. Try another connection.").arg(url.host())
                          : blocked

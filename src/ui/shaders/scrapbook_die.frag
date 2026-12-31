@@ -1,6 +1,5 @@
 #version 440
 
-// a finished show's own sticker: its cover, filling the window of a scalloped card, under a varnish
 layout(location = 0) in vec2 qt_TexCoord0;
 layout(location = 0) out vec4 fragColor;
 // in die, alpha is the outline and red where the cover goes

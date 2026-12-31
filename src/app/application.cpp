@@ -63,7 +63,6 @@ void MainWindow::letPopupsClose(QQuickWindow *window) {
 
 void MainWindow::setPage(int page) {
     m_page = Page(page);
-    // once a page rests, not in the midst of leafing
     QTimer::singleShot(4000, this, [this, turn = ++m_turns] { if (turn == m_turns) Platform::returnFreedMemory(); });
 }
 void MainWindow::keepTabIn(QQuickItem *item) { QQuickItemPrivate::get(item)->isTabFence = true; }
@@ -144,7 +143,6 @@ private:
             if (goes) to = goal;
             return goes;
         }
-        // a spring that never swings over, shown in the screen's own pixels
         bool step(double passed, double haste, double grain, double first, double last) {
             to = qBound(first, to, qMax(first, last));
             const double off = at - to, pull = (speed + haste * off) * passed, left = std::exp(-haste * passed);
@@ -202,7 +200,6 @@ Application::Application(const QString &launchPath)
     REGISTER_QML_SINGLETON(MainWindow, &MainWindow::instance());
     REGISTER_QML_SINGLETON(Settings, &Settings::instance());
     MainWindow::instance().installPointerFilter();
-    // a click in a test opens nothing on the desktop
     if (Platform::quiet())
         for (const char *scheme : {"http", "https", "file"}) QDesktopServices::setUrlHandler(QLatin1String(scheme), this, "keepIn");
 
@@ -212,7 +209,6 @@ Application::Application(const QString &launchPath)
     DanmakuAss::pruneCache(Settings::tempDir() + QStringLiteral("/danmaku/kept"));
     DanmakuAss::pruneCache(Settings::tempDir() + QStringLiteral("/subtitles"), 0);
     DanmakuAss::pruneCache(Settings::tempDir() + QStringLiteral("/downloadsubs"));
-    // left by a quit while a video's own subtitles were still read
     const QDir temp(Settings::tempDir());
     for (const QString &left : temp.entryList({QStringLiteral("tracks*")}, QDir::Dirs)) QDir(temp.filePath(left)).removeRecursively();
     m_libraryProxyModel.setSourceModel(&m_library);
@@ -231,7 +227,7 @@ Application::Application(const QString &launchPath)
     m_trackers.setTrackers({ new Trakt, new AniList, new Mal, new Kitsu, new Simkl, new Bangumi });
     Log::mark("app-trackers");
     connect(&m_library, &Library::newEpisodesFound, this, &Application::announceNewEpisodes);
-    // sound ends with the window; the player itself shuts down after the saves, which still read it
+    // sound ends with the window, and the player shuts down only after the saves read it
     connect(qApp, &QCoreApplication::aboutToQuit, this, [this] {
         m_watchedFiles.removeIf([this](const QString &path) { return m_playlist.uses(path); });
         if (const QString path = m_playlist.watchedFile();
@@ -304,9 +300,7 @@ Application::Application(const QString &launchPath)
     connect(&m_links, &TrackerLinks::pushFinished, this,
             [this](const QString &tracker, const QString &showLink, bool ok, const QString &error, const QVariantMap &entry, bool automatic) {
                 if (ok) return;
-                // nobody asked for an automatic one just now, so only the bell hears of it
                 if (automatic) m_library.notifyTrackerFailure(tracker, showLink, entry.value("through").toInt(), error);
-                // the tracker tab says it beside the entry
                 else if (MainWindow::instance().page() != MainWindow::Details || m_links.inView() != showLink)
                     MainWindow::instance().reportWarning(error, tracker);
             });
@@ -403,11 +397,9 @@ Application::Application(const QString &launchPath)
 
     // ends a failed or cancelled check; after a good load showChanged, queued first, has used it
     connect(&m_show, &CurrentShow::isLoadingChanged, this, [this] { if (!m_show.isLoading()) m_checkedLink.clear(); });
-    // Continue and the watched counts read the threshold when worked out
     connect(&Settings::instance(), &Settings::watchedPercentChanged, &m_show, &CurrentShow::onPlaybackIndexChanged);
     connect(&m_show, &CurrentShow::notLoaded, this, [this](const QString &link, const QString &message) {
         if (!m_playlist.isAwaiting(link)) return;
-        // away from the site, the file downloaded for it plays, and Next goes on to the next one there
         if (const QString file = downloadToResume(link, m_resumeFromStart); !file.isEmpty()) {
             m_playlist.dropAwaited();
             m_playlist.openUrl(QUrl::fromLocalFile(file), true);
@@ -416,7 +408,6 @@ Application::Application(const QString &launchPath)
         m_playlist.giveUp(message, tr("Could not load show"), [this, link, fromStart = m_resumeFromStart] { resumeFromHistory(link, fromStart); });
     });
     connect(&m_show, &CurrentShow::showChanged, this, [this]() {
-        // one still loading holds only what the library or a site's list knew
         if (!m_show.isLoaded()) return;
         const ShowData &show = m_show.show();
         m_library.updateShowCover(show.link, show.coverUrl);
@@ -434,7 +425,6 @@ Application::Application(const QString &launchPath)
         if (playlist) m_library.raiseEpisodeCount(show.link, playlist->episodeCount(), playlist.data());
         if (m_playlist.isAwaiting(show.link)) {
             continueWatching(m_resumeFromStart);
-            // one with no episodes yet has its page to say so
             if (m_playlist.isAwaiting(show.link)) {
                 m_playlist.dropAwaited();
                 MainWindow::instance().navigateTo(MainWindow::Details);
@@ -539,9 +529,7 @@ bool Application::emptyAt(QQuickItem *item, double x, double y) const {
         if (one->clip() && !inside) return false;
         for (QQuickItem *child : one->childItems())
             if (taken(child)) return true;
-        // one nearly as wide as the item is a backdrop unless it shows a hand
         const auto pointing = [](const QObject *what) { return what->property("cursorShape").toInt() == Qt::PointingHandCursor; };
-        // child items were asked already, so only the handlers among the children speak for it
         const auto pointed = [&](const QObject *child) { return !child->inherits("QQuickItem") && pointing(child); };
         if (!inside || one->inherits("QQuickFlickable")
             || (one->width() > item->width() * 0.9 && !pointing(one) && std::ranges::none_of(one->children(), pointed))) return false;
@@ -875,7 +863,6 @@ void Application::announceNewEpisodes(const QVariantList &shows) {
                                    : names.join(QStringLiteral(", "));
     }
     MainWindow::instance().reportInfo(message, title);
-    // the toast and the bell are enough while the window is in use
     if (m_covered || !Settings::instance().episodeNotifications() || qGuiApp->applicationState() == Qt::ApplicationActive) return;
     Platform::notify(title, message, [this] {
         MainWindow::instance().navigateTo(MainWindow::Library);
@@ -950,7 +937,6 @@ void Application::attachWindow(QWindow *window) {
         connect(player, &MpvPlayer::mpvStateChanged, &m_discordPresence, tellDiscord);
         connect(this, &Application::coveredChanged, &m_discordPresence, tellDiscord);
         tellDiscord();
-        // a pause or a stop sends the place; while it plays, the periodic sync does
         connect(player, &MpvPlayer::mpvStateChanged, &m_mangayomi, [this, player] {
             if (player->state() == MpvPlayer::Stopped || (player->state() == MpvPlayer::Paused && !player->buffering()))
                 m_mangayomi.requestSync();
@@ -1006,7 +992,6 @@ void Application::updateJumpList() {
     Platform::setJumpList(tasks, tr("Recently watched"), items);
 }
 
-// the site's filters for the mode and the app's own share; a key no group has (uploader) passes
 static std::pair<QVariantMap, LocalFilter> splitFilters(const QVariantMap &filters, const QVariantList &groups,
                                                         const QString &mode) {
     const auto applies = [&mode](const QVariant &to) {
@@ -1022,13 +1007,11 @@ static std::pair<QVariantMap, LocalFilter> splitFilters(const QVariantMap &filte
         });
         const QVariantMap group = found == groups.cend() ? QVariantMap() : found->toMap();
         if (group.contains(QStringLiteral("sorts")) && !applies(group.value(QStringLiteral("sorts")))) continue;
-        // a group for another group's choice counts only while that choice is picked
         const QVariantMap when = group.value(QStringLiteral("when")).toMap();
         if (std::any_of(when.keyBegin(), when.keyEnd(), [&](const QString &key) {
                 return filters.value(key).toString() != when.value(key).toString();
             }))
             continue;
-        // the site never sees a filter the app applies, so a change to one keeps the pages read
         if (!applies(group.value(QStringLiteral("local")))) {
             set.insert(it.key(), value);
             continue;
@@ -1121,7 +1104,6 @@ ShowData::WatchState Application::relink(const QString &asked, const QString &li
 
 void Application::reloadShow() {
     if (m_show.show().link.isEmpty() || !m_show.show().provider) return;
-    // a failed load has nothing to reload, so it is tried again
     if (!m_show.failure().isEmpty()) return m_show.retry();
     const int count = m_show.episodeCount();
     if (!m_show.reload(watchOf(m_show.link()))) return;
@@ -1168,13 +1150,11 @@ void Application::resumeFromHistory(const QString &link, bool fromStart) {
         return;
     }
     if (entry.provider.isEmpty()) {
-        // no provider means a folder, or a pasted link whose list lasts only while the app runs
         if (!QDir::isAbsolutePath(link)) {
             MainWindow::instance().reportInfo(tr("Pasted links are not kept. Paste the link again."));
             return;
         }
         m_playlist.openUrl(QUrl::fromLocalFile(link), !fromStart);
-        // a folder holding only season folders has its first episode a level or more down
         for (auto list = fromStart ? m_playlist.find(link) : nullptr; list && !list->isEmpty(); list = list->at(0)) {
             int row = 0;
             while (row < list->count() && list->at(row)->isList()) ++row;
@@ -1192,12 +1172,10 @@ void Application::resumeFromHistory(const QString &link, bool fromStart) {
     openEntry(entry, true, fromStart);
 }
 
-// of the very episode Resume would play, as one further on would skip some
 QString Application::downloadToResume(const QString &link, bool fromStart) const {
     const LibraryEntry entry = m_library.savedEntry(link);
     const bool onward = !fromStart && entry.lastWatchedIndex >= 0 && entry.progress >= Settings::instance().watchedFraction();
     const int row = fromStart ? 0 : qMax(entry.lastWatchedIndex, 0) + (onward ? 1 : 0);
-    // extras may lie between the two, which only the site's list would tell
     const double number = fromStart ? 1 : onward && entry.placeNumber > 0 ? entry.placeNumber + 1 : -1;
     const auto numbered = [&](const DownloadQueue::Kept &kept) {
         return kept.episodeIndex > row && number > 0 && qFuzzyCompare(double(kept.episodeNumber), number)
@@ -1284,7 +1262,6 @@ ShowData Application::cardShow(const QString &link, const QString &providerName,
 }
 
 void Application::queueCard(const QString &link, const QString &providerName, const QString &title, const QString &cover, bool play) {
-    // a folder or a file; a pasted link leads nowhere by itself
     if (providerName.isEmpty()) {
         if (QDir::isAbsolutePath(link)) m_playlist.openDropped({QUrl::fromLocalFile(link)}, play);
         else MainWindow::instance().reportInfo(tr("Pasted links are not kept. Paste the link again."));
@@ -1317,7 +1294,6 @@ void Application::migrateShow(const QString &oldLink, int resultIndex, int resum
     Provider *provider = newShow.provider;
     const bool keepProgress = oldEntry.placeNumber >= 0 ? int(oldEntry.placeNumber) == resumeEpisode
                                                         : oldEntry.lastWatchedIndex + 1 == resumeEpisode;
-    // the air date or part tells the place apart from its issue's other parts
     qint64 placeAired = 0;
     QString placeName;
     auto oldList = m_playlist.find(oldLink);
@@ -1392,7 +1368,6 @@ void Application::migrateShow(const QString &oldLink, int resultIndex, int resum
                 watch.playlist = migrated;
                 m_show.setShow(newShow, watch, MainWindow::instance().page() == MainWindow::Page::Details);
             } else if (newLink != oldLink && migrated) {
-                // a queued copy's marks need its list to name their episodes, as Details gives it
                 m_library.restoreEpisodeProgress(migrated);
             }
             MainWindow::instance().reportDone(tr("Migrated to %1.").arg(provName));
@@ -1406,7 +1381,6 @@ void Application::playFromEpisodeList(int index, bool append) {
     if (!playlist->isValidIndex(index)) return;
 
     if (append) {
-        // what plays goes on with its own next episode
         if (m_playlist.isPlaying(playlist->link)) return;
         const auto episode = playlist->at(index);
         const bool already = m_playlist.find(playlist->link) && playlist->queued == episode;
@@ -1429,7 +1403,6 @@ QString Application::episodeUrl(int index) const {
     return episode && m_show.provider() ? m_show.provider()->episodeUrl(*episode) : QString();
 }
 
-// a season with a page of its own says in its title which one it is
 static Tracker::Place placeIn(const QString &title, const PlaylistItem::Count &count, const PlaylistItem &item) {
     const int named = count.starts.isEmpty() ? TrackerList::seasonIn(title) : 0;
     return {count.of(item), named > 0 ? named : item.season, int(item.lastNumber())};
@@ -1471,7 +1444,6 @@ QVariantMap Application::markRows(const QSharedPointer<PlaylistItem> &list, int 
     return was;
 }
 
-// list is the show's own where it is open
 QVariantMap Application::markCounted(const Playlist::Counted &counted, const QSharedPointer<PlaylistItem> &list, bool watched, bool ofShow) {
     QVariantMap was;
     if (list && list->provider()) {
@@ -1492,7 +1464,6 @@ QVariantMap Application::markCounted(const Playlist::Counted &counted, const QSh
     return was;
 }
 
-// named, as the key may have hit another episode than the one meant
 static QString markedAs(float number, bool watched) {
     return (watched ? Application::tr("Marked episode %1 as watched.") : Application::tr("Marked episode %1 as unwatched.")).arg(number);
 }
@@ -1518,7 +1489,6 @@ void Application::toggleWatched(const QModelIndex &index) {
     const Playlist::Counted counted = m_playlist.countedAs(item);
     const auto plays = m_playlist.episodeAt({});
     const bool ofShow = own->provider() || counted.link != own->link;
-    // a folder's list, so that its marks find it
     if (own->isLocalDir()) m_library.restoreEpisodeProgress(own);
     const double fileMark = item->mark();
     QVariantMap was = markCounted(counted, own->provider() ? own : m_library.openList(counted.link), watched, ofShow);
@@ -1570,7 +1540,6 @@ TrackerLinks::Show Application::trackedShow(const QString &link) const {
     return show;
 }
 
-// only the open list can say so
 bool Application::isUnmarked(const QString &link, int through) const {
     const auto list = m_library.openList(link);
     if (!list) return false;
@@ -1589,7 +1558,6 @@ void Application::pushWatched(const QString &showLink, int number, const QString
         return true;
     };
     if (push(m_library.openList(showLink))) return;
-    // a later season's number says nothing without the ones before it
     if (m_library.downloadedSeason(showLink, episodeLink) < 2) m_links.push(showLink, {number, 0, number});
     else withLists({showLink}, [=, this](const QList<ShowData> &shows) {
         if (!shows.isEmpty() && push(shows.first().playlist())) return;

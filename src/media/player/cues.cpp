@@ -11,7 +11,6 @@
 
 namespace {
 
-// each language's commonest characters, which wrongly decoded text hardly ever holds
 constexpr QStringView kCommonChinese =
     u"的一是不了在人有我他这个们中来上大为和国地到以说时要就出会可也你对生能而子那得于着下自之年过发后作里用道行所然家种事成方"
     u"多经么去法学如都同现当没动面起看定天分还进好小部其些主样理心她本前开但因只从想实日吗吧呢啊它什知真很快走给问谁让话听见爱别"
@@ -30,7 +29,7 @@ QString decoded(const QByteArray &bytes, const char *charset) {
     return decoder.isValid() ? QString(decoder(bytes)) : QString();
 }
 
-// how much a text looks like Chinese, Japanese or Korean speech, from 0 to 1
+// from 0 to 1
 double sense(const QString &text) {
     int counted = 0, common = 0, bad = 0;
     for (const QChar c : text) {
@@ -75,7 +74,7 @@ double seconds(QStringView hours, QStringView minutes, QStringView secs, QString
     return hours.toInt() * 3600.0 + minutes.toInt() * 60.0 + secs.toInt() + part;
 }
 
-// the end of the tag here, -1 if none, as speech can stand between brackets too
+// -1 if none, as speech can stand between brackets too
 qsizetype tagEnd(QStringView text, qsizetype from) {
     static const QRegularExpression tag(QStringLiteral(
         R"(<(?:/[a-z]\w*|[a-z]\w*\s[^<>]*=[^<>]*|(?:v|lang)(?:\.\S*)?\s[^<>]*|\d+:[\d:.]+)"
@@ -133,7 +132,7 @@ void takeText(QStringView raw, bool styled, Cue &cue) {
             else if (tag == u"/i" || tag == u"/I" || tag == u"/em") italic(false);
             else if (tag.startsWith(u"br", Qt::CaseInsensitive)) newLine();
             i = closed;
-            // how the word before is read, which would run into it
+            // rt is the reading of the word before, which would run into it
             if (tag == u"rt" || tag.startsWith(u"rt.")) {
                 const qsizetype over = raw.indexOf(QLatin1String("</"), closed);
                 i = (over < 0 ? raw.size() : over) - 1;

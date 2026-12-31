@@ -44,13 +44,10 @@ Item {
 
     property var selection: []
     property string anchorLink: ""
-    // the Select button turns this on with nothing picked yet; a plain click then picks
     property bool selecting: false
-    // the arrow at the foot has a strip of its own beside the cards
     readonly property real side: Math.max(Ui.pageMargin, scrollNav.width + Ui.sp(16))
     readonly property bool badPattern: App.libraryModel.useRegex && !App.libraryModel.isValidPattern(App.libraryModel.titleFilter)
 
-    // where each list was left, for the visit
     property var places: ({})
 
     function turnList(change) {
@@ -63,10 +60,8 @@ Item {
             const head = banner.height - banner.kept + banner.trail
             const kept = places[App.library.libraryType] ?? Math.min(at, head)
             const settle = () => {
-                // releases what a filter of the other list held scrolled away
                 banner.held = 0
                 grid.forceLayout()
-                // while the tabs are in sight they stand still
                 grid.contentY = grid.originY + (at < head && kept < head ? at : kept)
                 grid.returnToBounds()
             }
@@ -124,7 +119,6 @@ Item {
         selecting = links.length > 0
     }
 
-    // a move takes shows out of the list in view, so it offers Undo
     function offerMoveUndo(rows, type) {
         if (rows.length === 0) return
         const list = Ui.libraryTypeNames[type]
@@ -171,7 +165,6 @@ Item {
         grid.contentY = grid.originY + scrolled
     }
 
-    // shows with new episodes, re-read on showing as they mostly arrive on another page
     property var fresh: App.library.freshShows()
     onVisibleChanged: {
         if (!visible) return
@@ -179,7 +172,6 @@ Item {
         looked()
     }
     Component.onCompleted: if (visible) looked()
-    // what is new in the list on screen has been seen with it
     function looked() {
         if (Ui.newEpisodeLinks.length === 0 || App.library.searchAllLists) return
         const types = Ui.newEpisodeLinks.map(link => App.library.libraryTypeOf(link))
@@ -347,7 +339,6 @@ Item {
             lead: Ui.sp(Theme.look.pageTop.listsLeft)
             y: banner.height + shelf.reach - banner.away - shelf.y
             width: parent.width
-            // counted anew as the list on screen changes; a search looks through all of them
             parts: {
                 void App.library.displayedCount
                 const fresh = Ui.newEpisodeLinks.map(link => App.library.libraryTypeOf(link))
@@ -492,7 +483,6 @@ Item {
                                     Tip { visible: postersHover.hovered; text: qsTr("Rows have one size") }
                                 }
                                 Part { text: qsTr("Type") }
-                                // a search looks through everything there is
                                 Choices {
                                     enabled: !App.library.searchAllLists
                                     names: Ui.showTypeNames
@@ -647,7 +637,6 @@ Item {
                                                     font.pixelSize: Ui.tp(Theme.bodySize)
                                                 }
                                                 Text {
-                                                    // an episode number guessed from a count of rows is not shown
                                                     visible: !scheduleEntry.modelData.guess && scheduleEntry.modelData.episode > 0
                                                     text: qsTr("E%1").arg(scheduleEntry.modelData.episode)
                                                     color: Theme.textMuted
@@ -712,7 +701,6 @@ Item {
         pulled: viewCard.up
         focusPolicy: Qt.NoFocus
 
-        // at is the card when a key opened the menu
         signal contextMenuRequested(string link, int libraryType, string title, string provider, Item at)
         signal menuKeyPressed(int row)
         rows: App.settings.libraryRows
@@ -720,7 +708,6 @@ Item {
         x: Ui.pageMargin
         width: libraryPage.width - Ui.pageMargin - libraryPage.side + gap
         height: libraryPage.height
-        // room for the painted top and tools, and for a card's hover lift below them
         header: Item { width: 1; height: banner.room + Ui.sp(14) + toolRow.height + Ui.sp(14) }
         footer: Item { width: 1; height: Math.max(Ui.sp(20), selectionBar.room) }
 
@@ -842,7 +829,6 @@ Item {
                     property int visualIndex: dropCell.visualIndex
                     readonly property string showLink: dropCell.link
                     property int dragStartVisualIndex: -1
-                    // the grid moved while dragging, so a drop on no card puts the card back
                     function putBack() {
                         if (dragStartVisualIndex >= 0 && dropCell.visualIndex !== dragStartVisualIndex) {
                             stir.restart();
@@ -904,7 +890,6 @@ Item {
                                         : total === 1 ? qsTr("1 episode") : qsTr("%1 episodes").arg(total),
                                         dropCell.provider].filter(part => part).join(" · ")
                             }
-                            // one width with a count or without, so that the lines of a column end together
                             Item {
                                 implicitWidth: Math.max(Ui.sp(44), left.width)
                                 implicitHeight: Ui.sp(24)
@@ -926,7 +911,6 @@ Item {
                     Binding { target: dragBox.hand; property: "drag.target"; value: dragBox.movable ? dragBox : null; when: dragBox.hand !== null }
                     Connections {
                         target: dragBox.hand
-                        // a drag that cannot reorder says how to, once per press
                         property point pressedAt
                         property bool hinted: false
                         function onPressed(mouse) {
@@ -974,7 +958,6 @@ Item {
         y: toolRow.y + toolRow.height + Ui.sp(14)
         width: libraryPage.width
         height: libraryPage.height - y
-        // the loading veil is see-through
         visible: libraryGridView.count === 0 && !App.show.isLoading && !App.playlist.isLoading
         readonly property bool filtered: App.library.displayedCount > 0 || App.library.searchAllLists
         readonly property string words: App.libraryModel.useRegex ? "" : App.libraryModel.titleFilter.trim()
@@ -1094,7 +1077,6 @@ Item {
             modal: true
             // a sync can reload the list while the menu is open, so its actions find the show by link
             property string link: ""
-            // all that are picked, when it was opened on one of them
             property var links: []
             readonly property bool many: links.length > 1
             function act(what) {

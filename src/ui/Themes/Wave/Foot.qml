@@ -2,7 +2,6 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import App
 
-// the water at a button's foot, there only while it stands
 Loader {
     id: foot
     property bool wet: false

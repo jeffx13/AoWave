@@ -6,7 +6,7 @@ Skin {
     id: look
     required property Waiting control
     readonly property bool moves: control.visible && control.loading && !Theme.reduceMotion
-    // where it stands when it does not run: whole and in the middle
+    // at 0.42 it stands whole and in the middle
     property real run: 0.42
     onMovesChanged: if (!moves) run = 0.42
     NumberAnimation on run { running: look.moves; from: 0; to: 1; duration: 4400; loops: Animation.Infinite } // uilint: ok a wait

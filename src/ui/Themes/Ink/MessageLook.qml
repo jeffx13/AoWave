@@ -6,7 +6,6 @@ import App
 Skin {
     id: look
     required property var control
-    // how much of the paper is out; it overshoots a little
     property real out: 1
     told: Math.max(0, Math.min(1, (out - 0.6) / 0.3))
     SequentialAnimation {

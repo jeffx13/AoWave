@@ -5,7 +5,6 @@
 #include <QQuickAttachedPropertyPropagator>
 #include <qqmlintegration.h>
 
-// something without a look of its own that belongs to the item it is written in
 class Belonging : public QObject {
     Q_OBJECT
     QML_ELEMENT
@@ -22,7 +21,6 @@ private:
     QPointer<QQuickItem> m_owner;
 };
 
-// what an item lies on, handed down to all that lies on it, and its pointer's shape
 class Place : public QQuickAttachedPropertyPropagator {
     Q_OBJECT
     QML_ELEMENT

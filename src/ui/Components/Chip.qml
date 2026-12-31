@@ -9,22 +9,16 @@ Item {
     property color tint: "transparent"
     property bool filled: false
     property bool checked: false
-    // the popup it opens is open
     property bool held: false
-    // a chip that toggles, so a screen reader says whether it is on
     property bool checkable: false
     property bool interactive: false
     property bool compact: false
-    // a key of the keyboard
     property alias cap: back.cap
     property alias filed: back.filed
     property alias use: back.use
-    // words sit left and what trails them right when wider than the words
     property bool spread: false
-    // made narrower than its words
     readonly property alias cut: chipLabel.truncated
     readonly property real glyph: Math.round(chipLabel.font.pixelSize * 0.95)
-    // what it takes beside the words, then with the margins too
     readonly property real beside: back.lead + (iconName !== "" ? glyph + content.spacing : 0)
                                    + (trailing !== "" ? Ui.sp(15) + content.spacing : 0) + (removable ? glyph + content.spacing : 0)
     readonly property real around: beside + Ui.sp(badge ? 12 : compact ? 14 : cap ? 16 : 22)
@@ -70,7 +64,6 @@ Item {
         }
     }
 
-    // one that only says something leaves the pointer to what it lies on
     HoverHandler { id: hover; cursorShape: chip.interactive ? Qt.PointingHandCursor : undefined }
     // a tap on the × reaches both handlers
     TapHandler { enabled: chip.interactive && !(tail.end?.pointed ?? false); onTapped: chip.clicked() }
@@ -92,7 +85,6 @@ Item {
         Text {
             id: chipLabel
             anchors.verticalCenter: parent.verticalCenter
-            // a narrow chip gives up its margins before any of its words
             width: chip.spread ? Math.max(0, chip.width - chip.around) : Math.min(implicitWidth, Math.max(0, chip.width - chip.beside - Ui.sp(8)))
             elide: Text.ElideRight
             color: chip.ink

@@ -12,7 +12,6 @@ Skin {
     readonly property string scene: control.scene
     inset: scene === "library" ? Ui.sp(96) : 0
     foot: scene === "player" ? height * 0.4 : Ui.sp(scene === "found" ? 26 : 20)
-    // where the words end, on the painting
     readonly property real low: foot + control.implicitHeight + Ui.sp(6) - land.y
 
     Loader {

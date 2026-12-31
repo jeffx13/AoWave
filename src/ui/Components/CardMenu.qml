@@ -2,7 +2,6 @@ import QtQuick
 import QtQuick.Controls
 import App
 
-// of a show on a site's list, be it in the library or not
 AppMenu {
     id: menu
     modal: true

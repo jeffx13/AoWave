@@ -6,7 +6,6 @@ ColumnLayout {
     id: summary
 
     required property var account
-    // a Sign out waits behind Undo, and the card shows it signed out meanwhile
     property bool leaving: false
     signal signOutAsked()
     readonly property bool signedIn: account.signedIn && !leaving

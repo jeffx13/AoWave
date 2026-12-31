@@ -2,7 +2,6 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import App
 
-// the Nines of Winter chart, one of its 81 petals painted a day from the winter solstice
 Item {
     id: plum
     readonly property bool counting: World.coldDay > 0
@@ -11,7 +10,7 @@ Item {
     readonly property real px: width / 1500
     height: width * 605 / 1500
 
-    // the nine flowers in the painting's pixels, from the trunk out to the tips
+    // in the painting's pixels, from the trunk out to the tips
     readonly property var nine: [[1180, 290], [1070, 470], [925, 345], [935, 190], [790, 75], [605, 175], [430, 300], [235, 255], [90, 190]]
     readonly property var places: [[1405, 358], [657, 268], [178, 332], [520, 316], [996, 231], [782, 218], [1051, 478], [1133, 399], [1413, 437], [1060, 153], [1333, 372], [1135, 210], [737, 106], [896, 257], [359, 309], [1241, 210], [1001, 547], [1225, 437], [440, 313], [981, 120], [641, 119], [200, 278], [602, 332], [915, 90], [177, 217], [1204, 495], [1127, 323], [184, 138], [1018, 299], [285, 310], [1262, 347], [596, 174], [55, 220], [1319, 264], [1108, 539], [546, 393], [1174, 279], [136, 263], [543, 487], [849, 28], [828, 97], [839, 238], [1123, 125], [573, 546], [1061, 340], [1183, 162], [1093, 259], [963, 468], [1476, 439], [925, 342], [689, 161], [1027, 82], [1189, 557], [1074, 423], [710, 231], [535, 178], [643, 208], [588, 232], [935, 552], [917, 183], [234, 203], [107, 85], [505, 258], [1369, 308], [791, 27], [286, 244], [954, 274], [977, 408], [978, 44], [691, 492], [1273, 404], [1059, 211], [866, 366], [1204, 334], [620, 581]].filter(p => p[1] > 120 && p[0] < 1300)
 
@@ -45,7 +44,6 @@ Item {
         width: 1
         height: 1
         rotation: turn
-        // filled with paper until painted, so that the branch does not show through
         Tinted {
             x: -width / 2; y: -height / 2
             width: one.wide * 0.98

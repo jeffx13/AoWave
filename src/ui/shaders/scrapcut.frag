@@ -1,6 +1,5 @@
 #version 440
 
-// a piece of paper with up to six corners and the two shadows it throws: one close to it, one wide
 layout(location = 0) in vec2 qt_TexCoord0;
 layout(location = 0) out vec4 fragColor;
 layout(std140, binding = 0) uniform buf {

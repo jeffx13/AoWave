@@ -32,7 +32,6 @@ bool isPicture(const QString &codec) {
 bool isStyled(const QString &codec) { return codec == QLatin1String("ass") || codec == QLatin1String("ssa"); }
 bool isStyledFile(const QUrl &url) { return isStyled(QFileInfo(url.path()).suffix().toLower()); }
 
-// the text codecs ffmpeg turns into a file Cues reads
 bool isText(const QString &codec) {
     static const QSet<QString> texts{"ass", "ssa", "subrip", "srt", "webvtt", "mov_text", "text"};
     return texts.contains(codec);
@@ -70,7 +69,7 @@ QString pathOf(const QUrl &url) { return url.isLocalFile() ? QDir::cleanPath(url
 
 double rounded(double seconds) { return std::round(seconds * 10) / 10; }
 
-// a file of signs at another speed, which mpv has no setting for beside danmaku
+// mpv has no speed setting for a signs file beside danmaku, so the file is rewritten
 QString stretched(const QString &path, double rate) {
     if (rate == 1) return path;
     const QString to = path + QString::asprintf(".%.4f.ass", rate);
@@ -304,7 +303,6 @@ QString Subtitles::ownLanguage() const {
 
 QString Subtitles::showLanguage() const { return m_hints.spoken.isEmpty() ? m_audioLanguage : m_hints.spoken; }
 
-// true for signs, songs or commentary, which are not what is said
 bool Subtitles::partial(const Subtitle &row) {
     static const QRegularExpression part(QStringLiteral(R"(\b(forced|signs?|songs?|karaoke|commentary)\b)"), QRegularExpression::CaseInsensitiveOption);
     // an added one's title is its file name, which can hold the show's own title words
@@ -316,7 +314,6 @@ QList<Subtitles::Wish> Subtitles::wishes(bool saved) const {
     const QString own = ownLanguage(), spoken = showLanguage();
     QString added = settings.secondSubtitleLanguage();
     if (added == QLatin1String("show")) added = spoken;
-    // a pick a search found counts only while its language is still one searched for
     const auto still = [&](const TrackPrefs::Pick &pick) {
         const bool wanted = !pick.found || pick.lang.isEmpty() || TrackLanguage::same(pick.lang, own) || TrackLanguage::same(pick.lang, added)
                             || SubDl::asked(settings.subdlLanguages(), pick.lang);
@@ -340,7 +337,6 @@ QList<Subtitles::Wish> Subtitles::wishes(bool saved) const {
     }
     QList<Wish> lines = !pair ? QList{mine} : TrackLanguage::same(own, spoken) ? QList{mine, other} : QList{other, mine};
     if (second.isSet()) {
-        // what was above it was a file of the user's, which stays with its episode
         const Wish below = picked(second, m_pickedRow[1]);
         lines.removeIf([&](const Wish &line) { return TrackLanguage::same(line.lang, below.lang); });
         return lines.isEmpty() ? QList{below} : QList{lines.first(), below};
@@ -359,7 +355,6 @@ int Subtitles::match(const Wish &wish, qint64 taken) const {
         const bool titled = !pick.title.isEmpty() && row.title == pick.title;
         const bool placed = pick.title.isEmpty() && i == pick.index;
         const bool spoken = TrackLanguage::same(row.lang, wish.lang) || (wish.forced && wish.lang.isEmpty());
-        // a language says more than a title or a place in the list
         if (!spoken && !(titled && (row.lang.isEmpty() || wish.lang.isEmpty())) && !(placed && wish.lang.isEmpty())) {
             // it can be the other half of a file with two languages, which shows once that is read
             const bool unknown = row.state == Subtitle::Unread || row.state == Subtitle::Reading;
@@ -401,11 +396,9 @@ void Subtitles::choose() {
             const auto here = std::find_if(open.cbegin(), open.cend(), [&](const Wish &wish) { return wish.lang == lines[i].lang; });
             const Wish wish = open.takeAt(here == open.cend() ? 0 : here - open.cbegin());
             const int row = match(wish, ids[1 - i]);
-            // signs alone are no line of a pair
             if (row >= 0 && (lines.size() == 1 || wish.pick.isSet() || !partial(m_rows[row]))) ids[i] = m_rows[row].id;
         }
     };
-    // the other Chinese script is better than none
     const auto written = [this](QList<Wish> lines) {
         const auto has = [this](const QString &lang) {
             return std::any_of(m_rows.cbegin(), m_rows.cend(), [&](const Subtitle &row) {
@@ -426,16 +419,13 @@ void Subtitles::choose() {
             const Subtitle *row = keptRow(kept);
             if (!row || row->id == ids[0]) continue;
             const auto line = std::find_if(lines.cbegin(), lines.cend(), [&](const Wish &wish) { return TrackLanguage::same(row->lang, wish.lang); });
-            // one found by itself is for the languages the show has on
             if (line == lines.cend() && row->origin == Subtitle::Found && !row->lang.isEmpty()) continue;
-            // in the show's order, which does not tell two of one language apart
             const bool there = kept.slot > 0 && kept.slot <= lines.size() && TrackLanguage::same(row->lang, lines[kept.slot - 1].lang);
             const qsizetype place = line == lines.cend() || alike || there ? qMax(0, kept.slot - 1) : line - lines.cbegin();
             if (ids[size_t(place)] == 0) ids[size_t(place)] = row->id;
         }
     }
     fill(lines);
-    // an episode without the show's languages starts as any other video does
     if (ids[0] == 0 && ids[1] == 0 && m_saved.first.isSet()) fill(written(wishes(false)));
     if (ids[0] == 0 && ids[1] == 0 && !lines.isEmpty() && Settings::instance().subtitleMode() != 2)
         for (const Subtitle &row : std::as_const(m_rows))
@@ -449,7 +439,6 @@ void Subtitles::choose() {
     lookForMissing();
 }
 
-// the show's own language above the other, else as the file has them
 std::array<qint64, 2> Subtitles::halves(const Subtitle &row) const {
     const Subtitle *other = find(row.half);
     const Subtitle *upper = indexOf(row.id) < indexOf(other->id) ? &row : other;
@@ -480,7 +469,6 @@ void Subtitles::show(const std::array<qint64, 2> &ids) {
 }
 
 void Subtitles::apply(std::array<qint64, 2> ids) {
-    // one that failed is read again once it is asked for
     for (const qint64 id : ids)
         if (Subtitle *row = find(id); row && slotOf(id) == 0 && row->state == Subtitle::Failed) row->state = Subtitle::Unread;
     if (ids[0] == 0) ids = {ids[1], 0};
@@ -515,7 +503,6 @@ void Subtitles::pick(qint64 id, int slot) {
     if (has != 0 && (slot == 0 || slot == has)) {
         ids[has - 1] = 0;
     } else {
-        // another of the second line's language takes its place, not the first's
         const bool below = slot == 0 && two() && TrackLanguage::same(at(1)->lang, find(id)->lang) && !TrackLanguage::same(at(0)->lang, find(id)->lang);
         const int to = slot == 2 || below ? 1 : 0;
         if (has != 0) ids[has - 1] = ids[to];
@@ -552,7 +539,6 @@ void Subtitles::clear() {
 void Subtitles::toggle() {
     if (any()) { setVisible(!m_visible); return; }
     if (!m_loaded || m_rows.isEmpty()) return;
-    // nothing is picked, so this asks for what the languages give, or for any
     m_saved.first = m_saved.second = {};
     m_pickedRow = {};
     choose();
@@ -592,7 +578,6 @@ void Subtitles::setDelay(int slot, double seconds) {
     const double by = seconds - row->delay;
     row->delay = seconds;
     if (Subtitle *other = find(m_on[1]); slot == 1 && m_linked && other) other->delay = rounded(other->delay + by);
-    // both are now as the user wants them; of two in one language the first speaks for it
     for (const qint64 id : {m_on[1], m_on[0]}) {
         Subtitle *on = find(id);
         if (!on) continue;
@@ -614,7 +599,6 @@ qint64 Subtitles::open(const QUrl &url, const QString &title, const QString &lan
         if (id == 0 && row.url == url && row.added()) id = row.id;
     const int on = slotOf(url);
     if (id != 0 && find(id)->half != 0 && on != 0) {
-        // both languages of a file answer to the one row it was found in
         std::array<qint64, 2> ids = m_on;
         if (slot != 0 && (on & slot) == 0) ids[slot - 1] = find(ids[2 - slot])->half;
         else
@@ -778,7 +762,6 @@ void Subtitles::read(qint64 id) {
         QMetaObject::invokeMethod(this, [this, file, of, fetched, sheet] { if (file == m_file) take(of, fetched, sheet); }, Qt::QueuedConnection);
     };
     if (row->origin == Subtitle::InVideo) {
-        // a stream's is read out by mpv while it plays
         if (!extractable(*row)) return;
         QList<Subtitle> all;
         for (Subtitle &one : m_rows)
@@ -863,7 +846,6 @@ void Subtitles::take(qint64 id, bool fetched, const CueSheet &sheet) {
         add(second, at + 1);
     } else if (row.origin != Subtitle::InVideo || row.lang.isEmpty() || row.lang == QLatin1String("zh")) {
         const QString lang = TrackLanguage::truer(row.lang, sheet.lang);
-        // so the next episode does not look for its release under the wrong language
         if (lang != row.lang && m_saved.releases.value(row.lang) == row.release) m_saved.releases.remove(row.lang);
         row.lang = lang;
     }
@@ -928,7 +910,6 @@ void Subtitles::arrange() {
                 cue.end += rows[i]->delay;
             }
     }
-    // what was set apart by hand stays apart
     if (m_linked && rows[0]->delay == rows[1]->delay) m_lines[1] = Cues::together(m_lines[1], m_lines[0]);
     m_list.setLines(m_lines[0], m_lines[1]);
     tellNone();
@@ -1088,17 +1069,14 @@ void Subtitles::lookForMissing() {
     const Settings &settings = Settings::instance();
     const QList<Wish> lines = wishes();
     for (const Wish &wish : lines) {
-        // one language alone is only looked for where the show took it from elsewhere before
         if (wish.lang.isEmpty() || m_lookedFor.contains(wish.lang) || (lines.size() == 1 && !wish.pick.found)) continue;
         const int row = match(wish, 0);
         if (row >= 0 && !partial(m_rows[row]) && (!wish.pick.found || m_rows[row].origin == Subtitle::Found)) continue;
         FindRequest request{m_hints, wish.lang, m_saved.releases.value(wish.lang), settings.subdlApiKey(), settings.jimakuApiKey(), {}};
         if (!request.possible()) continue;
-        // without a subtitle of the video's nothing tells whether another fits
         const Subtitle *to = reference(0);
         if (!to) return;
         request.reference = to->cues;
-        // a reload or another server of the same episode need not ask again
         if (const qint64 at = m_missedAt.value(m_episodeKey + QChar(0x1f) + wish.lang); QDateTime::currentMSecsSinceEpoch() - at < 30 * 60 * 1000) {
             m_lookedFor << wish.lang;
             setSearch(tr("No %1 subtitle found that fits").arg(TrackLanguage::displayName(wish.lang)));
@@ -1132,7 +1110,6 @@ void Subtitles::takeFound(const FoundSubtitle &found, const QString &lang) {
     }
     setSearch({});
     const QUrl url = QUrl::fromLocalFile(found.path);
-    // the one kept from the last time can be the best there is again
     if (std::none_of(m_rows.cbegin(), m_rows.cend(), [&](const Subtitle &row) { return row.added() && row.url == url; })) {
         Subtitle row;
         row.origin = Subtitle::Found;

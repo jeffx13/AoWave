@@ -37,7 +37,6 @@ Measures {
         { id: "w-tide", name: qsTr("High tide"), riddle: qsTr("Eight episodes in a day") }
     ]
 
-    // the window's own moves rock the sea, and a window that is shaken makes it heave
     signal rocked(real by)
     signal shaken()
     property var place: null

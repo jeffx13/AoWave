@@ -604,7 +604,7 @@ QVariantList Bilibili::filterGroups(Client *client, int typeIndex) {
         if (from && to) return to - from == 1 ? QString::number(from) : QStringLiteral("%1–%2").arg(from).arg(to - 1);
         return to ? QStringLiteral("< %1").arg(to) : name;
     };
-    // every index field under the site's words; style_id is the genre a Details chip picks
+    // style_id is the genre a Details chip picks
     QVariantList groups;
     for (const QJsonValue &entry : data["filter"].toArray()) {
         const QString field = entry["field"].toString();
@@ -666,7 +666,6 @@ QVariantList Bilibili::videoFilterGroups(Client *client) const {
               words({{"weekly", tr("Weekly picks")}, {"precious", tr("Must-watch")}, {"rank", tr("Rankings")},
                      {"music", tr("Music chart")}}),
               only(QStringLiteral("popular"), tr("Popular"))),
-        // the rank tabs in the site's order, its shows' boards first
         group(QStringLiteral("board"), tr("Category"),
               words({{"pgc1", "番剧"}, {"pgc4", "国创"}, {"pgc3", "纪录片"}, {"pgc2", "电影"}, {"pgc5", "电视剧"},
                      {"pgc7", "综艺"}, {"1005", "动画"}, {"1008", "游戏"}, {"1007", "鬼畜"}, {"1003", "音乐"},
@@ -733,12 +732,11 @@ QList<ShowData> Bilibili::seasonIndex(Client *client, const BrowseRequest &reque
                                            const_cast<Bilibili *>(this), s["index_show"].toString(),
                                            kShowTypes[typeIndex]);
         show.score = s["score"].toString();
-        show.figure = s["order"].toString();  // the sorted figure in the site's words, as 554万追番 or 9.9分
+        show.figure = s["order"].toString();
     }
     return shows;
 }
 
-// a show board's entries, whose links name only the season
 QList<ShowData> Bilibili::rankedSeasons(const QJsonArray &items, int seasonType) const {
     QList<ShowData> shows;
     for (const QJsonValue &value : items) {
@@ -813,7 +811,6 @@ QList<ShowData> Bilibili::videoList(Client *client, const BrowseRequest &request
             if (!keys.isEmpty())
                 issue = QString::number(years[*std::max_element(keys.begin(), keys.end())].toArray().at(0)["ID"].toInteger());
         }
-        // an entry plays its video; one the site cannot play has none
         QJsonArray found;
         for (const QJsonValue &value : data(apiGet(client, "https://api.bilibili.com/x/copyright-music-publicity/toplist/music_list",
                                                    {{"list_id", issue}}))["list"].toArray()) {
@@ -1013,7 +1010,6 @@ int Bilibili::loadSeason(Client *client, ShowData &show, LoadParts parts) const 
     show.addCount("shares", stat["share"].toInteger());
     show.addCount("ratings", rating["count"].toInteger());
 
-    // the series' other seasons are named within it (第二季), so they take its title first
     const QString series = result["series"].toObject()["series_title"].toString(result["title"].toString());
     for (const QJsonValue &value : result["seasons"].toArray()) {
         const QJsonObject season = value.toObject();
@@ -1168,7 +1164,6 @@ CommentPage Bilibili::fetchComments(Client *client, const CommentRequest &reques
     page.total = cursor["all_count"].toInteger(-1);
     if (!cursor["is_end"].toBool(true)) page.next = QString::number(cursor["next"].toInteger());
     QJsonArray replies;
-    // the uploader's pinned comment leads the first page
     if (request.cursor.isEmpty()) {
         replies = thread["top_replies"].toArray();
         if (const QJsonObject upper = thread["top"].toObject()["upper"].toObject(); !upper.isEmpty() && replies.isEmpty())
@@ -1577,7 +1572,6 @@ Source Bilibili::extractSource(Client *client, VideoServer server) {
     const Client::Response reply = apiGet(client, upload ? "https://api.bilibili.com/x/player/playurl"
                                                          : "https://api.bilibili.com/pgc/player/web/v2/playurl", params);
     auto json = reply.toJsonObject();
-    // no answer at all is a network failure, not a refusal
     if (json.isEmpty() && !reply.error.isEmpty()) throw AppException(reply.error, QStringLiteral("Bilibili"));
 
     auto videoInfo = unwrapSource(json);
@@ -2261,7 +2255,6 @@ QList<DanmakuComment> collectSegments(Client client, qint64 cid, qint64 aid, int
 QList<DanmakuComment> Bilibili::walkDanmaku(Client *client, int durationMs,
                                             const std::function<DanmakuSegment(int index)> &fetch,
                                             QString &refusal, QStringList &missing) {
-    // a known duration sets the cap; the read-on loop of an unknown one stops at kMaxSegments
     const int known = durationMs > 0 ? (durationMs + kSegmentMs - 1) / kSegmentMs : 0;
     const int cap = qBound(kMaxSegments, known, kLongestSegments);
     const int expected = qBound(1, known > 0 ? known : 4, cap);
@@ -2287,7 +2280,7 @@ QList<DanmakuComment> Bilibili::walkDanmaku(Client *client, int durationMs,
         index += batch;
         if (lastWasEmpty && index > expected) break;
     }
-    // a part turned away is asked once more; the layout orders comments by time
+    // the layout orders comments by time
     for (const int part : std::as_const(refused)) {
         if (client->isCancelled()) break;
         const DanmakuSegment again = fetch(part);

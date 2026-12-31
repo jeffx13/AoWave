@@ -18,7 +18,7 @@ bool eastern(const QString &text) {
     });
 }
 
-// what of it is entered or found, not read from the site
+// only what is entered or found, not what is read from the site
 bool sameLinks(const QList<Library::TrackerRow> &a, const QList<Library::TrackerRow> &b) {
     return std::ranges::equal(a, b, [](const auto &one, const auto &other) { return one.remoteId == other.remoteId && one.begins == other.begins; });
 }
@@ -27,7 +27,6 @@ bool has(const QList<Library::TrackerRow> &rows, const QString &remoteId) {
     return std::ranges::find(rows, remoteId, &Library::TrackerRow::remoteId) != rows.end();
 }
 
-// put out anew or summed up, so no site counts its episodes with the series
 bool isAgain(const Tracker::Season &season) {
     static const QRegularExpression again(QStringLiteral(R"(重[制製]版|\bremaster|\bremake\b|\brecap\b|总集篇|總集篇|総集編)"),
                                           QRegularExpression::CaseInsensitiveOption);
@@ -99,7 +98,7 @@ QVariantList TrackerLinks::rows(const QString &show, const QString &service) con
         const Row &row = rows.at(i);
         const auto [name, season] = beside(rows.first().title, row.title);
         const int to = i + 1 < rows.size() && (row.ends() == 0 || rows.at(i + 1).begins <= row.ends()) ? rows.at(i + 1).begins - 1 : row.ends();
-        // the first is one where the next is a second
+        // the first is season one where the next is a second
         const bool first = i == 0 && rows.size() > 1 && season == 0 && beside(row.title, rows.at(1).title).second == 2;
         out.append(QVariantMap{{"valid", true}, {"remoteId", row.remoteId}, {"title", row.title}, {"name", i == 0 ? row.title : name},
                                {"season", first ? 1 : season}, {"from", row.begins}, {"to", to}, {"status", row.status}, {"progress", row.progress},
@@ -127,7 +126,6 @@ int TrackerLinks::numberIn(const QString &show, const QVariantMap &entry, const 
     if (place.through < 1 || row == rows.end() || row->begins > place.through) return 0;
     place.begins = row->begins;
     const int number = Tracker::numberIn(TrackerList::fromMap(entry), place);
-    // an earlier season is over once a later one was begun
     return row + 1 != rows.end() && (row + 1)->begins <= place.through && row->total > 0 ? qMin(number, row->total) : number;
 }
 
@@ -175,11 +173,10 @@ QList<TrackerLinks::Placed> TrackerLinks::lineUp(const QList<Tracker::Season> &s
             const Tracker::Season &season = series.at(*it);
             if (season.announced) return {};
             placed.append({*it, next});
-            // of a length nobody knows, it has all the rest
             next = season.episodes > 0 ? next + season.episodes : show.last + 1;
         }
         if (placed.isEmpty() || next <= show.last) return {};
-        // one that is over has them all, one that goes on no more than came out, but for a few ahead
+        // a running one has no more than came out, but for a few ahead
         const Tracker::Season &last = series.at(placed.last().at);
         if (!last.running && next - 1 != show.last) return {};
         if (last.aired > 0 && show.last - placed.last().begins + 1 > last.aired + 4) return {};
@@ -208,13 +205,11 @@ void TrackerLinks::undo(int change) {
     if (!m_before.contains(change)) return;
     const Before before = m_before.take(change);
     letGo(before.show, before.service);
-    // one picked by hand since then stays
     if (before.along && follows(before.show, kMal)) m_library.setTrackerRows(before.show, kMal, *before.along);
     m_library.setTrackerRows(before.show, before.service, before.rows, before.unlinked);
     emit changed(before.show);
 }
 
-// what was asked for by hand and has not come yet is not wanted any more
 void TrackerLinks::letGo(const QString &show, const QString &service) {
     if (m_picked.remove(key(show, service))) emit busyChanged(show);
 }
@@ -238,7 +233,6 @@ void TrackerLinks::follow(const QString &show) {
     const Rows were = m_library.trackerRows(show, kMal);
     Rows rows;
     for (const Row &source : m_library.trackerRows(show, kAniList)) {
-        // not read yet, so nobody knows what it is called there
         if (source.title.isEmpty()) return;
         if (source.malId.isEmpty() || has(rows, source.malId)) continue;
         const auto known = std::ranges::find(were, source.malId, &Row::remoteId);
@@ -288,7 +282,6 @@ void TrackerLinks::link(const QString &service, const QString &show, const QStri
         const auto old = std::ranges::find(rows, instead, &Row::remoteId);
         Row row = rowOf(entry, known, 1);
         if (rows.size() > 1 && old != rows.end()) {
-            // it has a place of its own already
             if (remoteId != instead && has(rows, remoteId)) return false;
             row.begins = old->begins;
             *old = row;
@@ -365,7 +358,6 @@ TrackerLinks::Rows TrackerLinks::toComplete(const QString &show, const QString &
     if (!tracker) return {};
     const Rows rows = m_library.trackerRows(show, service);
     const QStringList vocabulary = tracker->statusVocabulary();
-    // completed, dropped and rewatched ones stay as they are
     const QStringList settled{vocabulary.value(2), vocabulary.value(3), vocabulary.value(5, vocabulary.value(2))};
     Rows open;
     for (int i = 0, now = placeOf(rows, showOf(show).watched.through); i < now; ++i)
@@ -388,7 +380,6 @@ void TrackerLinks::sync(const QString &service, const QString &show, const QStri
     const auto row = std::ranges::find(rows, remoteId, &Row::remoteId);
     Tracker::Place place = showOf(show).watched;
     if (row == rows.end() || place.through < row->begins) return;
-    // of an earlier entry, its last
     if (row + 1 != rows.end() && (row + 1)->begins <= place.through) place = {(row + 1)->begins - 1};
     place.begins = row->begins;
     m_trackers.sendEpisode({service, show, remoteId, place, {}});
@@ -454,7 +445,6 @@ void TrackerLinks::settle(const Show &show) {
         if (show.title.isEmpty() || (show.film && !tracker->listsFilms()) || busy(show.link, service) || m_library.trackerUnlinked(show.link, service)
             || follows(show.link, service) || m_tried.value(key(show.link, service), -1) == show.last) continue;
         const Rows rows = m_library.trackerRows(show.link, service);
-        // a season more is linked once its first episode was watched
         const int upTo = rows.size() > 1 ? show.watched.through : show.last;
         const bool more = !rows.isEmpty() && tracker->hasSeasons() && rows.last().ends() > 0 && upTo > rows.last().ends()
                           && std::ranges::none_of(rows, &Row::alone);
@@ -480,7 +470,6 @@ void TrackerLinks::settle(const Show &show) {
                     if (entry.valid && numberedOn(job.found.first(), show.first)) job.found.first().begins = show.first;
                 }
             } else if (Row &last = job.found.last(); last.title.isEmpty()) {
-                // never read, so how many episodes it has is not known either
                 if (const auto entry = job.tracker->entryFor(&client, last.remoteId); entry.valid) {
                     const Row was = std::exchange(last, rowOf(entry, show, last.begins));
                     last.via = was.via;
@@ -495,7 +484,6 @@ void TrackerLinks::settle(const Show &show) {
             const auto series = job.tracker->seasonsWith(&client, job.found.last().remoteId);
             job.answered = job.answered && !series.isEmpty();
             auto placed = lineUp(series, job.found.last(), show);
-            // those linked already keep their places
             if (const Row &last = job.found.last(); job.found.size() > 1) {
                 const auto here = std::ranges::find_if(placed, [&](const Placed &one) { return series.at(one.at).id == last.remoteId; });
                 if (here == placed.end() || here->begins != last.begins) placed.clear();
@@ -521,7 +509,6 @@ void TrackerLinks::settle(const Show &show) {
                 lined << row;
             }
             if (!lined.isEmpty()) job.found = job.found.mid(0, job.found.size() - 1) + lined;
-            // of a season listed on from others that are not here, 13 to 24 of 12
             else if (Row &only = job.found.last(); job.found.size() == 1 && show.first > 1 && show.last - show.first < only.total) only.begins = show.first;
         }
         QMetaObject::invokeMethod(list, [=, this] {
@@ -531,11 +518,9 @@ void TrackerLinks::settle(const Show &show) {
                 const QString service = job.tracker->name(), at = key(show.link, service);
                 m_busy.remove(at);
                 if (job.answered && sameLinks(job.found, job.rows)) m_tried.insert(at, show.last);
-                // the user was quicker
                 const Rows now = m_library.trackerRows(show.link, service);
                 again |= !sameLinks(now, job.rows);
                 if (job.found == job.rows || !sameLinks(now, job.rows) || m_library.trackerUnlinked(show.link, service)) continue;
-                // the page may have read one meanwhile
                 for (Row &row : job.found)
                     if (const auto read = std::ranges::find(now, row.remoteId, &Row::remoteId); read != now.end() && !read->title.isEmpty()) {
                         const int begins = std::exchange(row, *read).begins;
@@ -562,7 +547,6 @@ void TrackerLinks::settle(const Show &show) {
             }
             emit busyChanged(show.link);
             emit changed(show.link);
-            // what was linked by hand meanwhile may have more seasons too
             if (again) settle(show);
             sendWaiting(show.link);
         }, Qt::QueuedConnection);
@@ -574,7 +558,6 @@ void TrackerLinks::moved(const Show &known) {
         const Rows rows = m_library.trackerRows(known.link, service);
         if (rows.size() < 2 || known.last == 0 || known.last >= rows.last().begins || follows(known.link, service)) continue;
         const int season = TrackerList::seasonIn(known.title);
-        // still several in one, only not as far
         if (season < 2 && rows.first().ends() > 0 && known.last > rows.first().ends()) continue;
         QVariantList titles;
         for (const Row &row : rows) titles.append(QVariantMap{{"title", row.title}});
@@ -589,7 +572,6 @@ void TrackerLinks::moved(const Show &known) {
             left << rows.at(which.first());
             left.last().begins = 1;
         }
-        // of none that is known, it is looked up anew
         m_library.setTrackerRows(known.link, service, left);
     }
     follow(known.link);

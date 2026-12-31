@@ -205,11 +205,10 @@ Rectangle {
         ListView {
             id: resultList
             anchors { left: qsField.left; right: qsField.right; top: qsField.bottom; topMargin: Ui.sp(10) }
-            // where the rule goes after recent shows, -1 while typing, which mixes shows and actions
+            // -1 while typing, which mixes shows and actions
             readonly property int ruled: qsField.text.trim() !== "" ? -1
                 : quickSearch.matches.findIndex((match, at) => at > 0 && match.kind === "action" && quickSearch.matches[at - 1].kind === "show")
             readonly property real ruleHeight: Ui.sp(15)
-            // one height whatever matches, so the box stands still while it is typed in
             height: quickSearch.visibleRows * quickSearch.rowHeight + ruleHeight
             clip: contentHeight > height + 1
             interactive: contentHeight > height + 1
@@ -300,7 +299,6 @@ Rectangle {
                         id: tagText
                         visible: !keyCap.visible
                         anchors.verticalCenter: parent.verticalCenter
-                        // gives way to a longer name, down to a quarter
                         width: Math.min(implicitWidth, Math.max(line.room - nameText.implicitWidth, line.room / 4))
                         elide: Text.ElideRight
                         text: actionItem.modelData.tag

@@ -4,7 +4,7 @@ import App
 
 FocusScope {
     id: finale
-    // as Library.finishedShow, with shots for the episodes that have a picture, at the ms each was watched
+    // as Library.finishedShow gives it, with the ms each shot's episode was watched
     property var show: ({})
     property int score: 0
     property bool shown: false
@@ -38,7 +38,7 @@ FocusScope {
         for (const name of services) {
             const features = App.trackers.features(name), link = App.links.entry(show.link, name)
             const changes = { remoteId: link.remoteId, score: points * features.scale.max / 10 }
-            // a show on no list of the tracker's joins one; an entry never read may be on it
+            // an entry never read may already be on a list
             if (link.status === "" && (link.read || link.total > 0)) {
                 const seen = App.links.numberIn(show.link, link, name) || show.episodes
                 const done = link.total > 0 && seen >= link.total
@@ -58,7 +58,6 @@ FocusScope {
     visible: opacity > 0
     opacity: shown ? 1 : 0
     Behavior on opacity { NumberAnimation { duration: Theme.dur(finale.shown ? 500 : 180) } }
-    // what cannot be seen yet takes no focus
     onVisibleChanged: if (visible && shown) forceActiveFocus()
     Keys.onEscapePressed: close()
     MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons; hoverEnabled: true; onWheel: wheel => wheel.accepted = true }

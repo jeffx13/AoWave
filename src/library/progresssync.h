@@ -54,10 +54,10 @@ private:
     bool                    m_applied = true;
     RunSet                  m_reconciles;
     QSet<QString>           m_reconciled;
-    QHash<QString, int>     m_unanswered;   // reads of an episode's place that got no answer
-    QHash<QString, int>     m_opens;        // an answer for an earlier opening is stale
+    QHash<QString, int>     m_unanswered;
+    QHash<QString, int>     m_opens;
     struct FollowUp { QWeakPointer<PlaylistItem> item; double seconds = 0, duration = 0; };
     FollowUp                m_followUp;
-    QSet<QString>           m_queuedSince;  // episodes queued while the running push went on
+    QSet<QString>           m_queuedSince;
     int                     m_replayed = 0;
 };

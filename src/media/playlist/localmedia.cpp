@@ -15,7 +15,7 @@ const QStringList kPlayableExtensions{
     "*.mpg", "*.mpeg", "*.rmvb", "*.rm", "*.3gp", "*.vob", "*.ogv", "*.asf"
 };
 
-// browsers copy a command for Bash, with $'' where a text needs escapes, or for cmd, whose escape is ^
+// browsers copy a command for Bash, with $'' escapes, or for cmd, with ^ escapes
 QStringList shellWords(QString command) {
     if (command.contains(QLatin1String("^\""))) {
         static const QRegularExpression caret(QStringLiteral("\\^(.)"), QRegularExpression::DotMatchesEverythingOption);
@@ -124,7 +124,7 @@ bool loadFolder(const QUrl &url, const QSharedPointer<PlaylistItem> &playlist,
     }
 
     QDir playlistDir = pathInfo.isDir() ? QDir(url.toLocalFile()) : pathInfo.dir();
-    // a download's work files sit beside finished ones (DownloadTask::partPath, tmpDir, outDir)
+    // the names of DownloadTask's work files (partPath, tmpDir, outDir)
     const auto isWorkFile = [](const QFileInfo &info) {
         const QString name = info.fileName();
         return info.isDir() ? name.endsWith(QLatin1String(".tmp"), Qt::CaseInsensitive)
@@ -150,7 +150,6 @@ bool loadFolder(const QUrl &url, const QSharedPointer<PlaylistItem> &playlist,
     // a file opened by name plays whatever its type; mpv says if it cannot
     if (!requestedFile.isEmpty() && !fileEntries.contains(pathInfo)) fileEntries.append(pathInfo);
 
-    // an episode number is not taken from a title, a year or a size such as 720p
     static const QRegularExpression fileNames[] = {
         QRegularExpression{R"([Ss](?<S>\d{1,2})[Ee](?<E>\d{1,3})[\s\-\.]*(?<title>[^\(\)\[\]]+\w)?.*?\.\w{2,4}$)"},
         QRegularExpression{R"([ _]-[ _](?!(?:19|20)\d\d(?!\d))(?<E>\d{1,4}(?:\.5(?!\d))?)(?:v\d)?(?=\s*[-_\[\(]|\.\w{2,4}$)[\s\-_]*(?<title>[^\(\)\[\]]+\w)?.*?\.\w{2,4}$)"},

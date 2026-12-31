@@ -188,7 +188,6 @@ void AniList::fetchViewer() {
                                    .value("scoreFormat").toString();
         const bool refused = client.lastStatus() == 401 || error.contains(QLatin1String("Invalid token"), Qt::CaseInsensitive);
         QMetaObject::invokeMethod(this, [=, this]() {
-            // a check that fails says so on the card; only a new sign-in needs the dialog
             if (account.isEmpty() && !refused && !checking()) {
                 logWarn() << "Sync" << name() + QLatin1Char(':') << "signed in, but the viewer query came back empty";
                 MainWindow::instance().reportError(
@@ -305,7 +304,6 @@ QList<Tracker::Season> AniList::seasonsWith(Client *client, const char *key, con
         for (const char *page : {"Page", "named"})
             for (const QJsonValue &media : data.value(QLatin1String(page)).toObject().value("media").toArray())
                 known.insert(media["id"].toInt(), media.toObject());
-        // one the site no longer has leads nowhere
         for (const QJsonValue &one : std::as_const(missing)) if (!known.contains(one.toInt())) known.insert(one.toInt(), {});
     }
 

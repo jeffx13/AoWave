@@ -7,7 +7,6 @@ Skin {
     required property var control
     Stage {
         id: surf
-        // sinks as far as the list needs its room
         readonly property real sunk: Math.max(0, Ui.sp(60) - look.control.spare)
         visible: sunk < Ui.sp(60)
         anchors { left: parent.left; right: parent.right; bottom: parent.bottom; bottomMargin: -sunk }

@@ -44,7 +44,6 @@ Skin {
             function onNightChanged() { falls.repaint() }
         }
     }
-    // a sweep of paper, or the falls would run through the words
     InkStroke {
         visible: words.visible
         x: words.x - Ui.sp(10)

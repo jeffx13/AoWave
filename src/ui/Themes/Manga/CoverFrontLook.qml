@@ -52,7 +52,6 @@ CoverFace {
         }
     }
 
-    // most covers bear no sign at all
     Loader {
         id: marks
         readonly property Item list: (item as CoverMarks)?.list ?? null
@@ -74,7 +73,6 @@ CoverFace {
             MangaBurst {
                 visible: look.control.fresh && !look.control.selecting && !look.control.selected
                 x: -Ui.sp(14)
-                // below the count where a small poster has no room for both
                 y: kept.visible && x + (width + wordWidth) / 2 > kept.x + Ui.sp(5) ? kept.y + kept.height - Ui.sp(8) : -Ui.sp(14)
                 z: 3
                 width: Math.max(Ui.sp(60), wordWidth + Ui.sp(24))

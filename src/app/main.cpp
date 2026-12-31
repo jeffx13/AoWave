@@ -29,7 +29,6 @@ Q_IMPORT_QML_PLUGIN(AppPlugin)
 
 extern "C" __declspec(dllexport) int aowaveMain(int argc, char *argv[]) {
     Log::mark("dll-entry");
-    // dev\test.ps1 -Startup -QmlProfile runs one start under qmlprofiler
     const bool profiled = qEnvironmentVariableIsSet("AOWAVE_QML_PROFILE");
     if (profiled) QQmlDebuggingEnabler::enableDebugging(false);
     // an idle thread ends, and with it its network managers and their threads
@@ -99,7 +98,6 @@ extern "C" __declspec(dllexport) int aowaveMain(int argc, char *argv[]) {
         Log::mark("font");
 
         QQmlApplicationEngine engine;
-        // the window and its player go first, then the services the app was built on
         QObject::connect(&engine, &QObject::destroyed, &app, [&quitting, &windowMs] {
             windowMs = quitting.isValid() ? quitting.elapsed() : 0;
         });
@@ -148,7 +146,7 @@ extern "C" __declspec(dllexport) int aowaveMain(int argc, char *argv[]) {
         exitCode = app.exec();
         Cloudflare::shutdown();
         handlersMs = quitting.isValid() ? quitting.elapsed() : 0;
-        // after a long evening Windows has put the window's memory aside, and freeing it took seconds
+        // after a long evening Windows has paged out the window, and freeing it takes seconds
         if (!application.playerHoldsDownload() && !profiled) {
             application.finish();
             Settings::instance().syncFile();
@@ -159,14 +157,13 @@ extern "C" __declspec(dllexport) int aowaveMain(int argc, char *argv[]) {
     }
     const qint64 servicesMs = quitting.isValid() ? quitting.elapsed() : 0;
 
-    // idle pools too, or exit kills their threads; after 1 s a stuck network call or mpv just dies
+    // idle pools too, or exit kills their threads
     const QDeadlineTimer drain(1000);
     bool drained = Cloudflare::pageFetchPool().waitForDone(drain);
     drained = ServerSelector::waitForProbes(drain) && drained;
     drained = DnsOverHttps::waitForLookups(drain) && drained;
     drained = QThreadPool::globalInstance()->waitForDone(drain) && drained;
     const bool playerGone = Mpv::waitForTerminations(std::chrono::milliseconds(drain.remainingTime()));
-    // a launch made meanwhile waits for this copy to end, so a slow quit names its slow part here
     if (quitting.isValid()) {
         QString took = QStringLiteral("Quit took %1 ms: quit handlers %2 ms, window and player %3 ms, services %4 ms, "
                                       "worker pools %5 ms")

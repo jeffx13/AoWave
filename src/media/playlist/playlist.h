@@ -26,7 +26,6 @@ class Playlist : public QAbstractItemModel {
     Q_PROPERTY(ServerListModel *serverList READ serverList CONSTANT)
     Q_PROPERTY(bool isLoading READ isLoading NOTIFY isLoadingChanged)
     Q_PROPERTY(bool isPlayRequested READ isPlayRequested NOTIFY isLoadingChanged)
-    // what the player waits for; servers is how many it tries
     Q_PROPERTY(QVariantMap asked READ asked NOTIFY askedChanged)
     Q_PROPERTY(bool failedHasServers READ failedHasServers NOTIFY isLoadingChanged)
     Q_PROPERTY(QString playingList READ playingList NOTIFY currentItemChanged)
@@ -34,11 +33,8 @@ public:
     explicit Playlist(QObject *parent = nullptr);
     ~Playlist();
     void finish() { m_progressSync.finish(); }
-    // the next episode's servers are looked up this long into an episode; tests shorten it
     static inline int prefetchDelayMs = 4000;
-    // a stream up this long since loading starts a fresh recovery round; tests shorten it
     static inline int healthyMs = 60'000;
-    // a pasted "link|Header: value|…" as the link and its headers
     static Source pastedSource(const QString &link);
 
     QSharedPointer<PlaylistItem> find(const QString &link) const;
@@ -55,7 +51,7 @@ public:
     int replace(int index, const QSharedPointer<PlaylistItem> &playlist, const QSharedPointer<PlaylistItem> &parent = nullptr);
     Q_INVOKABLE void remove(const QModelIndex &index);
     Q_INVOKABLE QString playablePatterns() const;
-    // returns shows gone, or if the row went; lastRemoval() keeps them until restored or forgotten
+    // lastRemoval() keeps removed rows until restored or forgotten
     Q_INVOKABLE int clear();
     Q_INVOKABLE bool take(const QModelIndex &index);
     Q_INVOKABLE int lastRemoval() const { return m_removalKey; }
@@ -72,9 +68,7 @@ public:
     bool canPrevious() const { return canStep(-1); }
     bool canNext() const { return canStep(1); }
     Q_SIGNAL void stepsChanged();
-    // the neighbouring list's name when a step leaves the playing show's list, else empty
     Q_INVOKABLE QString crossingName(int offset) const;
-    // plays the episode Stop left, from its saved place; false when there is none
     Q_INVOKABLE bool resumeStopped();
     bool canResumeStopped() const { return !m_currentItem.toStrongRef() && stepOrigin(); }
     Q_INVOKABLE void moveRoot(int from, int to);
@@ -83,71 +77,55 @@ public:
     Q_INVOKABLE void loadIndex(const QModelIndex &index);
     Q_INVOKABLE void reload();
     Q_INVOKABLE void retry() { if (const auto again = std::exchange(m_retry, {})) again(); }
-    // the episodes of a show in the playlist that have a picture
     Q_INVOKABLE QVariantList stills(const QString &link) const;
-    // the site and title of what is on its way
     QVariantMap asked() const;
-    // a play that waits for its show's episodes, fetched elsewhere
     void awaitShow(const ShowData &show);
     bool isAwaiting(const QString &link) const { return !link.isEmpty() && m_awaited.value(QStringLiteral("link")).toString() == link; }
     void relinkAwaited(const QString &asked, const QString &link) { if (isAwaiting(asked)) m_awaited.insert(QStringLiteral("link"), link); }
-    // the page asks for another show
     void dropAwaited() { if (!m_awaited.isEmpty()) cancel(); }
     bool failedHasServers() const {
         const auto failed = m_failed.toStrongRef();
         return failed && m_serversFor == failed->link && m_serverListModel.count() > 0;
     }
-    // the awaited play will not come; again runs on Try again
     void giveUp(const QString &message, const QString &header, std::function<void()> again);
     Q_INVOKABLE void pickServer(int index);
     void keepPick(const QString &name);
-    // what the player's now-playing card shows; empty while nothing plays
     Q_INVOKABLE QVariantMap nowPlaying() const;
-    // what plays stays out of History, progress, trackers and Discord to its end; off at start
+    // off at every start, and what plays stays private to its end
     Q_PROPERTY(bool privateViewing READ privateViewing WRITE setPrivateViewing NOTIFY privateViewingChanged)
     bool privateViewing() const { return m_private; }
     void setPrivateViewing(bool on);
     Q_SIGNAL void privateViewingChanged();
     bool isPlayPrivate() const { return m_playPrivate; }
     Q_INVOKABLE void saveProgress(bool quiet = false);
-    // the picture an episode is left at half-way, for frameLeft
     Q_INVOKABLE void keepFrame(bool now = false);
-    // the one that plays without an index; empty for a list
+    // an invalid index means the one that plays
     QSharedPointer<PlaylistItem> episodeAt(const QModelIndex &index) const;
-    // a file on this PC keeps a mark of its own (PlaylistItem::mark), apart from any show's
     void markFile(const QString &folder, const QString &file, double mark);
     // 0 once its folder has left the list
     double fileMark(const QString &folder, const QString &file) const;
-    // the episode of a show that a download counts as, anything else as itself
     struct Counted { QString itemLink, link, episodeLink; int row = -1; float number = -1; bool extra = false; };
     Counted countedAs(const QSharedPointer<PlaylistItem> &item) const;
     Q_INVOKABLE void cancel();
-    // the video pauses, and one still on its way opens paused
     Q_INVOKABLE void hush();
     Q_INVOKABLE void stop();
-    // false when a subtitle, bad address or empty folder left nothing to queue or play
     Q_INVOKABLE bool openUrl(QUrl url, bool play);
     Q_INVOKABLE void openDropped(QList<QUrl> urls, bool play);
 
     void appendShow(const ShowData &show, QSharedPointer<PlaylistItem> cached, const ShowData::WatchState &watch,
                     bool play, bool namedEpisode = false);
-    // merges fresh into the show's list, the player's first, and returns that list
     QSharedPointer<PlaylistItem> mergeEpisodes(QSharedPointer<PlaylistItem> list, const QSharedPointer<PlaylistItem> &fresh);
 
     enum { IndexRole = Qt::UserRole, IsCurrentIndexRole, IsDeletableRole, LinkRole, IsWatchedRole,
            IsLocalRole, ProgressRole, IsLoadingRole,
-           // the player list's "7. Name", picture, whether any row has one, day and starting season
            LineRole, StillRole, PicturedRole, AiredRole, SeasonRole };
     bool canRemove(const PlaylistItem *item) const;
     Q_INVOKABLE QModelIndex currentChild(const QModelIndex &idx) const;
     Q_INVOKABLE QString currentShowName() const;
     Q_INVOKABLE QString currentItemName() const;
     Q_INVOKABLE QString currentItemLink() const;
-    // the file on this PC that is playing, a show's download included; empty for a stream
     Q_INVOKABLE QString currentFile() const;
-    // the same once it is watched past the mark
     QString watchedFile() const;
-    // playing, or about to
     bool uses(const QString &file) const;
     Q_SIGNAL void watchedFileLeft(const QString &path);
     Q_INVOKABLE QString nextItemName() const;
@@ -155,9 +133,7 @@ public:
     Q_INVOKABLE QVariantMap rowAt(const QModelIndex &index) const;
     // the list the side list shows: what plays, loads or was stopped, else the first; -1 without one
     Q_INVOKABLE int homeRow() const;
-    // a list's name, show and the episode it is at or starts with
     Q_INVOKABLE QVariantMap listAt(int row) const;
-    // the shows on their way into the queue, their sites still asked
     Q_PROPERTY(QVariantList coming READ coming NOTIFY comingChanged)
     QVariantList coming() const;
     Q_INVOKABLE QString currentShowLink() const;
@@ -172,7 +148,7 @@ public:
     int columnCount(const QModelIndex &) const override { return 1; }
 
     bool isLoading() const { return !m_checking.isEmpty() || !m_awaited.isEmpty() || isOpening(); }
-    // an item on its way to the player; a pasted link being checked is not one yet
+    // a pasted link still being checked does not count yet
     Q_INVOKABLE bool isOpening() const {
         return m_resolving || m_pendingItem || !m_pendingServer.name.isEmpty() || !m_appendAsked.isEmpty();
     }
@@ -207,9 +183,7 @@ public:
     Q_SIGNAL void metadataLoaded(QString link, QString title, QString cover, QString provider, int total, int type,
                                  int ended);
     Q_SIGNAL void currentItemChanged(const QModelIndex &index);
-    // already where it was listed and starts where it did before
     Q_SIGNAL void queued(const QString &name, bool already);
-    // its site is being asked; queued or a warning follows
     Q_SIGNAL void queueing(const QString &name);
     Q_SIGNAL void comingChanged();
     Q_SIGNAL void isLoadingChanged();
@@ -220,10 +194,9 @@ public:
     Q_SIGNAL void watchCounted(QString link, double seconds, double content, double skipped) const;
     Q_SIGNAL void episodeStarted(QString link, int index, QString episodeTitle) const;
     Q_SIGNAL void episodeCompleted(QString showLink, int episodeNumber, QString episodeLink) const;
-    // the last episode of a list counted as watched and ended or was stopped, with nothing queued
     Q_SIGNAL void showFinished(const QString &link);
     Q_SIGNAL void frameLeft(const QString &link, const QImage &picture);
-    // a screenshot of a show, at is in seconds
+    // at is in seconds
     Q_SIGNAL void photoTaken(const QString &file, const QString &link, const QString &episode, double at);
     Q_SIGNAL void localProgressUpdated(QString path, QString folder, double progress, double duration) const;
     Q_SIGNAL void localProgressStale(QStringList paths) const;
@@ -243,14 +216,12 @@ private:
     bool m_playRequested = false;
     CancelToken m_linkCheck;
     CancelToken m_queueCheck;
-    // the host of a pasted link that is checked before it plays
     QString m_checking;
     QSharedPointer<PlaylistItem> m_pendingItem;
     // parked by name, since a background re-sort moves the rows
     struct PendingServer { QString name; double at = -1; double fraction = -1; bool fresh = false; };
     PendingServer m_pendingServer;
     QString m_pickedServer;
-    // subtitles dropped for a video that does not play yet, by its link
     QHash<QString, QList<QUrl>> m_subtitlesFor;
     void takeSubtitles(const QList<QUrl> &urls);
     LocalResumeLookup m_localResume;
@@ -267,7 +238,7 @@ private:
         int hostMoves = 0;
         bool reextracted = false;
         QSet<QString> triedServers;
-        // when the stream last loaded after a failure, 0 until it does, -1 once the round gave up
+        // when the stream last loaded, 0 until it does, -1 once the round gave up
         qint64 loadedMs = 0;
     };
     Recovery m_recovery;
@@ -292,7 +263,6 @@ private:
     QWeakPointer<PlaylistItem> m_stoppedItem;
     QWeakPointer<PlaylistItem> m_playingList;
     QSharedPointer<PlaylistItem> stepOrigin() const;
-    // the row before or after it, a whole list where its own ends, however deep that one lies
     static QSharedPointer<PlaylistItem> beside(const PlaylistItem &item, int offset);
     void openResolved(Source &info);
     void tellPlayer(PlaylistItem &item);
@@ -318,18 +288,14 @@ private:
     bool              m_queueLoading = false;
     // the show it loads, empty once a Clear let go of it
     QVariantMap       m_queueAsked;
-    // the show fetched to be played, the one whose episodes come from elsewhere
     QVariantMap       m_appendAsked, m_awaited;
     int               m_serversTried = 0;
-    // the one that did not start, which a server picked by hand still can
     QWeakPointer<PlaylistItem> m_failed;
-    // the video that was playing waits, and goes on if the next one is cancelled
     bool              m_held = false;
     void takeBackServers();
     bool              m_openPaused = false;
     void settleHush();
     void goToPlayer();
-    // a newer request takes back a link or show, then an episode, still on its way to be played
     void dropAsked();
     void dropLoading();
     std::function<void()> m_retry;
@@ -350,7 +316,6 @@ private:
     QTimer m_watchFlush;
     void tickWatch();
     void tellFinished();
-    // the episode it was told for, once however often its end is passed
     QWeakPointer<PlaylistItem> m_finishedTold;
     void flushWatch();
     void leaveCurrent(const QSharedPointer<PlaylistItem> &next);
@@ -358,7 +323,6 @@ private:
     bool m_currentCompleted     = false;
     bool m_private              = false;
     bool m_playPrivate          = false;
-    // the player whose signals are followed
     QPointer<QObject> m_heard;
     void ensureMpvProgressConnection();
     void onPlaybackProgress();
@@ -392,7 +356,6 @@ private:
                       const QString &chosen, ServerListModel::SourceCache cache);
 
     void onPlayFinished();
-    // a play request, where loadItem changes no page
     bool tryPlay(const QSharedPointer<PlaylistItem> &item);
     bool loadItem(const QSharedPointer<PlaylistItem> &item);
     // cancel and playlist are arguments, as members would race the GUI thread
@@ -443,7 +406,6 @@ private:
 
     using PlaylistVisitor = std::function<void(const QSharedPointer<PlaylistItem> &)>;
     void visitListNodes(const QSharedPointer<PlaylistItem> &root, const PlaylistVisitor &visitor);
-    // a removed row's list and place, plus the Queue picks that deregistering drops
     struct Removed {
         QSharedPointer<PlaylistItem> item, parent;
         int row = -1;

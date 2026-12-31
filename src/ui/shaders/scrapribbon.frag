@@ -1,6 +1,5 @@
 #version 440
 
-// a short ribbon with a notch in its foot, its folds in light and shade
 layout(location = 0) in vec2 qt_TexCoord0;
 layout(location = 0) out vec4 fragColor;
 layout(std140, binding = 0) uniform buf {

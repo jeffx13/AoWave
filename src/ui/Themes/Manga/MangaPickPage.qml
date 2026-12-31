@@ -7,7 +7,6 @@ Item {
     property var show: ({ title: "", cover: "" })
     property bool verso: false
     property int number: 1
-    // blank leaves the right page for what to do once the magazine has stopped
     property bool blank: false
     width: 600
     height: 850
@@ -38,7 +37,6 @@ Item {
         Rectangle { anchors.fill: parent; color: "transparent"; border { width: 5; color: "#1b1718" } }
     }
     MangaWords {
-        // the poster carries its own name, so it is said only under it, never over
         visible: !page.blank && text !== "" && !page.verso
         x: 32
         y: 850 - implicitHeight - 6

@@ -5,7 +5,6 @@ import App
 Item {
     id: root
     required property MpvPlayer player
-    // the panel has another size or place than at first
     property bool moved: false
     signal usualRequested()
 
@@ -17,7 +16,6 @@ Item {
                 label: qsTr("Speed")
                 from: 0.1; to: 4.0; stepSize: 0.05
                 unitSuffix: "×"; decimals: 2
-                // the keys go past the slider's end
                 endText: root.player.speed > to ? root.player.speed.toFixed(2) + "×" : ""
                 value: root.player.speed
                 resetValue: 1

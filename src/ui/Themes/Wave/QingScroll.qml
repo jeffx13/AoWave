@@ -9,7 +9,6 @@ Item {
     readonly property int tile: 1600
     readonly property real k: height / 1350
     readonly property real end: Math.max(0, wide * k - width)
-    // how far it has come, as a share of the way, so a window resized keeps the place
     property real share: 0.08 + 0.82 * Math.random()
     property int way: Math.random() < 0.5 ? -1 : 1
     readonly property real offset: share * end

@@ -1,6 +1,5 @@
 import QtQuick
 
-// the torn sides of its picture are partly see-through
 ScrapPic {
     name: "note"
     dim: "slate"

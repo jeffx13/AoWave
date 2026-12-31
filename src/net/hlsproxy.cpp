@@ -73,7 +73,6 @@ static bool sameSignature(const QByteArray &expected, const QByteArray &given) {
     return diff == 0;
 }
 
-// gapMs, the pace between two pieces, travels with the addresses of the stream that asked for it
 static QString proxyUrl(quint16 port, const QByteArray &secret, const char *endpoint,
                         const QString &url, const QString &ref, const QString &origin, int gapMs = 0) {
     QString out = QString("http://127.0.0.1:%1/%2?u=%3&r=%4").arg(port).arg(QLatin1String(endpoint), pct(url), pct(ref));
@@ -114,11 +113,10 @@ QDeadlineTimer HlsProxy::takeTurn(int gap) {
     return turn;
 }
 
-// a stream's qualities, and each piece mapped to the same stretch in all of them
 struct Stream {
     QStringList qualities;
     QString ref, origin;
-    int triesLeft = 3;  // at reading every quality's list
+    int triesLeft = 3;  // tries at reading every quality's list
     QHash<QString, QStringList> twins;
 };
 static QMutex g_streamsMutex;
@@ -183,7 +181,6 @@ struct Fetched {
     QByteArray contentRange;
     bool failed = false;
     qint64 expected = -1;
-    // where a redirect led, which a playlist's relative addresses are read against
     QUrl finalUrl;
     // video pieces kept on an image host, as pictures
     bool disguised = false;

@@ -80,7 +80,7 @@ Item {
             property int from: 0
             property real t: 0
             readonly property bool turning: turn.running
-            // of the pages, which one lies left and right in each spread, -1 for none
+            // the pages left and right in each spread, -1 for none
             readonly property var lies: [[-1, 0], [1, 2], [3, 4], [5, -1]]
             readonly property int low: Math.min(from, spread)
             readonly property int leftPage: turning ? lies[low][0] : lies[spread][0]
@@ -177,7 +177,6 @@ Item {
                 }
 
                 MouseArea {
-                    // a shut magazine opens and a turned one turns back; the table beside either is the table
                     x: view.spread === 0 ? 600 : 0
                     width: view.spread === 0 || view.spread === 3 ? 600 : 1200
                     height: 850

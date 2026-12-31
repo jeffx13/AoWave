@@ -9,7 +9,6 @@
 #include <algorithm>
 #include <cmath>
 
-// reads of the account's place before pushes go ahead without one
 static constexpr int kReadTries = 3;
 
 ProgressSync::ProgressSync(QObject *parent) : QObject(parent) {
@@ -49,7 +48,7 @@ void ProgressSync::push(const QSharedPointer<PlaylistItem> &item, double seconds
         m_queuedSince.insert(link);
         return;
     }
-    // the outbox keeps it across a quit; the follow-up sends it once the last push is taken in
+    // queued, so a quit keeps it, and sent once the last push is taken in
     if (!m_applied) {
         if (m_hooks.queue) m_hooks.queue(link, service, seconds, duration);
         m_queuedSince.insert(link);
@@ -59,7 +58,7 @@ void ProgressSync::push(const QSharedPointer<PlaylistItem> &item, double seconds
     m_queuedSince.clear();
 
     QList<Library::OutboxEntry> pending = m_hooks.pending ? m_hooks.pending(service) : QList<Library::OutboxEntry>{};
-    // a few with each push in turn, so those a site always refuses hold back no other
+    // a few in turn with each push, so ones a site always refuses hold back no other
     constexpr int kReplayPerPush = 3;
     if (!pending.isEmpty()) std::rotate(pending.begin(), pending.begin() + m_replayed % pending.size(), pending.end());
     m_replayed += kReplayPerPush;
@@ -75,7 +74,6 @@ void ProgressSync::push(const QSharedPointer<PlaylistItem> &item, double seconds
                     if (cancel.isCancelled()) return outcome;
                     if (entry.episodeLink == link) continue;
                     if (replayed++ == kReplayPerPush) break;
-                    // another device may have gone further since
                     const WatchHistory::RemoteProgress there = history->fetchProgress(&client, entry.episodeLink);
                     if (there.seconds >= entry.seconds
                         || (there.answered && history->reportProgress(&client, entry.episodeLink, entry.seconds, entry.duration)))
@@ -106,7 +104,6 @@ void ProgressSync::apply(const Outcome &outcome) {
     if (outcome.pushed) {
         if (m_hooks.write) m_hooks.write(outcome.link, outcome.service, outcome.state);
     } else if (m_hooks.queue && !m_queuedSince.contains(outcome.link)) {
-        // one a quit cancelled waits in the outbox too, unless a newer place is queued already
         m_hooks.queue(outcome.link, outcome.service, outcome.seconds, outcome.duration);
     }
 }
@@ -114,7 +111,7 @@ void ProgressSync::apply(const Outcome &outcome) {
 void ProgressSync::opened(const QSharedPointer<PlaylistItem> &item) {
     auto playlist = item->parent();
     if (!playlist || !(item->type & PlaylistItem::Online)) return;
-    // each opening reads the account's place again, since another device may have moved it
+    // another device may have moved the account's place since the last opening
     m_reconciled.remove(item->link);
     m_unanswered.remove(item->link);
     ++m_opens[item->link];

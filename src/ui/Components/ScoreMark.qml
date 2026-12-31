@@ -2,7 +2,6 @@ import QtQuick
 import QtQuick.Controls
 import App
 
-// one of the ten points a finale takes, drawn by its theme
 AbstractButton {
     id: mark
     required property int index

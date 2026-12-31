@@ -1,7 +1,5 @@
 #version 440
 
-// a picture of the album: stretched between its edges or laid out as a tile, toned down for the night,
-// washed in a colour, with round corners and a thin light rim where dark paper lies on dark
 layout(location = 0) in vec2 qt_TexCoord0;
 layout(location = 0) out vec4 fragColor;
 layout(binding = 1) uniform sampler2D source;
@@ -51,7 +49,7 @@ vec4 at(vec2 p, vec2 dx, vec2 dy) {
     return textureGrad(source, uv, dx * k, dy * k);
 }
 
-// the outline alone, blurred by about soft points
+// soft is the blur, about in points
 float shape(vec2 p, float soft) {
     vec2 x = along(p.x, size.x, rim.x, rim.z, cut.x, cut.z), y = along(p.y, size.y, rim.y, rim.w, cut.y, cut.w);
     float level = log2(max(1.0, soft * x.y * wide));
@@ -76,7 +74,6 @@ void main() {
         under += distant * far_ * (1.0 - under.a);
         all += under * (1.0 - all.a);
     }
-    // a tile has an edge of its own, which must be smooth where it lies askew
     float r = p.x < size.x * 0.5 ? (p.y < size.y * 0.5 ? corners.x : corners.w) : (p.y < size.y * 0.5 ? corners.y : corners.z);
     vec2 q = abs(p - size * 0.5) - size * 0.5 + r;
     float outside = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;

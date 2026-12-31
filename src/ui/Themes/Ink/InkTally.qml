@@ -6,7 +6,6 @@ Item {
     readonly property int shows: App.library.displayedCount
     readonly property int ahead: App.library.displayedUnwatched
     function large(figure) { return '<span style="font-size:' + Ui.sp(27) + 'px">' + figure.toLocaleString(Qt.locale(), "f", 0) + "</span>" }
-    // a search over all lists has a count of its own beside the results
     visible: shows > 0 && !App.library.searchAllLists
     Tinted { y: Ui.sp(3); width: Ui.sp(32); height: Ui.sp(56); source: "qrc:/App/resources/themes/ink/collector.webp"; ink: Theme.pal.primary }
     component Line: Text {

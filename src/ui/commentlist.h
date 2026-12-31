@@ -8,12 +8,9 @@
 class CommentList : public QAbstractListModel {
     Q_OBJECT
     QML_ELEMENT
-    // the site keeps a thread for what was opened, so its tab shows while it loads, fails or is empty
     Q_PROPERTY(bool available READ available NOTIFY changed)
-    // loaded, and nobody has written in it
     Q_PROPERTY(bool empty READ empty NOTIFY changed)
     Q_PROPERTY(bool reviews READ reviews NOTIFY changed)
-    // the site's language, which its counts are written in
     Q_PROPERTY(QString language READ language NOTIFY changed)
     Q_PROPERTY(bool loading READ loading NOTIFY changed)
     Q_PROPERTY(QString error READ error NOTIFY changed)
@@ -21,10 +18,8 @@ class CommentList : public QAbstractListModel {
     Q_PROPERTY(bool hasMore READ hasMore NOTIFY changed)
     Q_PROPERTY(bool canSort READ canSort NOTIFY changed)
     Q_PROPERTY(bool newest READ newest WRITE setNewest NOTIFY changed)
-    // the setting the order is kept in; the player's sidebar keeps its own
     Q_PROPERTY(QString orderKey MEMBER m_orderKey NOTIFY changed)
     Q_PROPERTY(bool episodeThread READ episodeThread NOTIFY changed)
-    // times in the text link to seeks, as in the player
     Q_PROPERTY(bool seekable MEMBER m_seekable NOTIFY seekableChanged)
 
 public:
@@ -41,15 +36,13 @@ public:
     QVariant data(const QModelIndex &index, int role) const override;
     QHash<int, QByteArray> roleNames() const override;
 
-    // takes the episode's thread, else the show's; fetchNow false only names it, for the tab
     Q_INVOKABLE void open(const QString &providerName, const QString &showLink, const QString &episodeLink = {},
                           bool fetchNow = true);
     Q_INVOKABLE void loadMore();
     Q_INVOKABLE void retry();
-    // a comment's replies show or fold; on a More row, the next page of them comes
     Q_INVOKABLE void toggleReplies(int row);
     Q_INVOKABLE void translate(int row);
-    // {show, episodes}, each true when the site keeps that kind of thread
+    // {show, episodes}, true where the site keeps that kind of thread
     Q_INVOKABLE QVariantMap threadsOf(const QString &providerName, const QString &showLink) const;
 
     bool available() const { return m_source != nullptr; }
@@ -76,14 +69,14 @@ signals:
 private:
     struct Row {
         Comment comment;
-        QString parentId;  // a reply's or a More row's
+        QString parentId;
         bool more = false;
         bool open = false;
         bool busy = false;
-        bool failed = false;  // its replies did not come
+        bool failed = false;
         bool none = false;    // the site counts replies it does not send
-        QString next;  // on a More row, the replies page it fetches
-        // the text in the app's language once it was asked for, or why that failed
+        QString next;
+        // the translation once asked for, or why it failed
         QString meaning, trouble;
         bool translating = false;
     };
@@ -117,10 +110,8 @@ private:
     bool m_newest = false;
     QString m_orderKey = QStringLiteral("comments/newest");
     bool m_loading = false;
-    // the thread was asked for, so an empty answer is kept rather than asked again
     bool m_fetched = false;
     bool m_seekable = false;
-    // the order not shown, its first page fetched ahead or the place a switch left it
     std::optional<Kept> m_other;
     int m_generation = 0;
     CancelToken m_cancel;

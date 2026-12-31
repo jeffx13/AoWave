@@ -44,7 +44,6 @@ constexpr int kSlack = 90;
 constexpr int kExact = 5;
 // past this many seconds it is another cut or another show
 int roomOf(int seconds) { return qBound(45, seconds * 15 / 100, 600); }
-// what sets the rows that do not fit behind all others
 constexpr int kStray = 1000;
 // with this many comments no other platform joins
 constexpr int kPlenty = 300;
@@ -58,7 +57,6 @@ const QString kBilibili = QStringLiteral("bilibili"), kTencent = QStringLiteral(
               kYouku = QStringLiteral("youku"), kMango = QStringLiteral("imgo"),
               kAcfun = QStringLiteral("acfun"), kDouyin = QStringLiteral("douyin"), kSohu = QStringLiteral("sohu"), kLetv = QStringLiteral("letv"),
               kGamer = QStringLiteral("gamer"),
-              // the row of the site that plays
               kOwn = QStringLiteral("own");
 
 // threads keep their connections a while, since a new one to China takes a second
@@ -91,7 +89,6 @@ QList<T> together(const QList<std::function<T()>> &jobs) {
     return all;
 }
 
-// kept since later episodes ask the same, for hours where it still serves
 template <typename T>
 QList<T> remembered(const Client &client, const QString &key, const std::function<QList<T>()> &find, const std::function<bool(const QList<T> &)> &serves = {}) {
     struct Kept {
@@ -120,7 +117,6 @@ QList<T> remembered(const Client &client, const QString &key, const std::functio
     return kept->answer;
 }
 
-// letters and digits alone, in one script and case
 QString bare(const QString &title) {
     QString out;
     for (const QChar c : Hans::fold(title.normalized(QString::NormalizationForm_KC)))
@@ -133,7 +129,7 @@ bool chinese(const QString &text) {
     return std::any_of(text.cbegin(), text.cend(), within(0x4E00, 0x9FFF)) && std::none_of(text.cbegin(), text.cend(), within(0x3041, 0x30FF));
 }
 
-// a search marks what it found, as <em>
+// a search marks what it found with <em> tags
 QString plain(QString text) {
     static const QRegularExpression tag(QStringLiteral("<[^>]*>"));
     return text.remove(tag).trimmed();
@@ -168,14 +164,13 @@ bool isRunOf(QString longer, const QString &show) {
     return run.match(longer).hasMatch();
 }
 
-// a site can say with the name which language its copy is in
 QString withoutDub(QString title) {
     static const QRegularExpression dub(QStringLiteral(R"([\[(（【]?(?:国语|粤语|普通话|日语|原声|中配|国配|日配)(?:版|中字)?[\])）】]?\s*$)"));
     return title.remove(dub).trimmed();
 }
 
 struct Anime {
-    // bare, in every language
+    // as bare() makes them, in every language
     QStringList names;
     QString     chinese;
     // its pages on Bilibili, the mainland's first
@@ -184,7 +179,6 @@ struct Anime {
     // TMDB can have several of AniList's anime in one season
     QString     tmdb;
     int         season = 1, first = 1;
-    // its number at Bahamut, and the names its search there may know
     int         gamer = 0;
     QStringList formal;
     int         year = 0;
@@ -273,7 +267,7 @@ QList<Anime> animeList(Client &client) {
             renewing = false;
         });
     }
-    // only what lies on disk is let go
+    // only a list that also lies on disk is let go
     if (from.isValid()) {
         const auto drop = [use = ++uses] {
             // never waits on the GUI thread, and a search that holds it asks for this again
@@ -362,7 +356,7 @@ Kind kindOf(const QString &said) {
     return Unknown;
 }
 
-// number is 0 for what has none, as a variety show's issues, whose title then is the name
+// number is 0 for what has none, as a variety show's issues
 struct Listed {
     QString id, name;
     int     number = 0, seconds = 0;
@@ -372,14 +366,12 @@ struct Listed {
 struct Show {
     QString site, id, title;
     Kind    kind = Unknown;
-    // filled only where the search already lists them
     QList<Listed> episodes;
     // the number bangumi-data has for it, where that is not its id
     int     listed = 0;
     int     year = 0;
 };
 
-// 45:16 or 1:21:30
 int secondsOf(const QString &clock) {
     int seconds = 0;
     for (const QString &part : clock.split(QLatin1Char(':'))) seconds = seconds * 60 + part.toInt();
@@ -393,7 +385,6 @@ QDate dayOf(const QString &text) {
     return day > today.addDays(2) ? day.addYears(-1) : day;
 }
 
-// the anime and donghua, then films, series, variety and documentaries
 QList<Show> bilibiliShows(Client &client, const QString &name) {
     QList<Show> shows;
     const QMap<QString, QString> headers = Bilibili::anonymousHeaders(&client);
@@ -411,7 +402,7 @@ QList<Show> bilibiliShows(Client &client, const QString &name) {
 QList<Listed> bilibiliEpisodes(Client &client, const QString &id) {
     QList<Listed> all;
     for (const QJsonValue &episode : ask(client, QLatin1String(kSeason), {{"season_id", id}})[u"result"][u"episodes"].toArray()) {
-        // the others are previews
+        // section_type 0 is the episodes, the others are previews
         if (episode[u"section_type"].toInt() != 0 || episode[u"badge"].toString() == QStringLiteral("预告")) continue;
         const QString title = episode[u"title"].toString();
         Listed listed;
@@ -551,12 +542,11 @@ QList<Listed> iqiyiEpisodes(Client &client, const QString &id) {
     }
     QList<Listed> all;
     if (items.isEmpty() && years.isEmpty()) {
-        // a film is its own only episode
         const int seconds = ask(client, QStringLiteral("https://pcw-api.iqiyi.com/video/video/baseinfo/") + album)[u"data"][u"durationSec"].toInt();
         if (seconds > 0) all << Listed{album, {}, 0, seconds, {}};
     }
     for (const QJsonValue &item : std::as_const(items)) {
-        // the others are previews
+        // contentType 1 is an episode, the others are previews
         if (item[u"contentType"].toInt() != 1) continue;
         const int seconds = secondsOf(item[u"duration"].toString());
         all << Listed{QString::number(item[u"tvId"].toInteger()), item[years.isEmpty() ? u"subtitle" : u"name"].toString(),
@@ -617,7 +607,7 @@ QList<Listed> mangoEpisodes(Client &client, const QString &id) {
     QList<Listed> all;
     for (const QJsonObject &one : std::as_const(pages))
         for (const QJsonValue &episode : one[u"list"].toArray()) {
-            // the others are previews and clips
+            // isIntact 1 is an episode, the others are previews and clips
             if (episode[u"isIntact"].toString() != QLatin1String("1")) continue;
             const QString corner = episode[u"t4"].toString();
             const int seconds = secondsOf(episode[u"time"].toString());
@@ -628,7 +618,7 @@ QList<Listed> mangoEpisodes(Client &client, const QString &id) {
     return all;
 }
 
-// Douyin and Sohu, whose own searches are closed; an id is the kind and the place
+// Douyin and Sohu close their own searches, an id is the kind and the place
 QList<Show> listedShows(Client &client, const QString &name, const QString &site) {
     static constexpr Kind kinds[] = {Unknown, Film, Series, Variety, Anime};
     const QList<Show> all = remembered<Show>(client, QStringLiteral("360?") + name, [&] {
@@ -724,7 +714,7 @@ QList<Listed> acfunEpisodes(Client &client, const QString &id) {
     return all;
 }
 
-// knows English, Japanese and Traditional Chinese names, and answers a Simplified one with nothing
+// Bahamut knows no Simplified Chinese names, only English, Japanese and Traditional
 QList<Show> gamerShows(Client &client, const QString &name) {
     static const QRegularExpression film(QStringLiteral("劇場版|剧场版|電影|电影"));
     QList<Show> shows;
@@ -740,7 +730,7 @@ QList<Show> gamerShows(Client &client, const QString &name) {
 QList<Listed> gamerEpisodes(Client &client, const QString &id) {
     const QJsonValue rows = ask(client, QStringLiteral("https://api.gamer.com.tw/anime/v1/video.php"), {{"videoSn", id}})[u"data"][u"anime"][u"episodes"];
     QList<Listed> all;
-    // episodes, a film, specials; the kinds after them are dubbed
+    // 0, 1 and 2 are episodes, a film and specials, the kinds after them are dubbed
     for (const QString &kind : {QStringLiteral("0"), QStringLiteral("1"), QStringLiteral("2")})
         for (const QJsonValue &episode : (rows.isArray() ? rows[kind.toInt()] : rows[kind]).toArray()) {
             const int number = episode[u"episode"].toVariant().toInt();
@@ -750,7 +740,6 @@ QList<Listed> gamerEpisodes(Client &client, const QString &id) {
     return all;
 }
 
-// the liveliest first, as their finds stand in the list
 struct Platform {
     QString site;
     QList<Show> (*shows)(Client &, const QString &name);
@@ -764,7 +753,7 @@ const QList<Platform> &platforms() {
     return all;
 }
 
-// number is the one asked for, whose list serves for hours once it has it
+// a list that has the asked number serves for hours
 QList<Listed> episodesOf(Client &client, const QString &from, int number = 0) {
     const QString site = from.section(QLatin1Char(' '), 0, 0), id = from.section(QLatin1Char(' '), 1);
     if (id.isEmpty()) return {};
@@ -781,7 +770,6 @@ struct Issue {
     int     number = -1;
     // 上, 中 or 下, or 一, 二, 三 and on
     QString part;
-    // what an extra is, as 加更, or what it calls itself
     QString kind;
     bool    usual = false;
 };
@@ -795,7 +783,6 @@ Issue issueOf(const QString &title) {
         {QStringLiteral("回顾"), QStringLiteral("特辑"), QStringLiteral("合集")}};
     static const QString digits = QStringLiteral("一二三四五六");
     Issue issue;
-    // what follows a colon is the issue's own title
     QString said = title.simplified();
     // 第10期 : 下：… has its half behind a colon
     said.replace(halved, QStringLiteral("\\1")).remove(clause);
@@ -839,7 +826,6 @@ QDate dayWithin(const QString &label, const QDate &around) {
     return match.hasMatch() ? QDate(around.year(), match.captured(1).toInt(), match.captured(2).toInt()) : QDate();
 }
 
-// all is the kind of every row in a show made of one kind of extra
 Place placeOfIssue(const QList<Listed> &episodes, const Wanted &video, const QString &all, bool untimed) {
     Issue wanted = issueOf(video.variety.label);
     wanted.extra = video.variety.extra;
@@ -920,7 +906,6 @@ Place placeOf(const QList<Listed> &episodes, const Wanted &video, Kind kind, con
     return {found, alike(episodes[found].seconds, video, cut ? kExact : kSlack)};
 }
 
-// jobs that run at once and can add to themselves
 class Crew {
 public:
     ~Crew() { while (!restFor(QDeadlineTimer(QDeadlineTimer::Forever))) {} }
@@ -940,7 +925,7 @@ public:
             m_ended.wakeAll();
         });
     }
-    // waits until another job ends, and returns whether none is left
+    // true when no job is left
     bool restFor(QDeadlineTimer until) {
         const QMutexLocker lock(&m_mutex);
         if (m_open > 0) m_ended.wait(&m_mutex, until);
@@ -999,7 +984,6 @@ private:
                 if (const int type = one[u"type"].toInt(); (type == 2 || type == 6) && chinese(one[u"name_cn"].toString())) askFor(one[u"name_cn"].toString(), 0);
     }
 
-    // by the anime's number there, then for whatever its own search finds for the user's words
     void askGamer(const QList<Known> &all) {
         Client own = client();
         const auto shows = [&own](const QString &name) { return remembered<Show>(own, kGamer + QLatin1Char('?') + name, [&] { return gamerShows(own, name); }); };
@@ -1049,7 +1033,6 @@ private:
             QString refused;
             try {
                 all = shows(name);
-                // a platform can know the show and not that season of it
                 if (wanted.show != bare(name) && (!all.isEmpty() || own.lastError().isEmpty() || own.lastStatus() > 0) && std::none_of(all.cbegin(), all.cend(), [&](const Show &show) { return apart(show) == 0; })) all << shows(wanted.show);
                 refused = own.lastError();
             } catch (const std::exception &e) {
@@ -1064,7 +1047,6 @@ private:
                     m_crew.add([this, show, distance, before] { lookInto(show, distance, before); });
                     continue;
                 }
-                // unasked, a longer name is taken only where the plain one is not there
                 if (distance == 4 || (!m_video.byHand && ((distance == 1 && !m_video.variety.variety) || (distance >= 2 && left < 3))) || (distance == 3 && ++longer > 3)) break;
                 if (left-- == 0) break;
                 m_crew.add([this, show, distance, before] { lookInto(show, distance, before); });
@@ -1072,14 +1054,12 @@ private:
         });
     }
 
-    // what the video is an extra of, where a show there is made of nothing else, as 后会友期 沉浸版
     QString kindIn(const QString &show) const {
         if (!m_video.variety.variety || !m_video.variety.extra) return {};
         const QString kind = issueOf(m_video.variety.label).kind;
         return !kind.isEmpty() && show.contains(kind) && !m_video.hints.show.contains(kind) ? kind : QString();
     }
 
-    // how many years lie between the two, where both tell
     int yearsTo(const Show &show) const {
         const int year = m_year;
         return m_video.variety.variety || year == 0 || show.year == 0 ? 0 : std::abs(show.year - year);
@@ -1098,7 +1078,6 @@ private:
             if (m_seen.contains(from)) return;
             m_seen << from;
         }
-        // an issue is no episode of a drama, and a film is no show
         const bool issue = m_video.variety.variety, film = !issue && m_video.hints.episode <= 0;
         const bool other = show.kind != Unknown && ((show.kind != Variety && issue) || (show.kind == Film) != film);
         if (other && (issue || !m_video.byHand)) return;
@@ -1129,7 +1108,6 @@ private:
         const bool exact = alike(episode.seconds, m_video, kExact), close = alike(episode.seconds, m_video, kSlack);
         // remakes share their name, their numbers and nearly their length
         const bool doubtful = !exact && (close ? yearsTo(show) > 4 : isOtherKind(show) || yearsTo(show) > 1);
-        // a longer name is the same show only with the very same length
         episode.fits = place.sure && !doubtful && (distance == 0 || !all.isEmpty() || ((distance >= 2 || issue) && exact));
         const auto apart = [this](const Listed &one) { return one.seconds > 0 && !alike(one.seconds, m_video, roomOf(m_video.seconds)); };
         // a film not out there yet has its trailers alone
@@ -1140,7 +1118,6 @@ private:
         episode.from = from;
         episode.alone = alone;
         const int site = int(std::distance(platforms().cbegin(), std::find_if(platforms().cbegin(), platforms().cend(), [&](const Platform &one) { return one.site == show.site; })));
-        // comments lie right over a copy of the very file they were written for
         episode.place = (episode.fits ? (exact ? 0 : 1) : 2 + distance * 2 + (place.at < 0 ? 1 : 0)) * 16 + site + (episode.stray ? kStray : 0);
         {
             const QMutexLocker lock(&m_mutex);
@@ -1172,7 +1149,7 @@ private:
     QList<Episode> m_found;
     QStringList m_asked, m_silent;
     QSet<QString> m_seen;
-    // the last, so its jobs end before the rest goes
+    // last member, so its jobs end before the rest goes
     Crew m_crew;
 };
 
@@ -1273,7 +1250,7 @@ QList<DanmakuComment> douyinPart(Client &client, const QString &id, int part) {
 
 QList<DanmakuComment> gamerPart(Client &client, const QString &id) {
     QList<DanmakuComment> out;
-    // the regions that share an episode's comments, part of its address
+    // the regions that share an episode's comments are part of its address
     for (const QJsonValue &one : ask(client, QStringLiteral("https://api.gamer.com.tw/anime/v1/danmu.php"), {{"videoSn", id}, {"geo", "TW,HK"}})[u"data"][u"danmu"].toArray()) {
         DanmakuComment comment = commentOf(DanmakuSite::None, one[u"time"].toDouble() * 100, one[u"text"].toString(), 0);
         comment.color = colourOf(one[u"color"].toString().mid(1));
@@ -1295,7 +1272,7 @@ QList<DanmakuComment> acfunPart(Client &client, const QString &id, int page) {
         DanmakuComment comment = commentOf(DanmakuSite::Acfun, one[u"position"].toDouble(), one[u"body"].toString(), one[u"likeCount"].toInteger());
         comment.color = quint32(one[u"color"].toInteger(0xFFFFFF)) & 0xFFFFFFu;
         const int mode = one[u"mode"].toInt();
-        // the others are drawn by scripts
+        // the other modes are drawn by scripts
         if (mode != 1 && mode != 4 && mode != 5) continue;
         comment.mode = mode;
         out << comment;
@@ -1482,7 +1459,6 @@ DanmakuFind::Part DanmakuFind::ofShow(Client &client, const Wanted &video, const
 namespace {
 QString keyOf(const Episode &episode) { return episode.site + QLatin1Char(' ') + (episode.isSet() ? episode.id : episode.from); }
 
-// comments past the end, or stopping long before it, mean another cut
 bool endsWith(const QList<DanmakuComment> &comments, int seconds, double least) {
     const int last = std::max_element(comments.cbegin(), comments.cend(), [](const DanmakuComment &a, const DanmakuComment &b) { return a.timeMs < b.timeMs; })->timeMs / 1000;
     return last <= seconds + kSlack && last >= seconds * least;
@@ -1518,7 +1494,6 @@ DanmakuFind::Found DanmakuFind::forVideo(Client &client, const Wanted &video, co
         }
         if (all.isEmpty()) found.empty << episode.site;
         if (all.isEmpty() || (episode.seconds == 0 && !endsWith(all, video.seconds, 0.92))) continue;
-        // a platform can have the show twice, for the mainland and for Hong Kong
         taken << episode.site;
         comments += all.size();
         if (take) take(episode, all);
@@ -1570,7 +1545,6 @@ void DanmakuFinder::open(bool ahead) {
     say({});
     emit opened();
     if (!ahead || !m_fetches) return;
-    // what the platforms answer is kept, and the look finds it there
     m_runs.add(QtConcurrent::run([video = m_video, cancel = m_aheadCancel] {
         Client client(cancel);
         DanmakuFind::search(client, video);
@@ -1656,7 +1630,6 @@ void DanmakuFinder::settle() {
 void DanmakuFinder::addRow(const Episode &episode) {
     const auto there = std::find_if(m_rows.begin(), m_rows.end(), [key = keyOf(episode)](const Episode &row) { return keyOf(row) == key; });
     if (there != m_rows.end()) {
-        // a platform can have the same video in a show that fits and in one that does not
         if (there - m_rows.begin() >= m_pinned && there->place < episode.place) return;
         const bool moved = there->stray != episode.stray;
         *there = episode;
@@ -1700,7 +1673,6 @@ void DanmakuFinder::putOn(const Episode &episode, const QList<DanmakuComment> &c
     const QString key = keyOf(episode);
     m_loaded.insert(key, comments);
     if (!isOn(key)) m_on << DanmakuFind::Part{episode, comments};
-    // chosen among a show's episodes, or gone from the list since
     if (std::none_of(m_rows.cbegin(), m_rows.cend(), [&key](const Episode &row) { return keyOf(row) == key; })) setRows(m_rows);
     rowsChanged();
 }
@@ -1735,7 +1707,6 @@ void DanmakuFinder::look(double seconds, const QList<TrackPrefs::Comments> &pick
                 }
                 if (--*left > 0) return;
                 logInfo() << "Danmaku" << m_on.size() << "of the shows picked before have this episode";
-                // the site's own go before any other the user has not picked
                 if (m_on.isEmpty() && m_ownCount == 0) return lookAround();
                 if (!m_byHand) say({});
                 if (m_on.isEmpty()) emit foundNone();
@@ -1744,7 +1715,6 @@ void DanmakuFinder::look(double seconds, const QList<TrackPrefs::Comments> &pick
 }
 
 void DanmakuFinder::lookAround(const QStringList &only) {
-    // the rows and the message are those of the user's own search, where one was made
     if (!m_byHand) {
         m_listed = true;
         say(tr("Searching…"), true);
@@ -1753,12 +1723,10 @@ void DanmakuFinder::lookAround(const QStringList &only) {
         Client client(cancel);
         client.setBypassEnabled(false);
         DanmakuFind::Found result;
-        // the comments show at once, while slower platforms still add their rows
         const auto take = [this, cancel](const Episode &episode, const QList<DanmakuComment> &comments) {
             QMetaObject::invokeMethod(this, [this, cancel, episode, comments] {
                 if (cancel.isCancelled()) return;
                 if (!m_byHand) say({});
-                // once the site's own came or the user switched one on, nothing joins unasked
                 if (m_touched || m_ownCount > 0) {
                     m_loaded.insert(keyOf(episode), comments);
                     rowsChanged();
@@ -1804,7 +1772,6 @@ void DanmakuFinder::searchIfNew(const QString &text) {
 
 void DanmakuFinder::search(const QString &text) {
     DanmakuFind::Asked asked = DanmakuFind::read(text);
-    // E5 alone is an episode of the show that plays
     if (asked.title.isEmpty() && (asked.episode > 0 || asked.season > 0)) asked.title = m_video.hints.show.simplified();
     if (asked.title.isEmpty()) return;
     // for a variety show, anything typed after its name is one of its issues
@@ -1815,7 +1782,6 @@ void DanmakuFinder::search(const QString &text) {
     Wanted video = m_video;
     video.byHand = true;
     if (asked.season > 0) video.hints.season = asked.season;
-    // whatever is typed, it is for the video that plays and as long as that
     if (asked.episode > 0) {
         video.hints.episode = asked.episode;
         video.variety = {};
@@ -1831,7 +1797,6 @@ void DanmakuFinder::search(const QString &text) {
         }
     }
     const bool same = SubDl::isShow({asked.title, asked.season, asked.episode}, video.hints);
-    // a file's name can hold the episode too
     if (!same || DanmakuFind::read(video.hints.show).episode > 0) video.hints.show = asked.title;
     if (!same) {
         video.hints.tmdb.clear();
@@ -1839,7 +1804,6 @@ void DanmakuFinder::search(const QString &text) {
         video.malId = 0;
     }
     m_byHand = true;
-    // the rows whose number was still asked for go with it
     for (CancelToken *one : {&m_searchCancel, &m_countCancel}) {
         one->cancel();
         *one = CancelToken{};

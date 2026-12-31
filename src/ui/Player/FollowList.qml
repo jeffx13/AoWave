@@ -15,14 +15,11 @@ ColumnLayout {
     property string noneIcon: ""
     property string noneAction: ""
     property string summary: ""
-    // beside the search, and beside the summary under the list
     property alias tools: toolRow.data
     property alias footTools: footRow.data
-    // false while the rows stand in another order than the video's
     property bool inTime: true
     property int nowRow: -1
     property bool following: App.settings.listsFollow
-    // a row's button or menu in use keeps the rows where they are
     property bool held: false
     property int heldRow: -1
     readonly property Shades pal: Ui.shadesOf(root)
@@ -45,7 +42,6 @@ ColumnLayout {
         glide.stop()
         const from = list.contentY
         list.positionViewAtIndex(root.nowRow, ListView.Center)
-        // from far away the rows between would only fly past
         if (Math.abs(list.contentY - from) > list.height) return
         glide.to = list.contentY
         list.contentY = from
@@ -54,7 +50,6 @@ ColumnLayout {
     function follow() {
         if (root.following && !root.held && !pointerRests.running && !list.moving && !bar.pressed) root.toNow()
     }
-    // keeps the row in view once what opens under the list takes its room
     function hold(row) {
         root.heldRow = row
         Qt.callLater(root.showHeld)
@@ -70,7 +65,6 @@ ColumnLayout {
     spacing: Ui.sp(8)
 
     NumberAnimation { id: glide; target: list; property: "contentY"; duration: Theme.dur(180); easing.type: Easing.OutCubic }
-    // a pointer on its way to a row finds it where it was
     Timer { id: pointerRests; interval: 1200; onTriggered: root.follow() }
 
     RowLayout {
@@ -88,7 +82,6 @@ ColumnLayout {
         }
         Text {
             id: word
-            // hidden where it would leave the search too narrow to read
             visible: root.width - implicitWidth - followSwitch.implicitWidth - toolRow.implicitWidth - Ui.sp(22) >= Ui.sp(150)
             Layout.leftMargin: Ui.sp(4)
             text: qsTr("Follow")
@@ -109,7 +102,6 @@ ColumnLayout {
             }
             Tip { visible: !word.visible && followSwitch.hovered; text: word.text }
         }
-        // the space beside it goes with its last shown tool
         RowLayout { id: toolRow; Layout.leftMargin: visibleChildren.length > 0 ? 0 : -Ui.sp(6) }
     }
 

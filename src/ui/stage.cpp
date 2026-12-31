@@ -119,7 +119,6 @@ constexpr Field kFields[] = {
 };
 #undef FIELD
 
-// what a scene hands over that is no value of the shader's
 bool isPlacing(const QString &key) {
     static const QSet<QString> known{"pic", "flow", "shader", "id", "x", "y", "w", "h", "s", "sy"};
     return known.contains(key);
@@ -165,7 +164,7 @@ constexpr int kDotFloats = 6;
 
 enum class Kind { Plate, Puppet, Dots };
 
-// what one graphics device keeps for all stages, touched by its render thread alone
+// one per graphics device, touched by its render thread alone
 class Store {
 public:
     struct Kept {
@@ -219,7 +218,6 @@ public:
         return kept;
     }
 
-    // for a plate that draws all by itself
     QRhiTexture *blank(QRhiResourceUpdateBatch *batch) {
         if (!m_blank.texture) {
             QImage image(1, 1, QImage::Format_RGBA8888);
@@ -243,7 +241,6 @@ public:
         return made;
     }
 
-    // null for a shader that is not there or does not compile
     QRhiGraphicsPipeline *pipeline(Kind kind, const QString &shader, const QRhiRenderPassDescriptor *pass) {
         const auto [at, fresh] = m_pipelines.try_emplace({kind, shader});
         std::unique_ptr<QRhiGraphicsPipeline> &made = at->second;
@@ -383,7 +380,6 @@ protected:
     }
 
     void render(QRhiCommandBuffer *cb) override {
-        // a stage that let its pictures go keeps the last image
         if (!m_painting && !m_empty) {
             m_bound.clear();
             return;
@@ -399,7 +395,7 @@ protected:
             char *to = m_values->beginFullDynamicBufferUpdateForCurrentFrame();
             for (size_t i = 0; i < count; ++i) {
                 Values values = m_painting->layers[i].values;
-                // pixels a point, whatever size the texture was given
+                // k is pixels a point, whatever size the texture was given
                 values.k = float(pixels.width() / m_painting->size.width());
                 std::memcpy(to + i * step, &values, sizeof(values));
             }
@@ -498,7 +494,7 @@ private:
     std::vector<std::unique_ptr<Bound>> m_bound;
 };
 
-// one clock and one shelf of pictures for all stages, on the GUI thread
+// one clock and shelf of pictures for all stages, on the GUI thread
 class Stage::Room : public QObject {
 public:
     static Room *here(bool make = true) {
@@ -531,7 +527,6 @@ public:
     static QString flowOf(const QString &path) { return path.chopped(5) + QLatin1String("-f.webp"); }
 
     QSet<Stage *> stages;
-    // windows drawn into, whose graphics devices keep textures
     QList<QPointer<QQuickWindow>> windows;
     double time = 0;
 

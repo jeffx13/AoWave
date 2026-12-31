@@ -442,7 +442,6 @@ void Upscaler::logLoad() {
     if (subject != m_run.subject) {
         closeLoadRun();
         m_run.subject = subject;
-        // frames lost before this run are not its doing
         since("frame-drop-count", m_loadDrops);
         since("vo-delayed-frame-count", m_loadDelayed);
         since("mistimed-frame-count", m_loadMistimed);
@@ -622,7 +621,6 @@ QString writePatched(const QString &file, const QString &source) {
     return out.commit() ? path : QString();
 }
 
-// a plan runs at every picture change, so each version of a shader is read and hashed once
 QString patchedPath(const QString &file, const QString &source) {
     struct Patched { qint64 size = -1; QDateTime modified; QString path; };
     static thread_local QHash<QString, Patched> known;
@@ -843,7 +841,7 @@ UpscalerPlan VsrBackend::plan(const VideoFacts &video, const UpscalerPlan &curre
 double VsrBackend::scale(double fit, int64_t w, int64_t h) {
     double scale = std::min(4.0, std::floor(fit * 10.0) / 10.0);
     if (scale <= 1.0) return 0;
-    // d3d11vpp rounds size and crop apart; back off a hundredth
+    // d3d11vpp rounds size and crop apart, so back off a hundredth
     const auto clean = [w, h](float s) {
         for (const int64_t n : {w, h}) {
             const int side = int(s * float(n)) + (int(s * float(n)) & 1);

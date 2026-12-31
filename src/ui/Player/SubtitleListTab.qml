@@ -28,7 +28,6 @@ Item {
             model: root.lines
             searchName: qsTr("Search subtitle lines")
             nowRow: root.lines.current
-            // a word being read keeps its line
             held: root.card.open && root.card.inList
             noneIcon: "captions"
             none: root.lines.none
@@ -58,7 +57,6 @@ Item {
                 function jump() { root.player.seek(line.time) }
 
                 HoverHandler { id: lineHover }
-                // under the words, which keep their own clicks
                 MouseArea {
                     anchors.fill: parent
                     cursorShape: Qt.PointingHandCursor
@@ -117,7 +115,6 @@ Item {
         id: words
         property int slot: 0
         property bool lit: false
-        // what the other subtitle says meanwhile
         property string other: ""
         readonly property bool marked: root.card.open && root.card.inList && root.card.sentence === text && root.card.other === other
         signal jump()

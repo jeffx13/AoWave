@@ -24,7 +24,7 @@ const QString kEntry = QStringLiteral(".backup.db");
 constexpr int kAnime = 1;
 constexpr int kUnknown = 3;
 
-// dev/mangayomi's extensions, by the names the app finds a title's source by
+// names as dev/mangayomi's extensions have them
 const QList<Mangayomi::Extension> &extensions() {
     static const QList<Mangayomi::Extension> list{
         {QStringLiteral("爱壹帆"), QStringLiteral("爱壹帆 iyf.tv"), QStringLiteral("zh")},
@@ -45,7 +45,7 @@ QByteArray unpacked(const QString &path, QString &problem) {
         problem = file.errorString();
         return {};
     }
-    // bit 0 of the first entry's flags
+    // bit 0 of the first zip entry's flags marks a password
     if (const QByteArray head = file.peek(8); head.startsWith("PK\x03\x04") && head.size() == 8 && (head.at(6) & 1)) {
         problem = QCoreApplication::translate("Mangayomi", "It has a password. Save one without a password in Mangayomi and open that.");
         return {};
@@ -287,7 +287,6 @@ Mangayomi::Backup Mangayomi::readBackup(Library &library, const QString &path) {
             const QString link = it != stored.cend() ? it->link
                                  : site->provider == QLatin1String("AnimePahe") ? QLatin1Char('/') + url : url;
             if (it == stored.cend() ? mark > 0 || atPlay : mark != was) {
-                // its list says where it stands once it opens
                 QSqlQuery save = prepared(db, QStringLiteral("INSERT INTO episodes (show_link, link, row, title, titled, watched, position, duration, uncounted) "
                                                              "VALUES (?, ?, ?, ?, 1, ?, ?, ?, ?) ON CONFLICT(show_link, link) DO UPDATE SET "
                                                              "watched = excluded.watched, position = excluded.position, duration = excluded.duration, "
@@ -301,7 +300,6 @@ Mangayomi::Backup Mangayomi::readBackup(Library &library, const QString &path) {
         }
 
         const bool later = play.at > playedHere;
-        // marked there but never played, it goes on after the last one watched, as marks here do
         const QString place = later && !played.isEmpty() ? played : placeHere.isEmpty() ? last : placeHere;
         if (place != placeHere) {
             QSqlQuery move = prepared(db, QStringLiteral("UPDATE shows SET place = ?, place_count = -1 WHERE link = ?"), {place, show});

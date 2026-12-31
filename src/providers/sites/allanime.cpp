@@ -454,7 +454,6 @@ QList<ShowData> AllAnime::parseJsonArray(const QJsonArray &shows) {
         if (title.isEmpty() || link.isEmpty()) continue;
 
         ShowData &show = results.emplaceBack(title, link, coverImage(item), this, "", ShowData::Anime);
-        // MyAnimeList's score
         if (const double score = item["score"].toDouble(); score > 0) show.score = QString::number(score);
     }
     return results;

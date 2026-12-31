@@ -14,7 +14,7 @@ Skin {
     property bool brushing: false
     onBrushingChanged: App.setPointer(control, brushing ? "qrc:/App/resources/themes/ink/brush-pointer.webp" : "", 3, 29)
     Component.onDestruction: App.setPointer(control, "", 0, 0)
-    // started, never restarted, so the paper is asked at most 30 times a second
+    // start, not restart, so the paper is asked at most 30 times a second
     Timer { id: paced; interval: 34; onTriggered: look.feel() }
     function feel() {
         const at = control.pointer
@@ -25,7 +25,6 @@ Skin {
     Connections { target: Ui; function onScrolledChanged() { paced.start() } }
     Connections { target: look.Overlay.overlay; function onChildrenChanged() { paced.start() } }
 
-    // the sheet of the go under way, which takes further strokes for a moment
     property InkSheet open: null
 
     function begin(x, y) {

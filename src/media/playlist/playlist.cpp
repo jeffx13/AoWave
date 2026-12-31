@@ -59,7 +59,6 @@ Playlist::Playlist(QObject *parent) : QAbstractItemModel(parent) {
         m_remoteAheadAt = seconds;
         emit remoteResumeResolved(link, seconds);
     });
-    // a prefetched pick was made under the old preference or cap
     const auto prefetchAgain = [this] {
         m_prefetchCancel.cancel();
         m_prefetch = {};
@@ -84,7 +83,6 @@ Playlist::Playlist(QObject *parent) : QAbstractItemModel(parent) {
         });
 }
 
-// each play state, buffering or speed change ends a stretch, counted at its own speed
 void Playlist::tickWatch() {
     if (m_watchClock.isValid() && !m_watch.link.isEmpty()) {
         // flushed every minute, so a longer stretch means a system sleep or a stall
@@ -129,7 +127,6 @@ void Playlist::onPlayFinished() {
             if (server.isEmpty()) tryPlay(item.toStrongRef());
             else pickServer(m_serverListModel.indexOfServer(server));
         };
-        // a recovery goes on by itself, and so does the video a server was picked beside
         const auto aside = [this](const char *why) {
             if (m_recovering) logWarn() << "Player" << why;
             else if (!m_loadingItem) MainWindow::instance().reportWarning(QString::fromUtf8(why), tr("Servers"));
@@ -324,7 +321,7 @@ int Playlist::clear() {
     QList<Removed> removed;
     for (const auto &playlist : m_root->children()) {
         if (canRemove(playlist.data())) {
-            // the row it would have if the shows before it went one by one, so restoring backwards fits
+            // the row as if earlier shows went one by one, so restoring backwards fits
             removed << removal(playlist, int(kept.size()));
             deregisterPlaylist(playlist);
         } else {
@@ -364,7 +361,6 @@ bool Playlist::take(const QModelIndex &index) {
 void Playlist::restoreRemoved(int key) {
     const QList<Removed> removed = m_removed.take(key);
     for (auto it = removed.crbegin(); it != removed.crend(); ++it) {
-        // if queued again since, a paste list takes back the links it lacks
         if (const auto existing = it->item->isList() ? find(it->item->link) : nullptr) {
             const auto links = it->item->children();
             for (const auto &child : links) {
@@ -424,7 +420,6 @@ bool Playlist::playAt(int index) {
     return tryPlay(startItem(playlist));
 }
 
-// Next steps from a loading episode, or after Stop from the stopped one
 QSharedPointer<PlaylistItem> Playlist::stepOrigin() const {
     if (m_pendingItem && !m_pendingItem->isList()) return m_pendingItem;
     if (m_loadingItem && !m_loadingItem->isList()) return m_loadingItem;
@@ -560,7 +555,6 @@ void Playlist::pickServer(int index) {
         m_playRequested = true;
         m_serversTried = 0;
     }
-    // one still opening, failed or stopped starts from its saved place
     if (!playing) setLoadingItem(item);
     resolveServer(index, playing ? mpv->preciseTime() : -1, playing ? -1 : resumePoint(*item), false);
 }
@@ -569,7 +563,6 @@ void Playlist::keepPick(const QString &name) {
     if (name.isEmpty() || name != m_pickedServer) return;
     m_pickedServer.clear();
     m_serverListModel.setPreferredServer(m_serverListModel.indexOfServer(name));
-    // the next episode's was looked for with the server before
     if (m_prefetchFuture.isRunning() || (m_prefetch.valid && m_prefetch.chosen != name)) {
         m_prefetchCancel.cancel();
         m_prefetch = {};
@@ -606,7 +599,6 @@ void Playlist::resolveServer(int index, double at, double fraction, bool fresh) 
 
     m_cancel = CancelToken{};
     const bool picked = server.name == m_pickedServer;
-    // asked for by a pick or a Reload, not by a recovery
     const bool asked = !m_recovering;
     const int maxHeight = Settings::instance().maxHeight();
     m_resolving = true;
@@ -693,7 +685,7 @@ void Playlist::recoverStream(const QString &reason, double at, bool fromPlayer) 
     }
 
     const qint64 now = QDateTime::currentMSecsSinceEpoch();
-    // from the last load, so slow failures keep the tried list; a given-up round starts over
+    // timed from the last load, so slow failures keep the tried list
     if (m_recovery.link != item->link || m_recovery.loadedMs < 0
         || (m_recovery.loadedMs > 0 && now - m_recovery.loadedMs > healthyMs)) {
         m_recovery = Recovery{item->link};
@@ -760,7 +752,6 @@ void Playlist::recoverStream(const QString &reason, double at, bool fromPlayer) 
     m_recovering = false;
     logError() << "Player" << label << "could not be recovered:" << why;
     if (m_loadingItem) keepLoadingItem();
-    // one still playing what it holds counts as loaded now
     if (auto *mpv = MpvPlayer::instance(); mpv && mpv->progressing()) { m_recovery.loadedMs = now; return; }
     m_recovery.loadedMs = -1;
     m_retry = [this] { this->reload(); };
@@ -770,7 +761,7 @@ void Playlist::recoverStream(const QString &reason, double at, bool fromPlayer) 
                                        list && !list->name.isEmpty() ? list->name + " · " + label : label, QStringLiteral("play"));
 }
 
-// current, so Reload and a server pick try it again; nothing played, so the show's place stays
+// current so it can be retried, the show's place stays as nothing played
 void Playlist::keepLoadingItem() {
     const auto item = m_loadingItem;
     setLoadingItem({});
@@ -783,7 +774,6 @@ void Playlist::keepLoadingItem() {
 
 void Playlist::tellFinished() {
     const auto item = m_currentItem.toStrongRef();
-    // what follows the current one, not the one already loading
     if (!item || item == m_finishedTold || item->preview || item->extra || item->markedUnwatched || m_playPrivate
         || !m_currentCompleted || upNext()) return;
     m_finishedTold = item;
@@ -815,7 +805,6 @@ void Playlist::dropAsked() {
     m_linkCheck.cancel();
     m_playAppend.cancel();
     if (m_checking.isEmpty() && m_appendAsked.isEmpty() && m_awaited.isEmpty()) {
-        // no next step of what was hushed, but a request of its own
         m_openPaused = false;
         return;
     }
@@ -847,7 +836,6 @@ void Playlist::cancel() {
     emit isLoadingChanged();
 }
 
-// the list may hold the servers of the one that failed
 void Playlist::takeBackServers() {
     const auto current = m_currentItem.toStrongRef();
     if (!current || m_serversFor == current->link) return;
@@ -867,7 +855,6 @@ void Playlist::hush() {
     m_openPaused = isLoading() || mpv->isLoading();
 }
 
-// what was to open paused did not come
 void Playlist::settleHush() {
     const auto *mpv = MpvPlayer::instance();
     if (!isLoading() && !(mpv && mpv->isLoading())) m_openPaused = false;
@@ -941,7 +928,6 @@ void Playlist::appendShow(const ShowData &show, QSharedPointer<PlaylistItem> cac
         }
         if (m_episodeResume) m_episodeResume(pl);
         int last = state.lastWatchedRow(*pl);
-        // a saved place past the end means the site dropped episodes since
         const bool gone = last >= pl->count();
         if (gone) {
             if (namedEpisode) {
@@ -951,7 +937,6 @@ void Playlist::appendShow(const ShowData &show, QSharedPointer<PlaylistItem> cac
             }
             last = int(pl->count()) - 1;
         }
-        // queued into the list that plays, it leaves that where it is
         if (last >= 0 && (doPlay || !isPlaying(pl->link))) {
             pl->setCurrentIndex(last);
             // the episode's own progress goes first, as a look back leaves the show's at 100%
@@ -961,7 +946,6 @@ void Playlist::appendShow(const ShowData &show, QSharedPointer<PlaylistItem> cac
         int idx = append(pl);
         if (!doPlay) emit queued(pl->name, listed && (!namedEpisode || began == pl->startsAt(Settings::instance().watchedFraction())));
         if (doPlay && replace) m_replacePending = pl;
-        // a named episode plays even if watched; a show resumes at its next unwatched one
         if (doPlay && namedEpisode && last >= 0) tryPlay(pl->at(last));
         else if (doPlay) playAt(idx);
     };
@@ -1041,14 +1025,12 @@ Playlist::Counted Playlist::countedAs(const QSharedPointer<PlaylistItem> &item) 
         const Counted own{item->link, list ? list->link : QString(), item->link, item->row(), item->number, item->extra};
         return list && list->isLocalDir() && m_keptLookup ? countedAs(own, m_keptLookup(item->link)) : own;
     }
-    // a reload of the show can move the episode's row
     Counted counted = m_countedAs;
     if (const auto show = find(counted.link))
         if (const int row = show->indexOf(counted.episodeLink); row >= 0) counted.row = row;
     return counted;
 }
 
-// one whose episode the site dropped counts as any file of its folder
 Playlist::Counted Playlist::countedAs(const Counted &own, const KeptEpisode &kept) const {
     int row = kept.valid ? kept.episodeIndex : -1;
     if (const auto show = kept.valid ? find(kept.showLink) : nullptr)
@@ -1060,7 +1042,6 @@ QString Playlist::fileOf(const PlaylistItem &item, const PlaylistItem &list) con
     return list.isLocalDir() ? item.link : m_downloaded.itemLink == item.link ? m_downloaded.file : QString();
 }
 
-// downloads report as local files, in any list
 void Playlist::reportLocalProgress(const PlaylistItem &item, const PlaylistItem &list, double progress, double duration) const {
     if (const QString file = fileOf(item, list); !file.isEmpty())
         emit localProgressUpdated(file, list.isLocalDir() ? list.link : QFileInfo(file).absolutePath(), progress, duration);
@@ -1095,7 +1076,6 @@ void Playlist::queueDownloaded(const QString &path) {
     if (const KeptEpisode kept = m_keptLookup ? m_keptLookup(path) : KeptEpisode{}; kept.valid) {
         if (const auto show = find(kept.showLink)) {
             if (const int row = show->indexOf(kept.episodeLink); row >= 0 && canRemove(show.data())) {
-                // a pick, as Queue in Details makes one; the show's place moves only once it plays
                 const auto episode = show->at(row);
                 const bool already = show->queued == episode;
                 show->queued = episode;
@@ -1272,7 +1252,6 @@ static double playedFraction(const MpvPlayer &mpv, const PlaylistItem &item) {
 void Playlist::setPrivateViewing(bool on) {
     if (m_private == on) return;
     if (on && !m_playPrivate) {
-        // what was watched until now still counts
         saveProgress(true);
         tickWatch();
         flushWatch();
@@ -1353,7 +1332,6 @@ void Playlist::ensureMpvProgressConnection() {
     connect(mpv, &MpvPlayer::photoTaken, this, [this, mpv](const QString &file) {
         const auto item = m_currentItem.toStrongRef();
         const Counted counted = countedAs(item);
-        // local files have no show page to keep a screenshot on
         if (!item || m_playPrivate || counted.link.isEmpty() || LocalMedia::onThisPc(counted.link)) return;
         const QString episode = item->titled || item->number < 0 ? item->displayName.simplified()
                                                                  : QStringLiteral("E%1").arg(item->number, item->number < 10 ? 2 : 0, 'g', -1, QLatin1Char('0'));
@@ -1370,7 +1348,6 @@ void Playlist::ensureMpvProgressConnection() {
 
     connect(mpv, &MpvPlayer::mpvStateChanged, this, [this]() {
         auto *player = MpvPlayer::instance();
-        // by Space, by a click on its episode or by Cancel
         if (player && player->state() == MpvPlayer::Playing && std::exchange(m_held, false)) takeBackServers();
         if (!player || player->state() != MpvPlayer::Paused || player->buffering()) return;
         keepFrame();
@@ -1407,7 +1384,6 @@ void Playlist::onPlaybackProgress() {
     // a mark made while it plays pushes on its own, once its Undo has passed
     if (currentItem->markedWatched) m_currentCompleted = true;
     const double progress = playedFraction(*mpv, *currentItem);
-    // one marked unwatched counts again once played from before the watched mark
     if (progress > 0) currentItem->markedUnwatched = false;
     if (progress <= 0) return;
     const bool completed = progress >= Settings::instance().watchedFraction();
@@ -1434,7 +1410,6 @@ void Playlist::onPlaybackProgress() {
 
 bool Playlist::tryPlay(const QSharedPointer<PlaylistItem> &item) {
     auto *mpv = MpvPlayer::instance();
-    // the one that is open goes on where it stands, unless its stream has died
     if (const auto target = resolveToPlayableItem(item); target && mpv && !m_resolving && !m_loadingItem
         && m_currentItem.toStrongRef() == target && mpv->state() != MpvPlayer::Stopped
         && (m_recovery.link != target->link || m_recovery.loadedMs >= 0)) {
@@ -1515,7 +1490,6 @@ bool Playlist::loadItem(const QSharedPointer<PlaylistItem> &item) {
     auto playlistRef = resolvedItem->parent();
     if (!playlistRef) return false;
 
-    // a downloaded episode goes on where the show stands, a finished one from its own place
     if (playlistRef->isLocalDir() && m_keptLookup)
         if (const KeptEpisode kept = m_keptLookup(resolvedItem->link);
             kept.valid && kept.progress >= 0 && kept.progress < Settings::instance().watchedFraction())
@@ -1577,7 +1551,7 @@ Source Playlist::resolvePlayback(const QSharedPointer<PlaylistItem> &item,
         if (item->availableAt > QDateTime::currentSecsSinceEpoch())
             throw AppException(tr("Higher membership tiers get %1 early. It opens to you on %2.")
                                    .arg(item->displayName.simplified(),
-                                        // Ui.dateText's weekdayTime, which each language orders its way
+                                        // reuses Ui.dateText's translated weekdayTime, ordered per language
                                         QLocale().toString(QDateTime::fromSecsSinceEpoch(item->availableAt),
                                                            QCoreApplication::translate("Ui", "ddd d MMM, HH:mm").replace(QStringLiteral("HH:mm"), Settings::clockForm()))),
                                tr("Early access"));
@@ -1727,7 +1701,6 @@ Source Playlist::loadOnlineSource(const QSharedPointer<PlaylistItem> &item,
 
     auto result = ServerSelector::findWorkingServer(&client, provider, servers);
     if (!result.found()) {
-        // any of them can still be tried by hand
         QMetaObject::invokeMethod(this, [this, link = item->link, servers, provider, cancel] {
             if (!cancel.isCancelled()) applyServers(link, servers, provider, {}, {});
         }, Qt::QueuedConnection);
@@ -1911,7 +1884,7 @@ void Playlist::finalizePlayback(const QSharedPointer<PlaylistItem> &item) {
     const int itemRow = item->row();
     const int place = playlist->placeIndex();
     playlist->setCurrentIndex(itemRow);
-    // Library places looks back, ahead and extras; all else moves it here, even after a failed load
+    // Library places looks back, ahead and extras, all else moves the place here even after a failed load
     const bool ahead = place >= 0 && itemRow > place && !playlist->isLocalDir()
                        && !playlist->passedOver(place, itemRow, Settings::instance().watchedFraction()).isEmpty();
     if (m_playPrivate && place < 0) playlist->keepNoPlace();
@@ -1925,7 +1898,7 @@ void Playlist::finalizePlayback(const QSharedPointer<PlaylistItem> &item) {
         if (m_countedAs.link != playlist->link) {
             emit metadataLoaded(kept.showLink, kept.showTitle, kept.cover, kept.provider, 0, 0, -1);
         } else {
-            // a folder holds all it will, and the library needs its list to know its last file
+            // the library needs a folder's list to know its last file
             if (m_episodeResume) m_episodeResume(playlist);
             emit metadataLoaded(playlist->link, playlist->name, QString(), QString(), playlist->episodeCount(), 0, 1);
         }
@@ -1939,13 +1912,11 @@ void Playlist::finalizePlayback(const QSharedPointer<PlaylistItem> &item) {
         emit progressUpdated(m_countedAs.link, m_countedAs.row, item->progress(), mpv ? mpv->preciseDuration() : 0.0,
                              m_countedAs.extra);
     }
-    // the time so far belongs to the episode before
     tickWatch();
     flushWatch();
     m_watch = {counts ? m_countedAs.link : QString()};
     setCurrentItem(item);
     if (!watched.isEmpty()) emit watchedFileLeft(watched);
-    // the round's own load starts its clock
     if (m_recovery.link == item->link && m_recovery.loadedMs == 0) m_recovery.loadedMs = QDateTime::currentMSecsSinceEpoch();
     m_recovering = false;
     m_prefetchRefreshed = false;
@@ -1958,7 +1929,6 @@ void Playlist::finalizePlayback(const QSharedPointer<PlaylistItem> &item) {
         if (queued && isPlaying(queued->link))
             dropOtherQuickPlayRows(queued->link);
     }
-    // a one-off video replaces the other one-offs; queued shows stay
     if (const auto started = std::exchange(m_replacePending, {}); started && isPlaying(started->link)) {
         const auto rows = m_root->children();
         for (const auto &row : rows)
@@ -1993,7 +1963,6 @@ static void openSubtitle(const QUrl &url, int line) {
 }
 
 static void openSubtitles(const QList<QUrl> &urls) {
-    // two at once are the two lines
     for (int i = 0; i < qMin<qsizetype>(2, urls.size()); ++i) openSubtitle(urls[i], urls.size() > 1 ? i + 1 : 0);
 }
 
@@ -2036,7 +2005,6 @@ bool Playlist::openUrl(QUrl url, bool play) {
 }
 
 void Playlist::openDropped(QList<QUrl> urls, bool play) {
-    // subtitles wait for the video dropped with them, whichever comes first
     const auto last = std::ranges::stable_partition(urls, [](const QUrl &url) { return !isSubtitleFile(url); });
     const QList<QUrl> subtitles(last.begin(), last.end());
     urls.resize(urls.size() - subtitles.size());
@@ -2064,7 +2032,6 @@ bool Playlist::openLocalPath(const QUrl &url, bool play) {
     const auto began = there ? playlist->startsAt(Settings::instance().watchedFraction()) : nullptr;
     if (playlist) {
         int row = file.isEmpty() ? -1 : playlist->indexOf(file);
-        // added since the last scan, or of a type a folder does not list
         if (!file.isEmpty() && row < 0 && pathInfo.exists() && !isUnder(m_loadingItem, dirPath)) {
             rescanFolder(dirPath, file);
             row = playlist->indexOf(file);
@@ -2100,7 +2067,6 @@ bool Playlist::openLocalPath(const QUrl &url, bool play) {
         tryPlay(playlist);
     } else if (playlist && listed) {
         const auto named = playlist->at(playlist->indexOf(file));
-        // a file asked for by name plays even if it was watched; the list that plays goes on where it is
         if (named && !isPlaying(dirPath)) playlist->queued = named;
         emit queued(named ? pathInfo.completeBaseName() : playlist->name, there && (!named || isPlaying(dirPath) || began == named));
     }
@@ -2216,7 +2182,6 @@ void Playlist::rescanFolder(const QString &path, const QString &file) {
     const bool wasStopped = isUnder(stopped, path);
 
     if (holdsCurrent) saveProgress(true);
-    // the file playing or asked for stays listed whatever its type
     const QString named = !file.isEmpty() ? file
                           : holdsCurrent && QFileInfo(prevLink).absolutePath() == path && QFile::exists(prevLink) ? prevLink : path;
 
@@ -2416,7 +2381,6 @@ static QVariantMap factsOf(PlaylistItem &item, const PlaylistItem &list) {
 }
 
 QVariantMap Playlist::asked() const {
-    // newer than an episode still being cancelled
     if (!m_appendAsked.isEmpty()) return m_appendAsked;
     if (!m_awaited.isEmpty()) return m_awaited;
     if (!m_checking.isEmpty()) return {{"title", m_checking}};
@@ -2453,7 +2417,6 @@ QVariantMap Playlist::rowAt(const QModelIndex &index) const {
             {"title", show ? show->name : QString()}};
 }
 
-// the list right under the root that holds it
 static QSharedPointer<PlaylistItem> topOf(QSharedPointer<PlaylistItem> item, const QSharedPointer<PlaylistItem> &root) {
     while (item && item->parent() != root) item = item->parent();
     return item;
@@ -2582,7 +2545,7 @@ void Playlist::tellPlayer(PlaylistItem &item) {
     mpv->setEpisodeKey(item.link);
     const PlaylistItem *show = providerShowOf(&item);
     mpv->subtitles()->setHints(subtitleHintsOf(item), show ? !show->provider()->burnsSubtitles() : (item.type & PlaylistItem::Local) != 0);
-    // the platforms have anime and Chinese shows, and whatever was found there by hand
+    // the danmaku platforms have anime and Chinese shows
     static const QStringList kKnown{QString(), QStringLiteral("ja"), QStringLiteral("zh")};
     const DanmakuFind::Wanted video = danmakuVideoOf(item);
     mpv->danmakuFinder()->setVideo(video, (show || (item.type & PlaylistItem::Local)) && (!item.extra || video.variety.variety) && !item.preview
@@ -2642,7 +2605,6 @@ QVariant Playlist::data(const QModelIndex &index, int role) const {
     case LinkRole:
         return item->link;
     case LineRole: {
-        // an extra that names no issue (加更版) says the one of the episode it follows
         if (const auto list = item->parent(); list && item->extra && item->titled && VarietyTitle::parse(item->name, true).issue < 0)
             for (int i = item->row() - 1; i >= 0; --i)
                 if (const auto before = list->at(i); !before->extra && !before->preview && before->titled) {
@@ -2689,7 +2651,7 @@ bool Playlist::isFilteredOut(const QModelIndex &index, const QString &filter) co
     const QString text = Hans::fold(filter.trimmed());
     bool numeric = false;
     const float asked = text.toFloat(&numeric);
-    // a number finds that episode alone, or titles holding it; an unnumbered row carries -1
+    // an unnumbered row carries -1
     if (numeric && item->number >= 0 && item->number == asked) return false;
     return !Hans::fold(numeric ? item->name : item->displayName).contains(text, Qt::CaseInsensitive);
 }
@@ -2730,7 +2692,6 @@ void Playlist::openResolved(Source &info) {
     // the old server plays on while the new one resolves, so resume at its time
     if (target && target == current && info.startSeconds > 0 && mpv->progressing())
         info.startSeconds = mpv->preciseTime();
-    // it plays on while the next one resolves, so save where it is now
     if (target != current) {
         saveProgress(true);
         keepFrame();

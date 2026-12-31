@@ -1,7 +1,7 @@
 .pragma library
 .import "../scene.js" as Scene
 
-// up raises the surf by that many points as the tide comes in
+// up is in points
 function side(stage, t, k, up = 0) {
     const h = stage.height, z = 128 * k
     for (const [y, sc, sp, ph, tint, turn] of [[-34, 1.05, 6, 0.1, 0.45, 1], [-8, 1.25, 5, 0.5, 0.22, 0], [16, 1.5, 4.4, 0.8, 0, 1]])
@@ -10,7 +10,7 @@ function side(stage, t, k, up = 0) {
                            claw: 0.002, turn: turn, tint: up > 0 ? tint + 0.25 : tint, ink: [0.10, 0.24, 0.40] })
 }
 const lit = (a, b, k) => a.map((c, i) => Scene.mix(c, b[i], k))
-// the light of hour, weather and the app's mood {swell, trouble, joy}, up on the sky, low on the rest
+// mood is {swell, trouble, joy}, up lights the sky and low the rest
 function light(world, mood, night) {
     const under = Scene.clamp(-world.sun / 9), low_ = Scene.clamp(1 - world.sun / 20) * (night ? 1 - Scene.clamp((-world.sun - 3) / 9) : 1)
     let up = lit([1, 1, 1], world.rising ? [0.98, 0.84, 0.90] : [0.98, 0.76, 0.74], low_), low = lit([1, 1, 1], world.rising ? [1.08, 0.94, 0.88] : [1.14, 0.88, 0.68], low_)
@@ -81,7 +81,6 @@ function block(stage, id, t, l, o, now) {
     outside(stage, now, l)
 }
 const LIBRARY = { of: "library", y: 0.46, moon: [0.36, 0.33] }, HISTORY = { of: "history", y: 0.60, moon: [0.24, 0.30] }, SETTINGS = { of: "settings", y: 0.24, moon: [0.62, 0.24] }
-// clouds hide it, and near the new moon only a dark hole would be left
 function moonShows(l) { return !["rain", "storm", "fog"].includes(l.world.weather) && (l.world.feast === "midautumn" || l.moon > 0.1 && l.moon < 0.9) }
 function moonOn(scene, w, h, l) {
     if (!l.night || !moonShows(l)) return null
@@ -125,7 +124,6 @@ function shoal(stage, t, dt, night, all) {
     Scene.plate(stage, "waterfall", t, Object.assign({ dark: night ? 0.8 : 0, run: 0.06 }, o))
     const on = Scene.at(stage, "waterfall", o), top = on(0, 330)[1], foot = on(0, 1180)[1], pool = on(0, 1560)[1], left = on(330, 0)[0], right = on(770, 0)[0]
     const z = w * Math.max(0.20, 0.60 / Math.sqrt(Math.max(1, keys.length)))
-    // the lowest are the nearest, so they are painted last
     keys.sort((a, b) => all[b].k - all[a].k)
     for (const key of keys) {
         const c = all[key], r = n => Scene.rnd(c.lane * 7.7 + n), lane = keys.length === 1 ? 0.45 : (c.lane * 0.618 + 0.22) % 1, x = Scene.mix(left, right, 0.08 + 0.84 * lane)
@@ -176,7 +174,6 @@ function finale(stage, t) {
     Scene.plate(stage, "dragon", t, { y: 0.42, zoom: 1.02 + 0.015 * Math.sin(t * 0.4), x: 0.5 + 0.01 * Math.sin(t * 0.3), run: 0.06 })
     Scene.petals(stage, t, 46, { fill: [0.86, 0.30, 0.24], rim: [0.35, 0.08, 0.08], k: 1.5 })
 }
-// the page turn's wave, its length for width w and where its tail is at k, 0 to 1
 const long = w => 2300 * w / 1378
 function tail(w, k) {
     const e = k < 0.5 ? 2 * k * k * 0.9 + 0.1 * k : 1 - (2 * (1 - k) * (1 - k) * 0.9 + 0.1 * (1 - k))
@@ -219,7 +216,6 @@ function emptyLibrary(stage, t, night, low) {
     emptyPlate(stage, "lantern", t, "library", low, 190, { glow: 0.45 + 0.12 * Math.sin(t * 0.7), run: 0.05 })
     Scene.petals(stage, t * 0.7, 14, { fill: [0.98, 0.86, 0.66], rim: [0.55, 0.32, 0.22], k: 0.8 })
 }
-// a line of its clouds would strike the words out
 function emptyHistory(stage, t, night, low) { emptyPlate(stage, "fuji", t, "history", low, 200, { dark: night ? 0.8 : 0, soft: rise(stage, 200, low * 1.45) }) }
 function emptyDownloads(stage, t, night, low) { emptyPlate(stage, "golden-sea", t, "downloads", low, 190, { dark: night ? 0.8 : 0 }) }
 function nothingFound(stage, t, night, low) { emptyPlate(stage, "whirlpools", t, "found", low, 190, { dark: night ? 0.8 : 0, run: 0.055 }) }
@@ -229,12 +225,11 @@ function height(heights, x) {
     const at = Scene.clamp(x) * 15, i = Math.min(14, Math.floor(at)), of = n => heights["m" + (Math.floor(n / 4) + 1) + (n % 4 + 1)]
     return Scene.mix(of(i), of(i + 1), Scene.ease(at - i))
 }
-// water from the line top(x) gives, x a share of the width, down to the foot
+// top(x) gives the water line, x a share of the width
 function body(stage, t, top, ink, n = 48) {
     for (let i = 0; i < n; i++)
         stage.plate({ pic: "sea-far", x: stage.width * i / n - 0.5, y: top((i + 0.5) / n), w: stage.width / n + 1.5, h: stage.height, t: t, run: 0, tint: 1, ink: ink })
 }
-// deep water, by how far it has gone into the haze
 const deep = (air, haze) => lit([0.075, 0.175, 0.300], air, haze)
 // up is how high the flood stands, 0 to 1
 function slosh(stage, t, up, heights, night) {

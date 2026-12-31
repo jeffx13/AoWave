@@ -8,26 +8,22 @@ Item {
     property alias label: rowLabel.text
     property alias sublabel: rowSub.text
     property color mark: "transparent"
-    // one item, which this row places
     default property alias content: slot.data
     readonly property Item control: slot.children.length > 0 ? slot.children[0] as Item : null
     readonly property var flip: Ui.flipOf(slot.children)
     readonly property real gap: Ui.sp(14)
     // a ComboBox counts by its implicit width, as below the name it fills the row
     readonly property real taken: !control ? 0 : control instanceof ComboBox ? control.implicitWidth : control.width
-    // set by a neighbouring row, so their controls begin in line
     property real nameRoom: 0
     readonly property real ownRoom: {
         void metrics.font
         return Math.ceil(metrics.advanceWidth(rowLabel.text))
     }
-    // a long name or sublabel may wrap to two lines rather than push a small control below
     readonly property real named: Math.max(Math.min(Math.max(nameRoom, ownRoom), Math.max(Ui.sp(116), width * 0.44)), Math.min(subRoom / 2, width * 0.5))
     readonly property real subRoom: {
         void subMetrics.font
         return rowSub.text === "" ? 0 : Math.ceil(subMetrics.advanceWidth(rowSub.text)) + rowSub.leftPadding
     }
-    // always under it, for one whose size changes with what it holds
     property bool below: false
     readonly property bool under: below || named + gap + taken > width + 0.5
 

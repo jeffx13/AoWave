@@ -2,7 +2,6 @@
 #extension GL_GOOGLE_include_directive : enable
 #include "noise.glsl"
 
-// painted ink: thin where the brush ran dry, black where it rested
 layout(location = 0) in vec2 qt_TexCoord0;
 layout(location = 0) out vec4 fragColor;
 layout(binding = 1) uniform sampler2D wet;
@@ -10,7 +9,6 @@ layout(std140, binding = 0) uniform buf {
     mat4 qt_Matrix;
     float qt_Opacity;
     vec2 px;
-    // melt 0 is whole, 1 all run off into what it becomes, at heart
     float melt;
     vec2 heart;
     vec4 ink;

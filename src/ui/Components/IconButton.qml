@@ -12,7 +12,7 @@ AbstractButton {
     property string size: ""
     readonly property bool framed: size === "large"
     property int    iconSize: Ui.sp(size === "small" ? 14 : size === "bar" ? 20 : size === "play" ? 22 : 18)
-    // on a surface over video that is not marked as one
+    // "overlay" on a surface over video that is not marked as one
     property string variant: ""
     Place.over: variant === "overlay"
     readonly property bool overlay: Ui.inOverlay(btn)
@@ -31,7 +31,6 @@ AbstractButton {
     implicitWidth: size === "small" ? Ui.sp(26) : size === "large" ? Ui.controlHeight : size === "play" ? Ui.sp(48)
                  : size === "bar" ? Ui.sp(42) : size === "top" ? Ui.sp(32) : Ui.sp(34)
     implicitHeight: implicitWidth
-    // on a painting the disc stays and only its sign fades
     opacity: enabled || size === "top" ? 1 : 0.4
     focusPolicy: Qt.TabFocus
     hoverEnabled: true

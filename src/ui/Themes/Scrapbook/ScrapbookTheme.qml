@@ -18,7 +18,6 @@ Measures {
         link: "#ff9d84"; lit: "#f0c23e"; gold: "#f0c23e"; good: "#8fd3aa"; bad: "#ff9d84"; warn: "#f0c23e"; info: "#8fc4f2"
         scrim: "#8c1a1208"; badgeRim: "#fffdf6"
     }
-    // shades on a coloured card, which needs stronger inks than the page
     slipDay: Shades {
         paper: "#f1e4c5"; card: "#fffdf6"; raised: "#fffaee"; tint: "#e3d3b0"; deep: "#3a5030"; deepInk: "#fbf5e6"
         text: "#2c231b"; soft: "#3b3126"; sub: "#463a2b"; line: "#40352c24"; key: "#61352c24"; rule: "#807fb0d8"

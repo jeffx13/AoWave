@@ -12,7 +12,6 @@ TextField {
     property string trailingIcon: ""
     property string trailingTip: ""
     signal trailingClicked()
-    // the clear button emptied it, not the keys
     signal cleared()
     readonly property bool overlay: Ui.inOverlay(field)
     property alias switches: switches.data

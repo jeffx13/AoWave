@@ -6,7 +6,6 @@ Skin {
     required property EpisodeTile control
     readonly property bool now: control.now
     ink: now ? "#ffffff" : control.seen ? pal.card : control.early ? "#3f9fd6" : pal.text
-    // on the yellow strip, by night as well
     wordInk: now ? "#1b1718" : null
     inset: Ui.sp(5)
     TextMetrics { id: number; font.pixelSize: Ui.tp(17); text: look.control.tag }

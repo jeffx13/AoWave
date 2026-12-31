@@ -97,7 +97,6 @@ Tracker::Entry Kitsu::entryFor(Client *client, const QString &remoteId) {
     const QJsonObject json = response.toJsonObject();
     if (response.code != 200 || !json.value("data").isArray()) return failed(entry, session);
     const QJsonObject row = json.value("data").toArray().at(0).toObject();
-    // on no list, so only the anime itself names it
     const QJsonObject anime = !row.isEmpty() ? json.value("included").toArray().at(0).toObject()
         : session.get(Tracker::api(kApi) + QStringLiteral("/anime/") + remoteId, headers(token), {{"fields[anime]", fields}})
               .toJsonObject().value("data").toObject();

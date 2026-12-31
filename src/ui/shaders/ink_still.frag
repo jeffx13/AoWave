@@ -1,6 +1,5 @@
 #version 440
 
-// a picture's shape in one colour, or in its own, as far as it has been painted
 layout(location = 0) in vec2 qt_TexCoord0;
 layout(location = 0) out vec4 fragColor;
 layout(binding = 1) uniform sampler2D shape;
@@ -10,7 +9,6 @@ layout(std140, binding = 0) uniform buf {
     vec4 ink;
     // ends is the part painted, as left, top, right, bottom
     vec4 ends;
-    // 1 keeps the picture's own colours
     float own;
 };
 

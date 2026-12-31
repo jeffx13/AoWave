@@ -4,7 +4,6 @@ import QtQuick
 QtObject {
     id: theme
 
-    // in the order Settings shows them
     readonly property list<Measures> all: [WaveTheme {}, InkTheme {}, MangaTheme {}, ScrapbookTheme {}]
     // one of them, or "surprise" for another each day
     property string name: "wave"
@@ -20,7 +19,6 @@ QtObject {
 
     readonly property Measures look: name === "surprise" ? all[today % all.length] : all.find(one => one.name === name) ?? all[0]
     readonly property Shades pal: night ? look.night : look.day
-    // of what lies over a video, dark by day too
     readonly property Shades over: look.film
     readonly property Shades slip: night ? look.slipNight : look.slipDay
     readonly property bool isLight: !night
@@ -70,7 +68,7 @@ QtObject {
 
     readonly property color hoverFill:     Qt.alpha(pal.text, 0.07)
 
-    // selected text keeps its own colour on this wash, at 4.5:1 or more on every surface
+    // selected text keeps its colour, so the wash holds 4.5:1 or more on every surface
     readonly property color selection:     Qt.alpha(pal.accent, isLight ? 0.18 : 0.25)
     readonly property color overlaySelection: Qt.alpha(Qt.darker(over.accent, 1.8), 0.7)
     readonly property color accentSoft:    Qt.alpha(accent, 0.12)

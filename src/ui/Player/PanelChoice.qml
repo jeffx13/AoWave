@@ -3,7 +3,6 @@ import QtQuick
 
 Item {
     id: choice
-    // as a Segmented takes them
     property var parts: []
     property string current: ""
     property alias previewFont: box.previewFont

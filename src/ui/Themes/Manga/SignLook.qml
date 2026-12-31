@@ -1,7 +1,7 @@
 import QtQuick
 import App
 
-// for the legend of the marks; a box draws its own
+// only for the legend, as a box draws its own marks
 Skin {
     id: look
     required property var control

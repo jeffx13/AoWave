@@ -5,7 +5,6 @@ Item {
     id: card
     property real aspectRatio: Ui.coverAspect
     property int place: 0
-    // its column, so a wave can run through a row
     property int across: place
     // how far it lies over a cover that is held down, 0 to 1, else -1
     property real held: -1

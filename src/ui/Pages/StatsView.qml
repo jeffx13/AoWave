@@ -4,26 +4,21 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import App
 
-// time counts only while a video plays, so a pause, buffering or a seek adds nothing
 FocusScope {
     id: statsView
 
     required property PageTop pageTop
     readonly property Flickable view: scroller
-    // at is the button that opens the menu
     signal menuAsked(Item at)
 
     property int days: 7
     property var stats: ({})
     readonly property real watched: stats.seconds ?? 0
-    // every day of the period since counting began, played or not
     readonly property int periodDays: Math.max(1, stats.periodDays ?? 1)
     readonly property bool empty: watched <= 0 && (stats.finished ?? 0) <= 0
-    // no other period would show more
     readonly property bool never: days === 0 || (stats.since ?? "") === ""
 
     function refresh() { stats = App.library.watchStats(days) }
-    // past midnight the new day gets its bar
     readonly property real today: new Date(Ui.now).setHours(0, 0, 0, 0)
     onTodayChanged: if (visible) refresh()
     function setDays(value) {
@@ -31,7 +26,6 @@ FocusScope {
         App.settings.setValue("stats/days", value)
         refresh()
     }
-    // where each range was left, for the visit
     property var places: ({})
     function turnDays(value) {
         if (value === days) return
@@ -40,7 +34,6 @@ FocusScope {
             places[days] = at
             setDays(value)
             const kept = places[value] ?? Math.min(at, head)
-            // while the painted top is in sight the tabs stand still
             scroller.contentY = at < head && kept < head ? at : kept
             Qt.callLater(() => scroller.returnToBounds())
         })
@@ -86,7 +79,6 @@ FocusScope {
         }
         return out
     }
-    // from when time began counting, since episodes finished before then have no time
     function months() {
         const list = stats.days ?? []
         if (list.length === 0) return []
@@ -109,10 +101,8 @@ FocusScope {
         return type >= 1 && type <= 6 ? Ui.showTypeNames[type] : qsTr("Other")
     }
     function lastPart(link) { return String(link).replace(/[\\/]+$/, "").split(/[\\/]/).pop() }
-    // how often the period holds each weekday, 0 being Sunday, since 30 days hold two of them five times
     function weekdayCounts() {
         const counts = [0, 0, 0, 0, 0, 0, 0], today = new Date(statsView.today)
-        // no earlier than the day counting began, as the totals are
         const since = dayOf(stats.since || isoDay(today))
         const start = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1 - days)
         let at = days > 0 && start > since ? start : since
@@ -126,7 +116,6 @@ FocusScope {
     Item {
         id: tools
         anchors { left: parent.left; right: parent.right; leftMargin: Ui.pageMargin; rightMargin: Ui.pageMargin }
-        // the tabs rule the figures, so they sit below an album until it scrolls away
         readonly property real pinned: statsView.pageTop.below + Ui.sp(14)
         y: album.visible && !statsView.empty ? Math.max(pinned, content.y + album.height + Ui.sp(20) - scroller.contentY) : pinned
         z: 4
@@ -231,7 +220,6 @@ FocusScope {
 
             GridLayout {
                 id: tiles
-                // a theme's slanted panels leave their words less room
                 readonly property real least: Math.max(Ui.sp(180), Ui.sp(130) + 2 * finished.pad)
                 readonly property int fit: Math.floor((width + columnSpacing) / (least + columnSpacing))
                 Layout.fillWidth: true
@@ -394,7 +382,6 @@ FocusScope {
 
     component Tile: Item {
         id: tile
-        // the first of them, which some themes set larger
         property bool main: false
         property string label
         property string value
@@ -412,12 +399,10 @@ FocusScope {
         Accessible.name: Ui.labelled(label, value) + (detail !== "" ? ", " + detail : "")
         transform: Translate { y: -(frame.skin?.sink ?? 0) }
         Skinned { id: frame; anchors.fill: parent; part: "Figure"; control: tile }
-        // from the top, so a row of them keeps its numbers in line when one detail wraps
         Column {
             id: words
             anchors { left: parent.left; right: parent.right; top: parent.top; leftMargin: tile.pad; rightMargin: tile.pad; topMargin: tile.head }
             spacing: Ui.sp(1)
-            // a long duration in a wordy language shrinks rather than lose its minutes
             Text {
                 width: parent.width
                 text: tile.value
@@ -477,7 +462,6 @@ FocusScope {
         function opens(row): bool { return !!row?.link && Ui.hasDetails(row.provider) }
         function open(row) { if (opens(row)) App.openShowInfo(row.link, row.provider, row.name) }
         readonly property real peak: rows.reduce((most, row) => Math.max(most, row.value), 0)
-        // one width for every figure, so all the bars share one scale
         readonly property real figureWidth: { void figureMetrics.font.pixelSize; return Math.ceil(rows.reduce(
             (widest, row) => Math.max(widest, figureMetrics.advanceWidth(row.figure)), 0)) + 2 }
         spacing: 0
@@ -576,7 +560,6 @@ FocusScope {
         readonly property int best: most > 0 && values.length > 2 && values.length < 60 ? values.indexOf(most) : -1
         readonly property string bestText: Ui.spanText(most)
         readonly property real peak: most > 0 ? most * 1.02 : 3600
-        // round figures up the side, three at most
         readonly property real step: [900, 1800, 3600, 7200, 10800, 14400, 21600, 28800, 43200, 86400, 172800, 432000].find(step => peak / step < 4)
                                      ?? Math.ceil(peak / 4 / 86400) * 86400
         readonly property real slot: values.length > 0 ? plot.width / values.length : 0
@@ -589,7 +572,6 @@ FocusScope {
         }
         FontMetrics { id: figureSize; font.pixelSize: Ui.tp(15) }
         readonly property Item plot: (look.skin?.room ?? null) || whole
-        // the bars grow in once for each period, not with every minute watched
         property real grown: 1
         property int grownFor: -1
         NumberAnimation { id: growing; target: chart; property: "grown"; from: 0; to: 1; duration: Theme.dur(250); easing.type: Easing.OutCubic }
@@ -673,7 +655,6 @@ FocusScope {
         property int focusIndex: -1
         property int hoverIndex: -1
         readonly property int shown: Math.min(cells.length - 1, hoverIndex >= 0 ? hoverIndex : activeFocus ? focusIndex : -1)
-        // the first column starts on the locale's first day of the week
         readonly property int lead: cells.length > 0 ? (cells[0].date.getDay() - Qt.locale().firstDayOfWeek + 7) % 7 : 0
         readonly property int weeks: Math.ceil((lead + cells.length) / 7)
         readonly property real labelWidth: Ui.sp(34)

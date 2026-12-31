@@ -1,7 +1,6 @@
 import QtQuick
 import App
 
-// draws a control the theme's way, by Themes/<its folder>/<part>Look.qml, which is handed the control
 Loader {
     required property string part
     required property Item control
@@ -10,7 +9,6 @@ Loader {
     // true for what is only drawn into a picture, as it never shows itself
     property bool inSight: visible
     property bool placed: false
-    // the theme changed while off or out of sight, so the new part loads once wanted
     property bool stale: false
     function draw() {
         stale = false

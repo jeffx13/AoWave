@@ -205,7 +205,6 @@ Item {
 
             Text {
                 Layout.fillWidth: true
-                // line breaks suit the subtitle's width, not this one
                 text: Ui.escapeHtml(root.card.sentence.slice(0, root.card.from).replace(/\n/g, " "))
                       + "<font color='" + root.accentColor + "'>" + Ui.escapeHtml(root.card.sentence.substr(root.card.from, root.card.length)) + "</font>"
                       + Ui.escapeHtml(root.card.sentence.slice(root.card.from + root.card.length).replace(/\n/g, " "))

@@ -44,7 +44,6 @@ Item {
             return
         }
     }
-    // waits for the page's tools to settle
     Timer { id: later; interval: 250; onTriggered: feast.seek() }
     Connections { target: feast.seeks ? feast.parent : null; function onWidthChanged() { later.restart() } function onVisibleChanged() { later.restart() } }
 

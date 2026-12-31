@@ -7,7 +7,6 @@ Item {
     id: root
     required property MpvPlayer player
     readonly property var subtitles: root.player.subtitles
-    // always four, so the row keeps its size; an odd speed replaces the nearest but 1×
     readonly property real speed: Math.round(root.player.speed * 100) / 100
     readonly property var speeds: {
         const usual = [1, 1.25, 1.5, 2]
@@ -16,7 +15,6 @@ Item {
         return usual.map(one => one === nearest ? speed : one).sort((a, b) => a - b)
     }
     signal editorReleased()
-    // short names like 1080p, in full where two share one
     readonly property var qualityNames: {
         const short = qualities.list.map(row => {
             const size = /^(\d+)×(\d+)/.exec(row.name)
@@ -24,7 +22,6 @@ Item {
         })
         return short.map((name, index) => short.indexOf(name) === short.lastIndexOf(name) ? name : qualities.list[index].name)
     }
-    // as many of a name's parts as tell it from the others
     readonly property var voiceNames: {
         const names = voices.list.map(row => row.name)
         return names.map(name => {
@@ -37,7 +34,6 @@ Item {
         })
     }
 
-    // a model's rows in one list
     component Rows: Instantiator {
         property int changes: 0
         readonly property var list: {

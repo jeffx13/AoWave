@@ -188,7 +188,6 @@ if(DEFINED ENV{CI} OR BUILD_TYPE_UPPER STREQUAL "DEBUG")
 endif()
 option(AOWAVE_SHADER_SEED "Precompile the upscalers' shaders at build time" ${shader_seed_default})
 if(AOWAVE_SHADER_SEED)
-    # the app itself knows whether they are current, and is done at once if so
     add_custom_target(shader_seed ALL
         COMMAND ${CMAKE_COMMAND} -DAPP=$<TARGET_FILE:${PROJECT_NAME}> -DOUT=${CMAKE_BINARY_DIR}/shader-cache
                 -DCONFIG=${CMAKE_BINARY_DIR}/mpv -P "${PROJECT_SOURCE_DIR}/scripts/seed-shaders.cmake"

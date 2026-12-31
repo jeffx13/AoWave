@@ -121,7 +121,7 @@ inline Terminations &terminations() noexcept
     return *all;
 }
 
-// off the GUI thread, where wasapi crashes Qt at exit; DNS can stall it; then runs there
+// wasapi crashes Qt at exit and DNS can stall it, so both this and then run off the GUI thread
 inline void terminate(mpv_handle *handle, std::chrono::milliseconds wait = std::chrono::seconds(1), std::function<void()> then = {}) noexcept
 {
     if (!handle) return;
@@ -157,8 +157,7 @@ inline QByteArray target(const QUrl &url)
     return (url.isLocalFile() ? url.toLocalFile() : url.toString()).toUtf8();
 }
 
-// one by one, as a joined list splits at the comma in "KHTML, like Gecko"
-// without waiting, since mpv may be making its video output
+// one by one, as a joined list splits at commas, and async, as mpv may be making its video output
 inline void applyHttpHeaders(mpv_handle *mpv, const QMap<QString, QString> &headers)
 {
     for (auto it = headers.constBegin(); it != headers.constEnd(); ++it) {

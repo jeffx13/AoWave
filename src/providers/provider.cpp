@@ -141,7 +141,6 @@ void Account::setLogin(const QString &status, const QString &qr) {
 }
 
 namespace {
-// ends the fetch once nothing holds the episode's source any more
 struct DanmakuFetch {
     CancelToken cancel;
     // readers on any thread may start it again
@@ -158,12 +157,11 @@ void Provider::offerDanmaku(Source &info, const QString &key, const QVariantMap 
     static const QRegularExpression unsafe(QStringLiteral("[^A-Za-z0-9_-]"));
     info.danmakuKey = QString(key).replace(unsafe, QStringLiteral("_"));
     info.danmakuSource = [source, ids, fetch = std::make_shared<DanmakuFetch>()]() {
-        // a fetch that failed starts again for its next reader
         const QMutexLocker locker(&fetch->lock);
         if (!fetch->future || (fetch->future->isFinished() && fetch->future->resultCount() == 0))
             fetch->future = QtConcurrent::run([source, ids, cancel = fetch->cancel](QPromise<QList<DanmakuComment>> &promise) {
                 Client worker(cancel, false);
-                // a failure, or a cancel, adds no result; the reader tells the user of a failure
+                // a failure or a cancel adds no result
                 for (int attempt = 0; attempt < 2 && !cancel.isCancelled(); ++attempt) {
                     if (attempt > 0) worker.sleep(Client::retryDelayMs);
                     // the future would hold the failure where no reader looks

@@ -19,15 +19,13 @@ public:
     QString            tmdbRef      (const QString &showLink) const override;
     QList<VideoServer> loadServers  (Client *client, const PlaylistItem *episode) const override;
     Source           extractSource(Client *client, VideoServer server) override;
-    // TMDB's poster in a large size for a film or series of exactly that title, or nothing
     QString poster(Client *client, const QString &title) const;
-    // TMDB's reviews stand for comments
     CommentSource *commentSource() override { return this; }
     bool sortsNewest() const override { return false; }
     bool reviews() const override { return true; }
     CommentPage fetchComments(Client *client, const CommentRequest &request) override;
 
-    // the last aired episode, never a special, cuts list and count, as TMDB lists announced ones too
+    // TMDB lists announced episodes too, so the last aired one, never a special, cuts list and count
     struct Aired {
         int season = 1, episode = 0;
         int total = 0;

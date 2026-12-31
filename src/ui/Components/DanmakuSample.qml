@@ -2,7 +2,6 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import App
 
-// what the danmaku settings make, over a picture in place of a video
 Item {
     id: sample
     Place.over: true
@@ -72,7 +71,6 @@ Item {
             Comment {
                 required property int index
                 readonly property int row: sample.spot(index)
-                // each has its turn in the lane, and the lanes do not start together
                 readonly property real gone: sample.clock / sample.crossing + Math.floor(index / sample.lanes) / sample.perLane + sample.part(row * 0.618)
                 nth: index * 3 + Math.floor(gone)
                 text: sample.words[(index * 5 + Math.floor(gone) * 3) % sample.words.length]

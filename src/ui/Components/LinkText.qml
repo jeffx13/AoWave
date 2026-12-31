@@ -21,13 +21,11 @@ Text {
             link.clicked()
         }
     }
-    // a hit area wider than the text, so a near miss still lands
     Item {
         anchors { fill: parent; margins: -Ui.sp(6) }
         HoverHandler { id: hover; cursorShape: Qt.PointingHandCursor }
         TapHandler { onTapped: link.clicked() }
     }
-    // the theme's own line under it, where no icon before it says that it is a link
     Loader {
         active: Theme.look.underline !== "" && link.leftPadding === 0
         x: link.horizontalAlignment === Text.AlignRight ? link.width - width : 0

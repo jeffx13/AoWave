@@ -164,7 +164,6 @@ int AnimePahe::loadShow(Client *client, ShowData &show, LoadParts parts) const {
         try {
             page = paheRequest(client, hostUrl() + "anime/" + show.link, m_headers).body;
         } catch (const AppException &e) {
-            // with the episodes in hand, a summary page that fails costs only the summary
             if (episodes.isEmpty()) throw;
             e.log("Sources");
         }
@@ -206,7 +205,6 @@ int AnimePahe::loadShow(Client *client, ShowData &show, LoadParts parts) const {
     return int(episodes.size());
 }
 
-// relations then recommendations, each a card whose links all lead to the show
 QList<RelatedShow> AnimePahe::related(const Html &doc, const QString &link) {
     QList<RelatedShow> shows;
     QHash<QString, qsizetype> seen;

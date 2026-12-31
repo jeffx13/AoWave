@@ -5,7 +5,6 @@ import App
 AppTextField {
     id: field
     property var found: []
-    // the one Enter takes
     property int at: 0
     function step(by) { at = Math.max(0, Math.min(found.length - 1, at + by)) }
     function take(town) {
@@ -33,7 +32,6 @@ AppTextField {
         if (activeFocus) return
         found = []
         text = Qt.binding(() => World.town)
-        // a long name shows its beginning
         cursorPosition = 0
     }
 

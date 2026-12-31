@@ -6,7 +6,6 @@ Loader {
     id: sheet
     property int page: 0
     property Component weekPage
-    // scope is the open book, which holds what the special is printed from
     required property var scope
     width: 600
     height: 850

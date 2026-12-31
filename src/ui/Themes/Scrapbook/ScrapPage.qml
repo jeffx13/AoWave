@@ -1,7 +1,6 @@
 import QtQuick
 import App
 
-// the album's page, darker where it goes into the spine
 Item {
     ScrapPic { anchors.fill: parent; name: Theme.night ? "black" : "paper"; lap: Qt.size(Ui.sp(720), Ui.sp(720)) }
     Rectangle {

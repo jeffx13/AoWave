@@ -37,7 +37,6 @@ Item {
     readonly property var areaCounts: visible ? App.logView.areaCounts : []
     // one string, so chips are not rebuilt when only their counts change
     readonly property string areaNames: JSON.stringify(areaCounts.map(entry => entry.area))
-    // bring scrolls to the row, as keys do; a clicked row stays put while it opens
     function select(row, extend, bring = true) {
         if (row < 0 || row >= logList.count) return
         const item = logList.itemAtIndex(row)
@@ -133,7 +132,7 @@ Item {
         else menu.popup()
     }
     function linkified(text) {
-        // StyledText hands an href on as written, so the address goes in raw; it holds no quote or bracket
+        // StyledText hands an href on as written, so it goes in raw, with no quote or bracket
         return String(text).split(/(https?:\/\/[^\s<>"']+)/)
             .map((part, i) => i % 2 ? "<a href=\"" + part + "\">" + Ui.escapeHtml(part) + "</a>" : Ui.escapeHtml(part)).join("")
     }
@@ -146,7 +145,7 @@ Item {
         const level = Number(App.settings.value("logging/minLevel", 1))
         App.logView.minLevel = isNaN(level) ? 1 : level
         App.logView.hiddenAreas = App.settings.history("logging/hiddenAreas")
-        // opens on the newest lines; endQueued keeps a line that lands first from turning follow off
+        // endQueued keeps a line that lands first from turning follow off
         logList.endQueued = true
         Qt.callLater(logList.toEnd)
     }
@@ -186,7 +185,6 @@ Item {
         scene: "logs"
         title: qsTr("Logs")
         tall: Ui.sp(Theme.look.pageTop.low)
-        // folded away where large text in a small window would leave the list but a line or two
         held: logPage.height - height - topBar.height < Ui.tp(200) ? height : 0
         PageTitle { visible: banner.held === 0; text: banner.title; low: true }
     }
@@ -265,7 +263,6 @@ Item {
             spacing: Ui.sp(8)
 
             Row {
-                // the wider gap stays on the strip's row when the chips wrap to the next
                 rightPadding: Ui.sp(8)
                 Segmented {
                     id: levels
@@ -295,7 +292,6 @@ Item {
                     readonly property int count: logPage.areaCounts[index]?.count ?? 0
                     readonly property bool picked: App.logView.areas.indexOf(modelData) >= 0
                     readonly property bool hiddenArea: App.logView.hiddenAreas.indexOf(modelData) >= 0
-                    // every area keeps its place and its width, so lines coming in wrap nothing anew
                     width: implicitWidth + Math.max(0, Math.ceil(chipFont.advanceWidth(logPage.number(9999))
                                                                  - chipFont.advanceWidth(logPage.number(count))))
                     opacity: picked || hiddenArea || count > 0 ? 1 : 0.42
@@ -318,7 +314,6 @@ Item {
         }
     }
 
-    // the size a chip writes in when it is as high as the strip beside it
     FontMetrics { id: chipFont; font.family: Ui.fontFamily; font.pixelSize: Ui.tp(Ui.controlHeight > Ui.tp(34) ? Theme.bodySize : Theme.captionSize) }
     FontMetrics { id: rowMetrics; font.family: Ui.fontFamily; font.pixelSize: Ui.tp(Theme.metadataSize) }
     readonly property int timeWidth: { void rowMetrics.font; return Math.ceil(rowMetrics.advanceWidth("00:00:00")) + Ui.sp(12) }
@@ -362,10 +357,9 @@ Item {
                 endQueued = false
                 follow = true
                 positionViewAtEnd()
-                // which leaves out the room below the last line, and the end is past it
+                // positionViewAtEnd leaves out the bottom margin, and the end is past it
                 if (contentHeight + bottomMargin > height) contentY = originY + contentHeight + bottomMargin - height
             }
-            // a filter row more above it, or one less, leaves the newest line in sight
             property real stood: 0
             onHeightChanged: {
                 if (!endQueued && contentY + stood >= originY + contentHeight + bottomMargin - 1) {
@@ -391,7 +385,6 @@ Item {
                 const ctrl = event.modifiers & Qt.ControlModifier
                 const shift = event.modifiers & Qt.ShiftModifier
                 const last = logList.count - 1
-                // with Shift the end away from the anchor moves
                 const from = logPage.selFirst === logPage.anchorRow ? logPage.selLast : logPage.selFirst
                 if (event.key === Qt.Key_Up || event.key === Qt.Key_Down) {
                     const step = event.key === Qt.Key_Up ? -1 : 1

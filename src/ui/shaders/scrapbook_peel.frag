@@ -1,27 +1,22 @@
 #version 440
 
-// what is past the fold rolls round a thin cylinder and lies back over the rest
 layout(location = 0) in vec2 qt_TexCoord0;
 layout(location = 0) out vec4 fragColor;
 layout(binding = 1) uniform sampler2D source;
 layout(std140, binding = 0) uniform buf {
     mat4 qt_Matrix;
     float qt_Opacity;
-    // the room round the sticker for what is rolled back
     float pad;
     float fold;
     float roll;
     float lift;
-    // oval is a round outline, so that peeling starts at the round edge
     float oval;
-    // 1 where only the mark it left is drawn
     float ghost;
     float dark;
     vec2 size;
     vec2 way;
 };
 
-// coarser mips for the shadow, which is soft
 float blur = 0.0;
 
 vec4 face(vec2 p) {
@@ -42,7 +37,6 @@ vec4 back(vec2 p, float light) {
     return vec4(paper * light, 1.0) * c.a;
 }
 
-// the sticker at p, raised gets the part of it that is off the paper
 vec4 sticker(vec2 p, out float raised) {
     raised = 0.0;
     if (fold <= 0.0) return face(p);

@@ -7,7 +7,6 @@ Flickable {
     readonly property real gap: Ui.sp(12)
     readonly property bool two: width >= Ui.sp(560)
     onTwoChanged: { chain(); place() }
-    // the cards as written, which is their order in a single column
     property var written: []
 
     anchors { fill: parent; bottomMargin: Ui.sp(16) }

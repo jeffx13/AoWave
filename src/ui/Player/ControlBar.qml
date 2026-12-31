@@ -8,7 +8,6 @@ Item {
     id: controlBar
 
     Place.over: true
-    // the shade above the controls
     readonly property real clear: Ui.sp(34)
     readonly property color veil: Theme.look.veil
     readonly property real side: Math.min(Ui.sp(22), width * 0.02)
@@ -16,7 +15,7 @@ Item {
 
     readonly property bool hovered: hoverHandler.hovered || sliderHovered || volumeArea.open || trackPopup.up
     readonly property bool sliderHovered: seekHoverArea.containsMouse || timeSlider.pressed
-    // where the bubble points: the handle while it is held, which takes the pointer from the area
+    // the handle while held, which takes the pointer from the area
     readonly property real pointedAt: timeSlider.pressed ? timeSlider.leftPadding + timeSlider.visualPosition * timeSlider.availableWidth : seekHoverArea.mouseX
     readonly property real hoveredTime: Math.max(0, Math.min(duration,
         (pointedAt - timeSlider.leftPadding) / Math.max(1, timeSlider.availableWidth) * duration))
@@ -33,7 +32,6 @@ Item {
     readonly property bool canNext: App.playlist.canNext
     readonly property bool canResume: App.playlist.canResumeStopped
 
-    // null until first opened
     readonly property var trackList: trackPopup.kept
     signal playlistRequested()
     signal stepRequested(int offset)
@@ -74,7 +72,6 @@ Item {
     readonly property int btnSize: Math.min(Ui.sp(42), Math.max(28, width / 24))
     readonly property bool tight: width < 28 * 24
     readonly property int subCount: player.subtitles.count
-    // what a narrow bar leaves out, which the right-click menu then has
     readonly property bool lacksStop: !stopButton.visible
     readonly property bool lacksServers: !serversButton.visible
     readonly property bool lacksTracks: !tracksButton.visible
@@ -84,7 +81,6 @@ Item {
         property string label
         property string detail: ""
         default property alias tools: rowTools.data
-        // the list it lies in
         property var list
         readonly property real wanted: 10 + tick.width + 8 + trackName.implicitWidth + 9 + rowTools.width + rowTools.anchors.rightMargin + 2 * (list?.padding ?? 0)
         signal picked()
@@ -246,7 +242,6 @@ Item {
                 height: Ui.sp(controlBar.sliderHovered ? 11 : 8)
                 Behavior on height { NumberAnimation { duration: Theme.dur(150); easing.type: Easing.OutCubic } }
 
-                // danmaku density over time
                 Shape {
                     id: heat
                     readonly property var buckets: controlBar.player.danmakuHeat
@@ -386,7 +381,6 @@ Item {
 
         }
 
-        // Play stands in the middle of the bar, and nothing that comes or goes moves a button
         Item {
             id: buttonRow
             anchors {
@@ -403,7 +397,6 @@ Item {
             Row {
                 id: told
                 spacing: Ui.sp(controlBar.tight ? 8 : 14)
-                // Stop gives them its place where time and speed would reach it
                 readonly property real room: buttonRow.spare + (stopButton.visible ? 0 : buttonRow.place)
                 BarText {
                     id: clock
@@ -433,9 +426,7 @@ Item {
                     onSaysChanged: if (busy) said = says
                     onBusyChanged: if (busy) said = says
                     anchors.verticalCenter: parent.verticalCenter
-                    // hidden rather than cut, as the ring over the picture shows it too
                     visible: implicitWidth <= told.room - x
-                    // a stall of a moment says nothing
                     opacity: busy ? 1 : 0
                     Behavior on opacity { SequentialAnimation { PauseAnimation { duration: Theme.dur(120) } NumberAnimation { duration: Theme.dur(150) } } }
                     text: said
@@ -493,7 +484,6 @@ Item {
                 readonly property string muteTip: Ui.tipWithKey(controlBar.player.muted ? qsTr("Unmute") : qsTr("Mute"), "mute")
                 readonly property real slide: volSlider.width + Ui.sp(14)
                 readonly property bool steady: buttonRow.spare - slide >= buttonRow.all * buttonRow.place - buttonRow.gap
-                // over the buttons it ends between two of them
                 readonly property real extra: {
                     if (steady) return slide
                     const from = x + controlBar.btnSize - tools.x
@@ -552,7 +542,6 @@ Item {
                     onMoved: controlBar.player.volume = value
                     onPressedChanged: if (!pressed) volLinger.restart()
 
-                    // 100% is the middle, and past it a line warns
                     Rectangle {
                         z: -1
                         anchors.centerIn: parent
@@ -605,7 +594,7 @@ Item {
                         AppPopup {
                             id: tracks
                             toggledByParent: true
-                            // position in the picture's coordinates, 0 while closed
+                            // in the picture's coordinates, 0 while closed
                             readonly property real top: visible ? tracksButton.mapToItem(controlBar.parent, 0, 0).y + y : 0
                             readonly property real left: visible ? tracksButton.mapToItem(controlBar.parent, 0, 0).x + x : 0
                             property real closedAt: 0
@@ -613,7 +602,6 @@ Item {
                             onAboutToHide: closedAt = Date.now()
                             x: tracksButton.width - width
                             y: -height - Ui.sp(10) - (timeSlider.visible ? timeSlider.height : 0)
-                            // for its longest name, up to a point
                             width: Math.min(Ui.sp(460), trackColumn.children.reduce((most, row) => row.visible ? Math.max(most, row.wanted ?? 0) : most, Ui.sp(300)))
                             padding: 8
 

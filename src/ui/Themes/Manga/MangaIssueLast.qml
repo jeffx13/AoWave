@@ -7,7 +7,6 @@ Item {
     width: 600
     height: 850
 
-    // never the picture on the front
     readonly property var other: week.shows[1] ?? null
     readonly property string picture: other?.cover ?? ""
     readonly property date next: new Date(week.out.getFullYear(), week.out.getMonth(), week.out.getDate() + 7)

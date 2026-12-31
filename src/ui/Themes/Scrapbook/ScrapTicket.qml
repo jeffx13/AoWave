@@ -62,7 +62,6 @@ Item {
                 id: number
                 text: ticket.stub
                 color: Scenes.tabInk
-                // four digits, or a half episode like 12.5, need smaller type
                 font { pixelSize: Ui.tp(ticket.stub.length > 3 ? 21 : 29); italic: true }
             }
         }

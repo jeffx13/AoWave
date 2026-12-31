@@ -4,12 +4,11 @@ import App
 
 Item {
     id: bath
-    // the one being blown, and since when, in seconds
+    // blown is in seconds
     property Bubble mine: null
     property real blown: 0
     readonly property int count: all.length
     property var all: []
-    // bursts in a row, which play a song
     property int run: 0
     property real lastBurst: 0
     signal opened(var what)
@@ -75,7 +74,6 @@ Item {
         mine = null
         held = null
     }
-    // waits, so that a plain click blows none
     Timer {
         id: breath
         interval: 280

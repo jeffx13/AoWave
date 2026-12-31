@@ -50,7 +50,6 @@ AppMenu {
     }
     Action {
         property bool shown: !textMenu.masked
-        // read-only text with nothing selected copies all of it
         readonly property bool whole: !textMenu.selected && !textMenu.editable
         property string hint: whole ? "" : "Ctrl+C"
         text: whole ? qsTr("Copy all") : qsTr("Copy")

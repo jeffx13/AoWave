@@ -60,7 +60,6 @@ public:
     static QMap<QString, QString> withWebSession(Client *client, QMap<QString, QString> headers);
     static QMap<QString, QString> anonymousHeaders(Client *client);
     static QString signedQuery(Client *client, QMap<QString, QString> params);
-    // the WBI signature alone, without the session or the clock; no keys leaves the query unsigned
     static QString signQuery(QMap<QString, QString> params, const QString &imgKey, const QString &subKey, qint64 wts);
 
     struct DanmakuSegment {

@@ -7,14 +7,12 @@ import App
 Popup {
     id: panel
     required property MpvPlayer player
-    // what the control bar takes of the bottom
     property real footRoom: 0
     visible: false
     modal: false
     padding: 0
     closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutsideParent
     signal editorReleased()
-    // a key nothing in the panel wanted, for the player
     signal keyUnused(var event)
     signal keyLetGo(var event)
     function passOn(event) {
@@ -57,7 +55,6 @@ Popup {
         const pages = [].concat(...groups.map(group => group.pages.map(page => page.id)))
         activeTabId = pages[(pages.indexOf(activeTabId) + by + pages.length) % pages.length]
     }
-    // count beside the group's name; for danmaku, those left once filtered
     readonly property int count: activeGroup.id === "danmaku" ? player.danmakuDrawn : activeGroup.id === "subtitles" ? player.subtitles.count : 0
     onActiveTabIdChanged: {
         // by the page, since activeGroup is still the one before
@@ -73,9 +70,7 @@ Popup {
     }
     readonly property bool centred: spot.x < 0
     readonly property real gap: Ui.sp(12)
-    // a theme's title may stand out over its upper edge
     readonly property real above: gap + Ui.sp(Theme.look.player.over)
-    // how large it is in each of the two places, before the scale, as its edges were pulled
     readonly property var usual: ({ middle: Qt.size(780, 560), corner: Qt.size(500, 560) })
     property var sizes: {
         const read = place => {
@@ -90,17 +85,15 @@ Popup {
     readonly property real roomDown: Math.max(0, parent.height - footRoom - gap - above)
     function across(place) { return Math.min(roomAcross, Math.max(least.width, Ui.sp(sizes[place].width))) }
     readonly property real narrow: across("corner")
-    // the middle of what the control bar leaves, so that subtitles have room below it
     readonly property real middleY: Math.max(above, (parent.height - footRoom - height) / 2)
     width: across(centred ? "middle" : "corner")
     height: Math.min(roomDown, Math.max(least.height, Ui.sp(sizes[centred ? "middle" : "corner"].height)))
     x: Math.round(centred ? (parent.width - width) / 2 : gap + spot.x * Math.max(0, parent.width - width - gap * 2))
     y: Math.round(centred ? middleY : above + spot.y * Math.max(0, parent.height - footRoom - height - gap - above))
 
-    // grip as a share of its width and a distance from its top, and its place as it was picked up
+    // grip is a share of the width and a distance from the top
     property point grip
     property point origin
-    // it glides to its place, but follows the pointer and the window at once
     property bool settling: false
     Behavior on x { enabled: panel.settling; NumberAnimation { duration: Theme.dur(180); easing.type: Easing.OutCubic } }
     Behavior on y { enabled: panel.settling; NumberAnimation { duration: Theme.dur(180); easing.type: Easing.OutCubic } }
@@ -113,7 +106,6 @@ Popup {
         origin = spot
         grip = Qt.point((at.x - x) / Math.max(1, width), at.y - y)
     }
-    // a direction with no room to move in keeps the share it had
     function share(from, room, now, before = gap) {
         const free = room - gap - before
         return free < 1 && now >= 0 ? now : Math.max(0, Math.min(1, (from - before) / Math.max(1, free)))
@@ -143,7 +135,6 @@ Popup {
         const tall = Math.max(least.height, Math.min(roomDown, from.height + dy * by.y * twice))
         const place = centred ? "middle" : "corner"
         const next = Object.assign({}, sizes)
-        // the direction that is not pulled keeps its size, which a small window may show cut
         next[place] = Qt.size(dx !== 0 ? wide / Ui.uiScale : sizes[place].width, dy !== 0 ? tall / Ui.uiScale : sizes[place].height)
         sizes = next
         if (!centred)
@@ -156,7 +147,6 @@ Popup {
         if (!centred) App.settings.setValue("player/panelSpot", spot.x.toFixed(3) + " " + spot.y.toFixed(3))
     }
 
-    // faded while comparing, so the whole picture shows
     readonly property real clearOpacity: player.comparing && opened ? 0.25 : 1
 
     background: PopupBack {
@@ -178,7 +168,6 @@ Popup {
 
     function takeKeys() { railBox.forceActiveFocus(Qt.TabFocusReason) }
 
-    // whether the page shown has a list with a search
     function focusSearch() {
         if (activeTabId === "danmakulist") (danmakuListLoader.item as DanmakuListTab)?.focusSearch()
         else if (activeTabId === "sublist") (linesLoader.item as SubtitleListTab)?.focusSearch()
@@ -293,7 +282,6 @@ Popup {
             anchors { left: railBox.right; right: parent.right; top: parent.top; bottom: parent.bottom; leftMargin: Ui.sp(22); rightMargin: Ui.sp(22) }
             spacing: 0
 
-            // also what the panel is moved by
             Item {
                 id: head
                 Layout.fillWidth: true
@@ -353,7 +341,6 @@ Popup {
                         tip: qsTr("Show subtitles")
                         enabled: panel.player.subtitles.count > 0
                         checked: panel.player.subtitles.first.trackId !== 0 && panel.player.subtitles.visible
-                        // with no track picked, turning on picks one by language
                         onToggled: panel.player.subtitles.toggle()
                     }
                     HeadSwitch {

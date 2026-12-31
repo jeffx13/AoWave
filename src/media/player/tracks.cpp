@@ -140,7 +140,6 @@ int chineseScript(const QString &code, const QString &title = QString()) {
 QString TrackLanguage::displayName(const QString &code) {
     QString tag = code.trimmed().toLower();
     tag.replace(QLatin1Char('_'), QLatin1Char('-'));
-    // two Chinese tracks differ only in their script
     if (const int script = chineseScript(tag))
         return script == 1 ? QStringLiteral("简体中文") : QStringLiteral("繁體中文");
     const QLocale locale(tag.section(QLatin1Char('-'), 0, 0));
@@ -149,7 +148,6 @@ QString TrackLanguage::displayName(const QString &code) {
 }
 
 namespace {
-// every language's English and own name
 const QHash<QString, QString> &languageNames() {
     static const QHash<QString, QString> names = [] {
         QHash<QString, QString> found;
@@ -192,7 +190,6 @@ QString TrackLanguage::of(const QString &lang, const QString &title) {
             if (const QString known = QString::fromLatin1(entry.code).section(QLatin1Char('-'), 0, 0); code.isEmpty() && found.contains(known))
                 code = known;
         if (code.isEmpty()) code = found.value(0);
-        // 简体中文, 日语, 英文字幕
         static constexpr std::pair<char16_t, const char *> signs[] = {
             {u'中', "zh"}, {u'简', "zh"}, {u'繁', "zh"}, {u'日', "ja"}, {u'英', "en"}, {u'韩', "ko"}, {u'韓', "ko"}};
         for (const auto &[sign, language] : signs)

@@ -31,7 +31,6 @@ public:
     // wakes early once cancelled
     void sleep(int ms) const;
     const CancelToken &cancelToken() const { return m_cancel; }
-    // the pause before a request that failed in passing is tried again; tests shorten it
     static inline int retryDelayMs = 600;
     static inline int usualTimeoutMs = 10000;
     // tests' stand-in server for every site, as in http://127.0.0.1:1234/api.site.com/path
@@ -83,12 +82,9 @@ public:
 
     Client &setVerbose(bool verbose) { m_verbose = verbose; return *this; }
 
-    // the user's server in mainland China that asks sites from there (scripts/china-relay)
     static void setRelay(const QString &address);
     static QString relay();
-    // how it answers, asked now
     QString relayStanding() const;
-    // the sites it goes to are those relay.py names; without this only once they turn this address away
     Client &setRelayFirst(bool first) { m_relayFirst = first; return *this; }
 
     Client withSession(const QString &owner) const {
@@ -97,7 +93,6 @@ public:
         return copy;
     }
 
-    // one of several at once, whose failure is its own
     Client withOwnErrors() const {
         Client copy = *this;
         copy.m_error = std::make_shared<ErrorSlot>();

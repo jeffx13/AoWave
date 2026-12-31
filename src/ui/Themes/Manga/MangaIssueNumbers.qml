@@ -10,7 +10,6 @@ Item {
     function fixed(n) { return n / Ui.uiScale }
 
     readonly property real change: week.seconds - week.before
-    // no week before to stand beside, or neither has anything in it
     readonly property bool nothing: week.number === 1 || week.before <= 0 && week.seconds <= 0
     readonly property var told: {
         const all = []

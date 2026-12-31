@@ -16,15 +16,13 @@
 class PlaylistItem;
 class Provider;
 
-// a variety show's episode title, by the rules in dev/episodes.md
 struct VarietyTitle
 {
     static VarietyTitle parse(const QString &title, bool varietyList = false);
-    // a count in digits, or in Chinese up to the hundreds (十二, 一百零二); -1 for neither
+    // digits, or Chinese up to the hundreds (十二, 一百零二), -1 for neither
     static int countOf(const QString &text);
 
     QString kind() const;
-    // an episode box's name without the part (第3期, 先导片, 1128期); extras add their kind
     QString head() const;
 
     bool variety = false;
@@ -35,7 +33,6 @@ struct VarietyTitle
     QString label;
 };
 
-// role is who an actor plays, or a crew member's job
 struct Credit
 {
     QString name;
@@ -49,7 +46,7 @@ struct RelatedShow
     QString title;
     QString link;
     QString cover;
-    QString note;  // how it relates (Sequel) or what it is (TV · 12 eps)
+    QString note;
     bool alike = false;  // the site only recommends it
 };
 
@@ -62,7 +59,6 @@ struct ShowData
     QString title;
     QString link;
     QString coverUrl;
-    // a wide picture of the show, without its name on it
     QString wideCover;
     double coverAspect = 0;
     Provider *provider = nullptr;
@@ -93,12 +89,11 @@ struct ShowData
     // tallies by key (favourites followers likes dislikes comments danmaku coins shares ratings reviews)
     QList<std::pair<QString, qint64>> counts;
     QList<RelatedShow> related;
-    // one line of a site's words, empty for non-answers such as ?, N/A, 暂无评分, 其它
     static QString known(const QString &said);
     void addFact(const char *key, const QString &value);
     void addCount(const char *key, qint64 count);
     static void addPeople(QList<Credit> &people, const QString &line, const QString &role = {});
-    // known() for every short text, run once by whoever asks a site for shows
+    // whoever asks a site for shows runs this once
     void tidy();
     // of its release, 0 when the site does not say
     int year() const;
@@ -110,7 +105,6 @@ struct ShowData
         QString lastWatchedLink;
         double progress = 0.0;
         QSharedPointer<PlaylistItem> playlist;
-        // the saved row, moved with its episode when the site added or dropped some before it
         int lastWatchedRow(const PlaylistItem &list) const;
     };
     // moves saved data when a load gives another link (a Bilibili chart names only the season)
@@ -121,26 +115,22 @@ struct ShowData
     // 1 when the site says no more are coming, 0 when it says more are, -1 when neither
     int ended() const;
     bool airs(QDate today) const { return ended() == 0 || nextEpisodeAt > QDateTime::currentDateTime() || nextDay(today).isValid(); }
-    // the next episode's day, the site's own else guessed from the list's dates
     QDate nextDay(QDate today) const;
-    // the same from past episode days, or from weekdays a site names such as 周三、周六
+    // weekdays as a site names them, such as 周三、周六
     static QDate dayAfter(QList<QDate> days, QDate today, const QString &weekdays = {});
 
     void addEpisode(int seasonNumber, float number, const QString &episodeLink, const QString &name,
                     bool preview = false);
     void addNumberedEpisode(int seasonNumber, const QString &episodeLink, const QString &said);
-    // a site's word for the picture (720P, 超清) or for all there is (正片), where a name would stand
     static bool namesPicture(const QString &said);
-    // a film's one part goes by the film's name and counts as episode 1
     void addFilm(const QString &episodeLink, const QString &name);
     QSharedPointer<PlaylistItem> addVarietyEpisode(int seasonNumber, const QString &episodeLink,
                                                    const VarietyTitle &variety, const QString &more = {});
     bool hasVarietyEpisodes() const;
-    // once the list is whole, each extra after its issue, else its day, else where the site put it
+    // once the list is whole
     void orderVarietyEpisodes();
 
 private:
-    // a show of one part that is a film goes by its own name
     void nameFilm();
     QSharedPointer<PlaylistItem> m_playlist;
     // what each variety row's title said, until the list is put in order
@@ -178,8 +168,8 @@ public:
     int     type;
     bool    preview = false;
     bool    extra = false;
-    bool    titled = false;  // the name is the label, so no "Episode N" stands for it
-    bool    playing = false;  // a list with the player on one of its episodes
+    bool    titled = false;
+    bool    playing = false;
     // marked watched since its play began, so the player's saves keep it watched
     bool    markedWatched = false;
     // marked unwatched, so its end does not count until it has played from before that
@@ -188,7 +178,6 @@ public:
     bool    unmarked = false;
     // unmarked because a jump ahead passed it over, until the one jumped to is watched
     bool    skipped = false;
-    // how far a replay of a watched episode got, where its next play starts
     double  replayedTo = 0;
     QWeakPointer<PlaylistItem> queued;
     // the ISO 639 code of what a show is spoken in, empty when the site does not say
@@ -224,7 +213,6 @@ public:
     void append(QSharedPointer<PlaylistItem> value);
     void insert(int index, QSharedPointer<PlaylistItem> value);
     void move(int from, int to);
-    // the same rows in another order; the current row and a kept place stay with their rows
     void reorder(QList<QSharedPointer<PlaylistItem>> rows);
     void removeAt(int index);
     void removeOne(const QSharedPointer<PlaylistItem> &value);
@@ -234,7 +222,6 @@ public:
     bool setCurrentIndex(int index);
     int  currentIndex() const { return m_currentIndex; }
     QSharedPointer<PlaylistItem> currentItem() const { return at(m_currentIndex); }
-    // the saved place, the pointer's or one a look back keeps, never an extra or a trailer
     int  placeIndex() const;
     // a look back at an older episode keeps the place until the pointer moves again
     void keepPlace(int row);
@@ -249,16 +236,12 @@ public:
     int  stepRow(int row, int offset) const;
     bool isWatched(int row, int place, double watched) const;
     bool allWatched(double watched) const;
-    // unwatched mains a play of row to leaves behind, from the place on or skipped earlier
     QVariantList passedOver(int place, int to, double watched) const;
-    // main episodes watched, the place among them whatever its own progress
     int  placeCount(int place, double watched) const;
-    // another site's place, by air date, issue and part, number, else position among the mains
     int  matchingRow(int placeNumber, qint64 placeAired, const QString &placeName) const;
-    // another site's episode (place counts from 1 among total), or -1 unless it is here for certain
+    // place counts from 1 among total, -1 unless the episode is here for certain
     struct Asked { int season = 0; float number = -1; int place = 0, total = 0; bool extra = false; QDate day; QString name; };
     int  sameEpisode(const Asked &asked) const;
-    // its main episodes numbered on through all seasons
     struct Count {
         int first = 0, last = 0;
         // the number each season begins at, empty where the site tells no seasons apart
@@ -277,7 +260,6 @@ public:
     // the store keeps progress, or -1 minus it when unmarked, -2 minus it when skipped
     void   setMark(double saved) { unmarked = saved < 0; skipped = saved <= -2; setProgress(skipped ? -2 - saved : unmarked ? -1 - saved : saved); }
     double mark() const { return skipped ? -2 - progress() : unmarked ? -1 - progress() : progress(); }
-    // takes the site's details of the episode, keeping how far it was watched
     void   describeAs(const PlaylistItem &fresh);
 
     Provider *provider() const { return m_provider; }
@@ -295,7 +277,6 @@ private:
     int m_row = -1;
 };
 
-// who counted a comment's likes, since ten are many on one site and few on another
 enum class DanmakuSite : quint8 { None, Bilibili, Tencent, Iqiyi, Mango, Youku, Acfun, Douyin, Sohu };
 inline constexpr int kDanmakuSites = 9;
 
@@ -366,16 +347,14 @@ struct Video : public Track {
 
 struct Source {
     QList<Video> videos;
-    // clarities this account cannot play, listed greyed in the quality menu
     QList<Video> lockedVideos;
     QList<Track> audios;
     QList<Track> subtitles;
-    // the language to start in, where one playlist holds a dub beside the original
     QString audioLang;
     bool holed = false;  // pieces of the video are lost, as its probe found
-    QString ifSilent;    // what to tell the user when none of it plays
+    QString ifSilent;
 
-    // never an mpv protocol (av://, edl://, ytdl://) nor a share, whose server Windows would offer the user's sign-in
+    // no mpv protocol (av://, edl://) or share, whose server gets the user's Windows sign-in
     static bool trusted(const QUrl &url) {
         return url.scheme() == QLatin1String("https") || url.scheme() == QLatin1String("http")
                || (url.isLocalFile() && url.toLocalFile().mid(1, 1) == QLatin1String(":"));
@@ -383,14 +362,13 @@ struct Source {
     void keepTrustedTracks() {
         const auto keep = [](auto &tracks) {
             tracks.removeIf([](const Track &track) { return !trusted(track.url); });
-            // a mirror takes a track's place when its host fails
             for (Track &track : tracks) track.alternates.removeIf([](const QUrl &url) { return !trusted(url); });
         };
         keep(videos);
         keep(audios);
         keep(subtitles);
     }
-    // the first plays; normal beats HDR even past the cap, and maxHeight 0 is no cap
+    // normal beats HDR even past the cap, and maxHeight 0 is no cap
     void sortTracks(int maxHeight) {
         // Bilibili lists its best audio last
         std::stable_sort(audios.begin(), audios.end(), [](const Track &a, const Track &b) { return a.bitrate > b.bitrate; });

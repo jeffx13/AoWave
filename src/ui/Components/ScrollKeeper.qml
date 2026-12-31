@@ -5,7 +5,6 @@ Connections {
     property real at: NaN
     readonly property bool holding: !isNaN(at)
 
-    // forgets the place, for a list that has become another one
     function drop() { at = NaN }
     // of several resets in a row only the first still sees the place
     function onModelAboutToBeReset() {

@@ -8,16 +8,13 @@ Popup {
 
     property var undoAction: null
     property var commitAction: null
-    // Undos stacked into the pending one, and their messages, oldest first
     property int undoCount: 0
     property var undoMessages: []
     property bool closing: false
     property string actionText: ""
     property var action: null
     property var waiting: []
-    // what lies at the window's foot: the small player, a corner note
     property real under: 0
-    // the theme holds something open that a message would lie on; an Undo comes all the same
     readonly property var look: Theme.look
     readonly property bool held: look.crowded === true
     onHeldChanged: {
@@ -40,15 +37,13 @@ Popup {
     property int full: 1
     property string cover: ""
     NumberAnimation { id: runOut; target: toast; property: "life"; to: 0 } // uilint: ok a countdown, not motion
-    // an Undo confirms a change, so it looks done
     readonly property string kind: current === null ? "info" : current.undo ? "done" : current.kind
-    // what is left of its time, 1 to 0
     property real life: 1
     readonly property Measures.OfToast way: Theme.look.toast
     readonly property bool stacked: way.stacked === "cover" ? cover !== "" : way.stacked === "always"
     readonly property bool plain: way.plain && !!current?.undo
 
-    // kind is done (the user's act), info (news) or warning; key merges; lasts is a time in ms
+    // kind is done (the user's act), info (news) or warning, key merges, lasts is in ms
     function offerUndo(message, undo, commit, lasts, cover) {
         present({ message: message, header: "", kind: "done", undo: undo, commit: commit || null, lasts: lasts || 5000, cover: cover || "" })
     }
@@ -95,7 +90,6 @@ Popup {
         runOut.start()
     }
     function yields(entry) { return !entry.undo && !entry.action && entry.kind !== "warning" }
-    // a warning, or news with a button, that never got its turn goes to the bell
     function drop(entry) {
         if (entry.undo || entry.kind !== "warning" && !(entry.header && entry.action)) return
         const id = App.library.addMessage(entry.header || "", entry.message)
@@ -130,7 +124,6 @@ Popup {
     }
     function finish() {
         hideTimer.stop()
-        // a button the time ran out on stays in the bell
         if (current !== null && action !== null) drop(current)
         if (visible) { close(); return }
         // an Undo pending in picture-in-picture, which never opened
@@ -154,7 +147,6 @@ Popup {
             MainWindow.notificationClosed()
             return
         }
-        // picture-in-picture has no room for toasts, so its message pill says it; buttons come back
         if (Ui.pipMode && Ui.mpv && !entry.undo) {
             Ui.mpv.showText(entry.header ? entry.header + " · " + entry.message : entry.message, "info")
             MainWindow.notificationClosed()
@@ -169,7 +161,6 @@ Popup {
         }
         if (undoAction !== null && !closing) {
             if (!entry.undo) { wait(entry); return }
-            // Undos in a row stack, so one Undo reverts them all, newest first
             const undoBefore = undoAction
             const commitBefore = commitAction
             undoAction = () => { entry.undo(); undoBefore() }
@@ -204,7 +195,6 @@ Popup {
     focus: false
     closePolicy: Popup.NoAutoClose
     x: Math.max(Ui.sp(24), Math.round(parent.width - width - Ui.sp(way.right) - Ui.toastAside)) + (way.across ? off * 4.5 : 0)
-    // how far it still is from its place as it comes and goes
     readonly property real away: Ui.sp(way.top ? -80 : 90)
     property real off: 0
     y: (way.top ? Ui.barHeight + Ui.sp(way.below) : Math.round(parent.height - height - Ui.sp(26) - Math.max(Ui.toastLift, under))) + (way.across ? 0 : off)
@@ -245,7 +235,6 @@ Popup {
             readonly property string cover: toast.cover
             Place.slip: toast.way.slip
             Place.over: Ui.film
-            // where the buttons begin
             readonly property real clear: toast.leftPadding + (toast.stacked ? toast.availableWidth : buttons.x)
             anchors.fill: parent
             part: "Message"
@@ -255,7 +244,6 @@ Popup {
             anchors.fill: parent
             onClicked: if (toast.undoAction === null) toast.close()
         }
-        // reading pauses the countdown, which then finishes the time that was left
         HoverHandler {
             id: hover
             onHoveredChanged: {

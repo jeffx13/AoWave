@@ -134,21 +134,19 @@ double progressFraction(double value) {
     return std::isfinite(value) ? std::clamp(value, 0.0, 1.0) : 0.0;
 }
 
-// a progress the store gave back differs by its rounding to a millisecond
+// a stored progress comes back rounded to a millisecond
 bool sameProgress(double a, double b) { return qAbs(a - b) < 1e-5; }
 
 // stands for an episode's link until a list names it
 QString rowName(int row) { return QStringLiteral("row:%1").arg(row); }
 bool isRowName(const QString &link) { return link.startsWith(QLatin1String("row:")); }
 
-// a show, and the episode it stands at
 const char kEntry[] =
     "SELECT s.link, s.title, s.cover, s.provider, s.library_type, s.total_episodes, s.show_type, s.last_played_at, s.place_count, "
     "e.link, e.row, e.season, e.number, e.watched, e.position, e.duration, e.uncounted "
     "FROM shows s LEFT JOIN episodes e ON e.show_link = s.link AND e.link = s.place ";
 const char kKnown[] = "(s.library_type >= 0 OR s.last_played_at > 0)";
 
-// unwatched counts and History's progress count main episodes, not rows
 int placeThrough(int placeCount, int lastWatchedIndex) {
     return placeCount >= 0 ? placeCount : lastWatchedIndex + 1;
 }
@@ -181,7 +179,7 @@ const char kPutShowBack[] =
     "last_played_at = MAX(last_played_at, excluded.last_played_at), "
     "place_count = CASE place WHEN '' THEN excluded.place_count ELSE place_count END, "
     "place = CASE place WHEN '' THEN excluded.place ELSE place END";
-// the higher of the two, but one that dropShow cleared (played at 1) is as it was
+// last_played_at 1 marks what dropShow cleared, which comes back even if lower
 #define AOWAVE_THEIRS "CASE WHEN last_played_at = 1 OR excluded.watched > watched OR (excluded.watched = watched AND " \
     "excluded.position * 1.0 / MAX(1, ABS(excluded.duration)) > position * 1.0 / MAX(1, ABS(duration))) THEN excluded."
 const char kPutMarkBack[] =
@@ -214,7 +212,6 @@ Library::Library(QObject *parent)
     for (auto signal : {&QAbstractItemModel::rowsInserted, &QAbstractItemModel::rowsRemoved})
         connect(this, signal, this, &Library::displayedCountChanged);
     connect(this, &QAbstractItemModel::modelReset, this, &Library::displayedCountChanged);
-    // the other lists' counts are read along with it
     connect(this, &Library::libraryChanged, this, &Library::displayedCountChanged);
     connect(this, &Library::displayedCountChanged, this, &Library::displayedUnwatchedChanged);
     connect(this, &QAbstractItemModel::dataChanged, this, &Library::displayedUnwatchedChanged);
@@ -222,7 +219,6 @@ Library::Library(QObject *parent)
     refreshDisplayCache();
     m_watchedFraction = Settings::instance().watchedFraction();
     reloadHistory();
-    // History's list chips follow the library
     connect(this, &Library::libraryChanged, this, [this] {
         if (std::exchange(m_historyReloadQueued, true)) return;
         QMetaObject::invokeMethod(this, [this] {
@@ -510,7 +506,6 @@ LibraryEntry Library::entryForLink(const QString &link) const { return entryWher
 
 LibraryEntry Library::historyEntry(const QString &link) const { return entryWhere(link, "s.last_played_at > 0"); }
 
-// the library's or History's, whichever holds it
 LibraryEntry Library::knownEntry(const QString &link) const { return entryWhere(link, kKnown); }
 
 bool Library::migrate(const QString &oldLink, const QString &newLink, const QString &title,
@@ -524,20 +519,17 @@ bool Library::migrate(const QString &oldLink, const QString &newLink, const QStr
         QSqlQuery query = prepared(m_db, sql, binds);
         return runQuery(query, "Failed to move a show:");
     };
-    // a show without a place, or taken out of History, stays where it was played under its new link
     const bool shelved = firstValue(m_db, "SELECT hidden FROM shows WHERE link = ?", {oldLink}).toBool();
     const LibraryEntry played = newLink == oldLink || (was.lastWatchedIndex >= 0 && !shelved) ? LibraryEntry() : historyEntry(newLink);
     if (played.lastWatchedIndex >= 0) lastWatchedIndex = played.lastWatchedIndex;
     bool ok = true;
     if (newLink != oldLink) {
-        // the later play of the two, but one taken out of History never replaces one still in it
         ok = run(QStringLiteral("UPDATE shows SET (last_played_at, hidden) = (SELECT last_played_at, hidden FROM shows WHERE link = ?) "
                                 "WHERE link = ? AND EXISTS (SELECT 1 FROM shows AS new WHERE new.link = ? AND new.last_played_at > 0 "
                                 "AND (shows.last_played_at = 0 OR new.hidden < shows.hidden "
                                 "OR (new.hidden = shows.hidden AND new.last_played_at > shows.last_played_at)))"), {newLink, oldLink, newLink})
              && run(QStringLiteral("DELETE FROM shows WHERE link = ?"), {newLink});
     }
-    // the place's progress goes along to the same episode, unless that got further under the new link
     const auto episode = list ? list->at(lastWatchedIndex) : nullptr;
     const bool brought = keepProgress && played.lastWatchedIndex < 0
                          && was.progress > storedMark(newLink, episode ? episode->link : QString(), lastWatchedIndex);
@@ -725,7 +717,6 @@ void Library::reloadHistory() {
         const double raw = placed ? progress.fraction() : 0;
         const double watched = raw >= m_watchedFraction ? 1.0 : raw;
         const int through = placeThrough(query.value(8).toInt(), lwi);
-        // an unnumbered episode (a migrated show's) shows its place instead, a titled one its name
         const double number = query.value(12).toDouble();
         const bool titled = placed && query.value(14).toBool();
         const bool allWatched = watched >= 1.0 && total > 0 && through >= total;
@@ -756,7 +747,6 @@ QVariantMap Library::finishedShow(const QString &link) const {
     for (int row = 0; row < m_history.rowCount(); ++row) {
         const QModelIndex at = m_history.index(row);
         if (at.data(HistoryModel::Link).toString() != link) continue;
-        // History knows release days of Watching alone, so the show's own word counts as well
         if (at.data(HistoryModel::WatchState).toString() != QLatin1String("finished") || m_historyMeta.value(link).ended == 0) break;
         QVariantMap show{{"link", link}, {"provider", at.data(HistoryModel::ProviderName)}, {"title", at.data(HistoryModel::Title)},
                          {"cover", at.data(HistoryModel::Cover)}, {"episodes", at.data(HistoryModel::Total)}};
@@ -782,7 +772,6 @@ QVariantList Library::ongoing() const {
         const QString state = at.data(HistoryModel::WatchState).toString(), provider = at.data(HistoryModel::ProviderName).toString();
         if ((state != QLatin1String("resume") && state != QLatin1String("next")) || at.data(HistoryModel::LibraryType).toInt() == Dropped)
             continue;
-        // a folder plays again, a pasted link's list lasts only while the app runs
         if (provider.isEmpty() ? !QDir::isAbsolutePath(at.data(HistoryModel::Link).toString()) : !ProviderList::byName(provider)) continue;
         rows << rowMap(m_history, row);
     }
@@ -822,7 +811,6 @@ bool Library::add(const ShowData& show, int libraryType) {
     const QString providerName = show.provider ? show.provider->name() : QString();
     const bool atomic = m_db.transaction();
     const QString place = at ? saveEpisode(link, row, at->mark(), 0, at.data()) : QString();
-    // a Browse result has no list, so what History knows of its place and count stays
     QSqlQuery insert = prepared(m_db, R"(
         INSERT INTO shows (link, title, provider, cover, show_type, total_episodes, place, place_count, library_type, sort_order)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, (SELECT IFNULL(MAX(sort_order), -1) + 1 FROM shows WHERE library_type = ?))
@@ -922,7 +910,7 @@ QVariantList Library::records(QSqlQuery &query) {
 }
 
 void Library::restoreRows(const QString &table, const QVariantList &rows) {
-    // names go into the SQL, so only these tables and plain column names pass; History is a side of shows
+    // names go into the SQL, so only these tables and plain column names pass
     static const QHash<QString, QString> putBack{
         {QStringLiteral("shows"), QStringLiteral(" ON CONFLICT(link) DO UPDATE SET library_type = excluded.library_type, sort_order = excluded.sort_order")},
         {QStringLiteral("history"), QString::fromLatin1(kPutShowBack)},
@@ -940,7 +928,6 @@ void Library::restoreRows(const QString &table, const QVariantList &rows) {
     const bool shows = table == QLatin1String("shows"), history = table == QLatin1String("history");
     for (const QVariant &value : rows) {
         QVariantMap row = value.toMap();
-        // the show may have taken its season's full link since
         if (shows) row.insert(QStringLiteral("link"), rowLink(row.value(QStringLiteral("link")).toString()));
         const QStringList columns = row.keys();
         bool ok = !columns.isEmpty() && std::all_of(columns.cbegin(), columns.cend(),
@@ -1032,7 +1019,6 @@ void Library::move(const QString &link, int to) {
     endMoveRows();
 }
 
-// what an episode goes by: its list's word, its own record, a download of it, else its row
 QString Library::episodeLinkAt(const QString &show, int row) const {
     if (const auto item = episodeAt(show, row); item && !item->link.isEmpty()) return item->link;
     const QString link = row < 0 ? QString() : firstValue(m_db,
@@ -1070,17 +1056,14 @@ QString Library::saveEpisode(const QString &show, int row, std::optional<double>
 void Library::updateProgress(const QString &link, int lastWatchedIndex, double progress, double duration) {
     if (link.isEmpty() || !std::isfinite(progress)) return;
     const auto list = m_lists.value(link).toStrongRef();
-    // an open list's place follows the saved one, though its pointer may look back
     if (list) lastWatchedIndex < 0 ? list->keepNoPlace() : list->keepPlace(lastWatchedIndex);
     // an unchanged progress is not set again, which would lose where a replay stands
     if (const auto place = list ? list->at(lastWatchedIndex) : nullptr; place && !sameProgress(place->progress(), progressFraction(progress)))
         place->setProgress(progressFraction(progress));
-    // back to before the first play, the pointer a mark moved goes too, unless the list plays
     if (list && lastWatchedIndex < 0 && !list->playing) list->setCurrentIndex(-1);
     if (!Settings::instance().keepHistory() && !linkExists(link)) return;
     const int placeCount = list ? list->placeCount(lastWatchedIndex, m_watchedFraction) : -1;
     const bool atomic = m_db.transaction();
-    // an Undo back to before the first play takes away the place a mark saved
     const QString place = lastWatchedIndex < 0 ? QString() : saveEpisode(link, lastWatchedIndex, progressFraction(progress), duration);
     QSqlQuery query = prepared(m_db, "UPDATE shows SET place = ?, place_count = ? WHERE link = ?", {place, placeCount, link});
     if ((lastWatchedIndex >= 0 && place.isEmpty()) || !runQuery(query, "Failed to save the place:")) {
@@ -1096,7 +1079,6 @@ void Library::updateProgress(const QString &link, int lastWatchedIndex, double p
     refreshEntry(link);
 }
 
-// an earlier or passed-over episode takes the place after 30 s, a watched one once watched again
 void Library::updatePlayedProgress(const QString &link, int index, double progress, double duration, bool extra) {
     if (link.isEmpty() || index < 0 || !std::isfinite(progress)) return;
     const bool past = progressFraction(progress) >= m_watchedFraction;
@@ -1109,7 +1091,6 @@ void Library::updatePlayedProgress(const QString &link, int index, double progre
     const auto played = episodeAt(link, index);
     // a rewatched episode stays watched, so a look back never moves the place to it
     const bool rewatched = watched && !past;
-    // the show's row is set for a folder play too; a start's stored progress keeps a replay's point
     if (played && !sameProgress(progressFraction(progress), before)) {
         played->setProgress(rewatched ? before : progressFraction(progress));
         played->replayedTo = rewatched ? progressFraction(progress) : 0;
@@ -1120,7 +1101,6 @@ void Library::updatePlayedProgress(const QString &link, int index, double progre
     const LibraryEntry stored = knownEntry(link);
     bool keepPlace = aside;
     int place = -1;
-    // what a jump ahead passes over counts as watched only once the one jumped to is
     QVariantList over;
     if (!keepPlace && stored.valid) {
         place = stored.lastWatchedIndex;
@@ -1134,7 +1114,6 @@ void Library::updatePlayedProgress(const QString &link, int index, double progre
     }
     if (!keepPlace) {
         if (!over.isEmpty()) setPassedOver(link, *list, over, crossed);
-        // back to one unmarked by hand, what the place alone counted keeps its tick
         if (played && std::exchange(played->unmarked, false)) {
             played->skipped = false;
             QVariantList rows;
@@ -1149,7 +1128,6 @@ void Library::updatePlayedProgress(const QString &link, int index, double progre
     }
     // once per play, so a seek back or an A-B loop across the mark adds nothing
     if (!crossed || std::exchange(m_finishCounted, key) == key) return;
-    // completed means all watched, a lone episode or no more coming, and not due to air again
     const int ended = m_historyMeta.value(link).ended;
     const bool last = list && list->allWatched(m_watchedFraction)
                       && (ended > 0 || (ended < 0 && list->episodeCount() == 1))
@@ -1158,7 +1136,6 @@ void Library::updatePlayedProgress(const QString &link, int index, double progre
     countWatch(link, 0, 0, 0, 1, last ? 1 : 0);
 }
 
-// skipped until the one jumped to is watched, then counted by the place like any before it
 void Library::setPassedOver(const QString &link, PlaylistItem &list, const QVariantList &rows, bool watched) {
     if (rows.isEmpty()) return;
     QMap<double, QVariantList> marks;
@@ -1195,7 +1172,6 @@ void Library::markEpisodes(const QString &link, const QVariantList &indices, dou
         m_db.rollback();
         return;
     }
-    // an Undo may mark a show no longer open
     if (const auto list = m_lists.value(link).toStrongRef()) {
         for (const QVariant &index : indices)
             if (const auto item = list->at(index.toInt())) item->setMark(progress);
@@ -1232,7 +1208,6 @@ QVariantList Library::watchedFilesUnder(const QString &folder, const QString &pl
     if (local.exec())
         while (local.next())
             if (Progress::read(local, 1).mark() >= m_watchedFraction) played.insert(QDir::cleanPath(local.value(0).toString()).toLower());
-    // the episode's own mark decides, however it got it; a file without one counts by its own play
     QSqlQuery own = prepared(m_db, QLatin1String("SELECT d.path, ") + QLatin1String(Store::kEpisodeProgress) + QLatin1String(" FROM finished_downloads d")
                                        + QLatin1String(Store::kEpisodeOfFile) + QLatin1String("ORDER BY d.path"));
     QVariantList files;
@@ -1312,7 +1287,6 @@ QVariantMap Library::watchStats(int days) const {
                        "LEFT JOIN shows s ON s.link = w.show_link WHERE w.day >= ? "
                        "GROUP BY 1, 2 HAVING spent > 0 ORDER BY spent DESC").arg(QLatin1String(kLocalRow)),
         {QStringLiteral("provider"), QStringLiteral("local"), QStringLiteral("seconds")});
-    // a show starts on its first day of 5 minutes or a finished episode, if not played before
     const QVariant started = since.isEmpty() ? QVariant(0) : firstValue(m_db,
         "SELECT COUNT(*) FROM (SELECT show_link, MIN(day) AS first FROM (SELECT show_link, day FROM watch_time "
         "GROUP BY show_link, day HAVING SUM(seconds) >= 300 OR SUM(finished) > 0) GROUP BY show_link) s WHERE first >= ? "
@@ -1371,7 +1345,7 @@ int Library::trashFiles(const QStringList &paths, bool quiet) {
         else if (QFileInfo::exists(path)) ++stuck;
     }
     forgetLocalProgress(moved);
-    // a show's folder goes with its last episode; rmdir refuses one with anything left
+    // rmdir refuses a folder with anything left in it
     const QString root = QDir::cleanPath(Settings::instance().downloadDir());
     for (const QString &path : std::as_const(moved))
         if (const QString parent = QDir::cleanPath(QFileInfo(path).absolutePath());
@@ -1410,7 +1384,6 @@ void Library::forgetLocalProgress(const QStringList &paths) {
 void Library::cacheHistoryMeta(const QString &link, const QString &title,
                                       const QString &cover, const QString &provider, int total, int type, int ended) {
     if (link.isEmpty()) return;
-    // a download played from its folder may know no cover, type or end, so the show's own stay
     const HistoryMeta known = m_historyMeta.value(link);
     m_historyMeta[link] = { title, cover.isEmpty() ? known.cover : cover, provider, total, type ? type : known.type,
                             ended >= 0 ? ended : known.ended };
@@ -1422,14 +1395,11 @@ void Library::recordHistory(const QString &link, int playedIndex, const QString 
     if (!m_historyMeta.contains(link) || !Settings::instance().keepHistory()) return;
     const HistoryMeta meta = m_historyMeta.value(link);
     const auto list = m_lists.value(link).toStrongRef();
-    // a look back or ahead or an extra leaves History on the saved place, as each leaves Continue
     const int place = knownEntry(link).lastWatchedIndex;
     const auto played = list ? list->at(playedIndex) : nullptr;
     const bool extra = played && played->extra;
-    // a jump ahead takes the place once it is more than a look (updatePlayedProgress)
     const bool peek = list && list->at(place)
                       && (place > playedIndex || extra || (place < playedIndex && !list->passedOver(place, playedIndex, m_watchedFraction).isEmpty()));
-    // an extra alone starts no History row, since it never holds the place
     if (extra && !peek) return;
     const bool atomic = m_db.transaction();
     const auto run = [this](const QString &sql, const QVariantList &binds) {
@@ -1440,7 +1410,6 @@ void Library::recordHistory(const QString &link, int playedIndex, const QString 
     bool ok = !episode.isEmpty()
               && run(QStringLiteral("UPDATE episodes SET last_played_at = strftime('%s','now'), title = CASE WHEN ? THEN ? ELSE title END "
                                     "WHERE show_link = ? AND link = ?"), {!played && !playedTitle.isEmpty(), playedTitle, link, episode});
-    // a library show keeps the name, picture and type it was added with
     ok = ok && run(QStringLiteral(
         "INSERT INTO shows (link, title, cover, provider, show_type, total_episodes, last_played_at) "
         "VALUES (?, ?, ?, ?, ?, ?, strftime('%s','now')) ON CONFLICT(link) DO UPDATE SET "
@@ -1460,7 +1429,6 @@ void Library::recordHistory(const QString &link, int playedIndex, const QString 
         m_db.rollback();
         return;
     }
-    // a first play in the middle passes over those before it, as a jump ahead does
     if (place < 0 && list) setPassedOver(link, *list, list->passedOver(-1, playedIndex, m_watchedFraction), false);
     reloadHistory();
     refreshEntry(link);
@@ -1504,7 +1472,6 @@ bool Library::dropRows(QVariantMap &dropped, const char *table, const QString &w
 }
 
 bool Library::finishDrop(QVariantMap &dropped, bool ok) {
-    // a show nothing kept needs any more goes too, and comes back with what is put back
     if (ok) {
         const QString which = QString::fromLatin1(Store::kUnreferenced);
         QVariantList shows = dropped.value(QStringLiteral("history")).toList();
@@ -1576,13 +1543,12 @@ QVariantMap Library::dropShow(const QString &asked) {
               && dropRows(dropped, "notes", QStringLiteral("show_link = ?"), {link})
               && dropRows(dropped, "photos", QStringLiteral("show_link = ?"), {link})
               && dropRows(dropped, "stickers", QStringLiteral("why = ? AND kind = 'season'"), {link});
-    // the phone learns of it by marks at zero, which a later start drops
+    // marks at zero tell the phone, and a later start drops them
     const bool shared = firstValue(m_db, "SELECT 1 FROM mangayomi_rows WHERE show = ? AND entity = 'chapters' LIMIT 1", {link}).toBool();
     QSqlQuery unmark = prepared(m_db, shared ? "UPDATE episodes SET watched = 0, position = 0, uncounted = 0, last_played_at = 1 WHERE show_link = ?"
                                              : "DELETE FROM episodes WHERE show_link = ?", {link});
     QSqlQuery unplace = prepared(m_db, QLatin1String(Store::kForgetPlay) + QLatin1String("link = ?"), {link});
     ok = ok && runQuery(unmark, "Failed to delete a show's marks:") && runQuery(unplace, "Failed to clear the place:");
-    // a show never played has a row and zeroed marks, which are nothing to forget
     const auto any = [](const QVariantList &rows, const QStringList &names) {
         return std::ranges::any_of(rows, [&](const QVariant &row) {
             const QVariantMap one = row.toMap();
@@ -1639,7 +1605,6 @@ void Library::rereadLists(const QStringList &shows) {
             item->replayedTo = 0;
         }
         restoreEpisodeProgress(list);
-        // a mark made by hand holds through its play as long as the store says the same
         for (const auto &item : list->children()) {
             item->markedWatched = item->markedWatched && item->progress() >= m_watchedFraction;
             item->markedUnwatched = item->markedUnwatched && item->progress() <= 0;
@@ -1677,7 +1642,7 @@ bool Library::markOne(const QString &link, int row, bool extra, bool watched, bo
     const auto list = openList(link);
     const int place = list ? list->placeIndex() : knownEntry(link).lastWatchedIndex;
     if (!extra && (row == place || (watched && onward && row > place))) updateProgress(link, row, watched ? 1 : 0);
-    // the place alone would still count one before it
+    // -1, as the place alone would still count one before it
     markEpisodes(link, {row}, watched ? 1 : !extra && row < place ? -1 : 0);
     return true;
 }
@@ -1831,7 +1796,6 @@ static std::optional<qint64> nextAiring(const Client &client, const ShowData &sh
     return client.lastError().isEmpty() ? std::optional<qint64>(0) : std::nullopt;
 }
 
-// one show, beside any running list fetch rather than restarting it
 void Library::fetchEpisodeCount(const QString &link, const QString &providerName, int libraryType) {
     Provider *provider = ProviderList::byName(providerName);
     if (!provider) return;
@@ -1886,7 +1850,6 @@ void Library::fetchUnwatchedEpisodes(int libraryType, bool force) {
 
     if (m_fetchWatcher.isRunning()) {
         if (m_userRefresh || m_pendingUserRefresh || m_fetchingType == libraryType) return;
-        // of the lists looked at meanwhile only the last one waits
         m_waitingFetches.removeIf([&](const WaitingFetch &waiting) { return waiting.type == libraryType || (!force && !waiting.forced); });
         m_waitingFetches.append({libraryType, force});
         return;
@@ -2017,7 +1980,7 @@ void Library::applyEpisodeCounts(const QList<EpisodeCount> &counts, bool news) {
         while (query.next())
             watching.insert(query.value(0).toString(), {query.value(1).toString(), query.value(2).toString(),
                                                         query.value(3).toString(), query.value(4).toInt(), query.value(5).toInt()});
-    // a Watching show's count only rises, as from Details, or a dip would return as new episodes
+    // a Watching show's count only rises, or a dip would return as new episodes
     valid.removeIf([&watching](const EpisodeCount &count) {
         const auto it = watching.constFind(count.link);
         return it != watching.constEnd() && count.total < it->total;
@@ -2088,10 +2051,8 @@ void Library::persistEpisodeCounts(const QList<EpisodeCount> &counts) {
         logError() << "Library" << "Could not open a transaction for episode counts:" << m_db.lastError().text();
         return;
     }
-    // an unchanged count is not rewritten, since a refresh covers every show
     QSqlQuery update(m_db), listed(m_db);
     update.prepare(QStringLiteral("UPDATE shows SET total_episodes = ? WHERE link = ? AND total_episodes <> ?"));
-    // a count without its list says nothing of extras or numbers
     listed.prepare(QStringLiteral("UPDATE shows SET (extras, newest_season, newest_number) = (?, ?, ?) WHERE link = ?"));
     bool changed = false;
     for (const EpisodeCount &count : counts) {
@@ -2128,16 +2089,14 @@ QSharedPointer<PlaylistItem> Library::episodeAt(const QString &showLink, int row
     return list ? list->at(row) : nullptr;
 }
 
-// marks follow episodes the site moves or gives a new link; all-new links keep their rows
 void Library::restoreEpisodeProgress(const QSharedPointer<PlaylistItem> &playlist) {
     if (!playlist || playlist->link.isEmpty()) return;
     const QString show = playlist->link;
     m_lists.insert(show, playlist);
-    // a folder's files keep their own progress, so its marks only follow them to their rows
     const bool folder = playlist->isLocalDir();
     if (!folder) emit progressRestoring(playlist);
 
-    // to is the row now, -1 for one the list lacks, and as the link it goes by from here on
+    // to is -1 for a row the list lacks, as is the link it goes by from here
     struct Mark { QString link, number, title; int row; Progress progress; int to = -1; QString as; };
     QList<Mark> marks;
     auto query = prepared(m_db, QLatin1String("SELECT link, season, number, title, row, ") + QLatin1String(Store::kProgress)
@@ -2151,7 +2110,7 @@ void Library::restoreEpisodeProgress(const QSharedPointer<PlaylistItem> &playlis
     for (int i = 0; i < playlist->count(); ++i) {
         const auto item = playlist->at(i);
         if (!item->link.isEmpty()) rowsByLink[item->link].append(i);
-        // as a backup from Mangayomi names a Bilibili episode
+        // a Mangayomi backup names a Bilibili episode by part of its link
         if (const QString brief = item->link.section(QLatin1Char('&'), 0, 1); brief != item->link) rowsByLink[brief].append(i);
         if (const QString number = item->seasonNumber(); !number.isEmpty()) rowsNumbered[number].append(i);
     }
@@ -2161,13 +2120,11 @@ void Library::restoreEpisodeProgress(const QSharedPointer<PlaylistItem> &playlis
         if (const auto item = playlist->at(row); item && !item->link.isEmpty()) m.as = item->link;
         taken.insert(row);
     };
-    // of rows with one link, the one nearest to where it was
     for (Mark &m : marks)
         for (const int row : rowsByLink.value(m.link))
             if (m.to < 0 || std::abs(row - m.row) < std::abs(m.to - m.row)) place(m, row);
     const bool linked = std::any_of(marks.cbegin(), marks.cend(), [](const Mark &m) { return m.to >= 0; });
     const auto follows = [](const Mark &m) { return m.to >= 0 && m.row >= 0 && !isRowName(m.link) && m.as == m.link; };
-    // where an episode went if it moved as the nearest linked mark did
     const auto shifted = [&](int row) {
         const Mark *near = nullptr;
         for (const Mark &n : std::as_const(marks))
@@ -2208,13 +2165,10 @@ void Library::restoreEpisodeProgress(const QSharedPointer<PlaylistItem> &playlis
         moved = moved || step.numRowsAffected() > 0;
     };
     for (const Mark &m : std::as_const(marks)) {
-        // a list with none of the links tells nothing of one past its end
         if (!linked && m.to < 0) continue;
         const auto item = playlist->at(m.to);
-        // one waiting for its episode keeps the row it waits for
         const int row = m.to < 0 && isRowName(m.link) ? m.row : m.to;
         if (m.as == m.link && row == m.row && (!item || (item->seasonNumber() == m.number && item->name == m.title))) continue;
-        // the link that came is another mark's only where two marks were one episode's
         run(QStringLiteral("UPDATE OR IGNORE episodes SET link = ?, row = ? WHERE show_link = ? AND link = ?"), {m.as, row, show, m.link});
         if (item)
             run(QStringLiteral("UPDATE episodes SET season = ?, number = ?, title = ?, titled = ?, aired_at = ?, still = ? "
@@ -2222,7 +2176,6 @@ void Library::restoreEpisodeProgress(const QSharedPointer<PlaylistItem> &playlis
                 {item->season, double(item->number), item->name, item->titled, item->airedAt, item->thumbnail, show, m.as});
         if (m.link == stood) stands = m.as;
     }
-    // a place whose episode is gone moves to the nearest earlier mark still listed, else to none
     if (const auto gone = std::find_if(marks.cbegin(), marks.cend(), [&](const Mark &m) { return m.link == stood && m.to < 0; });
         linked && gone != marks.cend() && gone->row >= 0 && !isRowName(stood)) {
         stands.clear();
@@ -2245,7 +2198,6 @@ void Library::restoreEpisodeProgress(const QSharedPointer<PlaylistItem> &playlis
         reloadHistory();
     }
 
-    // downloads' rows and links follow the list as marks do, since folder plays count by them
     struct File { QString path, title, link, number; int row; };
     QList<File> files;
     auto saved = prepared(m_db, "SELECT path, title, episode_link, season, number, row "
@@ -2266,7 +2218,6 @@ void Library::restoreEpisodeProgress(const QSharedPointer<PlaylistItem> &playlis
             return rows.contains(f.row) ? f.row : rows.constFirst();
         for (const Mark &m : std::as_const(marks))
             if (m.link == f.link) return m.to;
-        // a number alone may be the next episode's by now, in a list numbered by position
         const auto item = playlist->at(shifted(f.row));
         return item && item->seasonNumber() == f.number && f.title.endsWith(item->name) ? item->row() : -1;
     };

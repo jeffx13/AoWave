@@ -5,7 +5,6 @@ import App
 Skin {
     id: look
     required property EpisodeTile control
-    // the panel behind, whose lean the marks keep to
     readonly property var back: {
         for (const one of parent?.parent?.children ?? []) if (one.part === "ShotBack") return one.item
         return null
@@ -55,7 +54,6 @@ Skin {
         scale: k < 0.32 ? 6 - 3.2 * k / 0.32 : k < 0.62 ? 2.8 + (k - 0.32) / 3 : 2.9 - 1.9 * fall
         rotation: -30 * (1 - Math.min(1, k / 0.32))
         sourceComponent: Item {
-            // on a disc of paper, or its bare parts would show the picture
             Rectangle { anchors { fill: parent; margins: -2 } radius: width / 2; color: "#fffdf8" }
             Picture { anchors.fill: parent; source: "qrc:/App/resources/themes/manga/zumi.webp"; mipmap: true }
         }

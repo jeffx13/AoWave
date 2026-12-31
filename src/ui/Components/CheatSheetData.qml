@@ -1,8 +1,7 @@
 pragma Singleton
 import QtQml
 
-// the sheet's text, where ^{} and _{} raise and lower (^x, _x one character), [top, bottom] is a
-// fraction, {m: rows} a matrix, over(n, k) a binomial; H keeps asks; tst_app uifigures redoes checks
+// ^{} and _{} raise and lower, [top, bottom] is a fraction, {m: rows} a matrix, over(n, k) a binomial
 QtObject {
     id: sheetData
 
@@ -12,7 +11,6 @@ QtObject {
     readonly property int titleSize: 13
     readonly property int headSize: 12
 
-    // one- and two-letter runs are variables and turn italic, except these words and names
     readonly property var upright: ["ln", "tr", "if", "or", "in", "to", "of", "on", "at", "by", "is", "as", "an",
         "no", "bp", "SE", "ES", "AR", "MA", "IR", "IC", "SR", "TP", "FP", "FN", "VR", "km"]
 
@@ -32,7 +30,7 @@ QtObject {
         s = s.replace(/[A-Za-zÀ-ÿ]+(?!\u0302)/g, word => word.length > 2 || sheetData.upright.includes(word)
                       ? word : Array.from(word, c => sheetData.italic(c)).join(""))
              .replace(/[α-ω](?!\u0302)/g, c => sheetData.italic(c))
-        // maths italics drop combining marks; bars become overlines, hats use the text italic
+        // maths italics drop combining marks, so bars become overlines and hats use text italic
         s = s.replace(/(\uD835[\uDC00-\uDFFF]|[^\u0304])\u0304/g, "\u0005$1\u0006")
              .replace(/([A-Za-zα-ω]\u0302)/g, "\u000E$1\u000F")
              .replace(/ /g, "\u00A0")   // rich text would drop the spaces at either end

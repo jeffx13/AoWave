@@ -1,14 +1,13 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 
-// tabs as {key, label, icon, count, longest, fresh}: longest is the count room is kept for
+// {key, label, icon, count, longest, fresh}, longest is the count room is kept for
 Item {
     id: strip
     property var parts: []
     property string current: ""
     FontMetrics { id: figures; font { family: Ui.fontFamily; pixelSize: Ui.tp(Theme.captionSize) } }
     property bool stacked: false
-    // they stand on a page's painting, the first of them so far in
     property bool raised: false
     property real lead: 0
     readonly property int at: parts.findIndex(part => part.key === current)
@@ -19,7 +18,6 @@ Item {
         return long
     }
     readonly property int room: stacked || lengthAt(2) <= width ? 2 : lengthAt(1) <= width ? 1 : 0
-    // what each stacked tab has beside its label
     readonly property real spare: {
         let named = 0
         for (let i = 0; stacked && i < tabs.count; ++i) named += cells.itemAt(i)?.named ?? 0
@@ -55,7 +53,6 @@ Item {
                 id: tab
                 required property int index
                 readonly property var modelData: strip.parts[index] ?? { key: "", label: "" }
-                // with its name alone, with its icon, with its count too
                 readonly property var lengths: {
                     const name = label.implicitWidth, icon = modelData.icon ? Ui.sp(26) : 0
                     return [name + Ui.sp(22), name + icon + Ui.sp(22), name + icon + (count.kept > count.leftPadding ? Ui.sp(8) + count.kept : 0) + Ui.sp(32)]
@@ -63,7 +60,6 @@ Item {
                 readonly property real named: label.implicitWidth
                 readonly property bool chosen: index === strip.at
                 readonly property bool stacked: strip.stacked
-                // where the count stands and how much of it shows, for a theme that puts something under it
                 readonly property var tally: ({ x: words.x + count.x + count.leftPadding, width: count.implicitWidth - count.leftPadding, shown: count.visible ? count.opacity / count.full : 0 })
                 readonly property bool raised: strip.raised
                 readonly property bool hovered: hover.hovered

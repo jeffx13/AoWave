@@ -47,7 +47,6 @@ QList<ShowData> Olevod::parseList(const QJsonArray &items, int type) {
         if (cover.isEmpty()) cover = o.value("pic").toString();
         if (!cover.isEmpty() && !cover.startsWith("http")) cover = kStatic + cover;
         ShowData &show = shows.emplaceBack(title, id, cover, this, o.value("remarks").toString(), type);
-        // the site's own 0-10 score, so generous that many shows have 10
         if (const double score = o.value("score").toDouble(); score > 0) show.score = QString::number(score);
         if (o.contains("hits")) show.viewCount = o.value("hits").toInteger();
     }
@@ -164,7 +163,7 @@ int Olevod::loadShow(Client *client, ShowData &show, LoadParts parts) const {
         // the site writes 0 for a year or a count it does not know
         if (const QString year = data.value("year").toVariant().toString(); year != QLatin1String("0")) show.releaseDate = year;
         show.status      = data.value("remarks").toString();
-        // member-only episodes have no link, so the list leaves them out; Details says how many
+        // member-only episodes have no link
         if (const qsizetype locked = urls.size() - playable; locked > 0) {
             const QString note = locked == 1 ? tr("1 episode for OleVod VIP members only")
                                              : tr("%1 episodes for OleVod VIP members only").arg(locked);

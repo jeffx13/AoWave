@@ -13,15 +13,12 @@
 class Subtitles;
 
 struct Subtitle {
-    // the video's own subtitles are taken to fit it, added ones are retimed to
     enum Origin { InVideo, Site, File, Found };
-    // ByMpv means the app cannot read it, so mpv does
     enum State { Unread, Reading, Read, ByMpv, Failed };
 
     qint64  id = 0;
     Origin  origin = InVideo;
     State   state = Unread;
-    // the site's or the file's own words
     QString title;
     QString lang;
     // where a Found one is from, its author and its release, split by tabs
@@ -37,7 +34,6 @@ struct Subtitle {
     bool    picture = false;
     bool    styled = false;
     QList<Cue> cues;
-    // a file of a styled one's lines that belong to a place in the picture
     QString signs;
     double  delay = 0;
     // by the user, now or in an earlier episode
@@ -58,9 +54,7 @@ class SubtitleSlot : public QObject {
     Q_PROPERTY(QString name    READ name    NOTIFY changed)
     Q_PROPERTY(QString detail  READ detail  NOTIFY changed)
     Q_PROPERTY(double  delay   READ delay   WRITE setDelay NOTIFY changed)
-    // how far it was moved by itself to fit the other subtitle
     Q_PROPERTY(double  moved   READ moved   NOTIFY changed)
-    // the font its letters need in a list, empty where the app's own does
     Q_PROPERTY(QString family  READ family  NOTIFY changed)
 public:
     SubtitleSlot(Subtitles &subtitles, int slot);
@@ -84,7 +78,6 @@ class SubtitleLines : public QAbstractListModel {
     Q_PROPERTY(int     count   READ count   NOTIFY countChanged)
     Q_PROPERTY(int     current READ current NOTIFY currentChanged)
     Q_PROPERTY(QString filter  READ filter  WRITE setFilter NOTIFY filterChanged)
-    // the reason for an empty list, in words
     Q_PROPERTY(QString none    READ none    NOTIFY noneChanged)
 public:
     enum Role { TimeRole = Qt::UserRole + 1, FirstRole, SecondRole };
@@ -116,7 +109,6 @@ private:
         bool operator==(const Line &) const = default;
     };
     QList<Line> m_lines;
-    // the rows of m_lines the filter leaves
     QList<int> m_shown;
     QString m_filter, m_none;
     double m_time = 0;
@@ -134,9 +126,7 @@ class Subtitles : public QAbstractListModel {
     Q_PROPERTY(SubtitleLines* lines   READ lines   CONSTANT)
     Q_PROPERTY(Lookup*        lookup  READ lookup  CONSTANT)
     Q_PROPERTY(bool           visible READ visible WRITE setVisible NOTIFY visibleChanged)
-    // the second line is unreadable until a pause
     Q_PROPERTY(bool           blurred READ blurred WRITE setBlurred NOTIFY blurredChanged)
-    // the language being looked for, or not found, in words
     Q_PROPERTY(QString        search  READ search  NOTIFY searchChanged)
     Q_PROPERTY(bool           looking READ looking NOTIFY searchChanged)
 public:
@@ -164,49 +154,37 @@ public:
     Q_INVOKABLE void toggle();
     // the line before (-1), this one again (0) or the next (1)
     Q_INVOKABLE void stepLine(int offset);
-    // how soon a second press counts from where the first one goes; tests shorten it
     static inline int quickStepMs = 700;
-    // shown clear while held, however blurred
     Q_INVOKABLE void hold(bool on);
     Q_INVOKABLE QString nameOf(qint64 id) const;
     // the word around a character of a line of slot 0 or 1, as {from, length}
     Q_INVOKABLE QVariantMap wordAt(const QString &text, int at, int slot) const;
     Q_INVOKABLE void lookUp(const QString &text, int at, int slot);
     Q_INVOKABLE void lookUpInList(const QString &text, int at, int slot, const QString &other);
-    // a file or address of the user's, or one found for the video, as a click on its row
     qint64 open(const QUrl &url, const QString &title, const QString &lang, const QString &release = {}, int slot = 0);
     // 3 while both languages of the file are on
     int slotOf(const QUrl &url) const;
-    // on the line asked for, or on either for 0
     bool isOn(const QUrl &url, int slot) const { const int on = slotOf(url); return slot == 0 ? on != 0 : (on & slot) != 0; }
     int indexOf(qint64 id) const;
-    // a file of the user's or a found one that was on when the episode was last left
     struct Kept {
         int     slot = 1;
         QString path, title, lang, release;
         double  delay = 0;
         CueFit  fit;
     };
-    // parses what Choice::episodeSubtitles holds
     static QList<Kept> readKept(const QString &stored);
 
-    // the show whose saved picks count, and the episode with files of its own
     void setShow(const QString &key);
     void setEpisode(const QString &key) { m_episodeKey = key; }
-    // what to look for elsewhere, and whether to
     void setHints(const SubDl::Hints &hints, bool fetches);
-    // whether the bottom has text already, the picture's own or a picture subtitle's
     bool pictured() const { return (at(0) && at(0)->picture) || (at(1) && at(1)->picture); }
-    // the show's saved picks; the player saves them on prefsChanged
     TrackPrefs &prefs() { return m_saved; }
     const TrackPrefs &prefs() const { return m_saved; }
     void closeFile();
     // video is the file's path when it is on this disk
     void fileLoaded(const QList<Track> &site, const QString &video, const QMap<QString, QString> &headers);
-    // the whole list of what the video itself holds
     void setVideoTracks(const QList<Subtitle> &tracks);
     void setAudioLanguage(const QString &lang);
-    // mpv.conf's slang, for when Settings names no language
     void setFallbackLanguage(const QString &lang) { m_fallbackLanguage = lang; }
     void setTime(double seconds);
     void setPaused(bool paused);
@@ -215,12 +193,11 @@ public:
     void mpvReads(qint64 track, const QList<Cue> &cues);
     void setDelay(int slot, double seconds);
 
-    // what mpv has to show or read out, the most important first
+    // the most important first
     struct Need {
         qint64 track = 0;
         QUrl   file;
         bool   drawn = false;
-        // it stays where it was put, whatever the size and place of subtitles
         bool   sign = false;
         double delay = 0;
         bool operator==(const Need &) const = default;
@@ -245,7 +222,6 @@ public:
 
 signals:
     void countChanged();
-    // which two are on, or what is known of them
     void slotsChanged();
     void visibleChanged();
     void blurredChanged();
@@ -260,15 +236,12 @@ private:
     struct Wish {
         QString lang;
         TrackPrefs::Pick pick = {};
-        // the row it was picked by hand, in this file
         qint64 row = 0;
         bool forced = false;
     };
     QList<Subtitle> m_rows;
     std::array<qint64, 2> m_on{};
-    // the rows behind the show's saved picks, for this file only
     std::array<qint64, 2> m_pickedRow{};
-    // the two that were on when a click put one of no known language there
     std::array<qint64, 2> m_before{};
     std::array<QList<Cue>, 2> m_lines, m_now;
     SubtitleSlot m_first{*this, 0}, m_second{*this, 1};
@@ -302,14 +275,12 @@ private:
     RunSet m_runs;
 
     QStringList m_lookedFor;
-    // when a search found nothing, by episode and language
     QHash<QString, qint64> m_missedAt;
     bool m_looking = false;
     void lookForMissing();
     void takeFound(const FoundSubtitle &found, const QString &lang);
     void setSearch(const QString &text);
 
-    // its language and where it is from
     QString kindOf(const Subtitle &row) const;
     Subtitle *find(qint64 id);
     const Subtitle *find(qint64 id) const;
@@ -319,16 +290,13 @@ private:
     QString ownLanguage() const;
     QString showLanguage() const;
     QString languageOf(const QString &text, int slot) const;
-    // what the two lines should be; saved = false leaves out the show's picks
     QList<Wish> wishes(bool saved = true) const;
     static bool partial(const Subtitle &row);
     int match(const Wish &wish, qint64 taken) const;
     const Subtitle *keptRow(const Kept &kept) const;
     void choose();
     std::array<qint64, 2> halves(const Subtitle &row) const;
-    // the user's own pick, which the show and the episode keep
     void apply(std::array<qint64, 2> ids);
-    // once read, a hand pick takes its language's line; two languages give both or the missing one
     void settle(qint64 id);
     void show(const std::array<qint64, 2> &ids);
     void loadKept();
@@ -337,7 +305,6 @@ private:
     bool extractable(const Subtitle &row) const;
     void read(qint64 id);
     void take(qint64 id, bool fetched, const CueSheet &sheet);
-    // a read subtitle that came with the video, to judge whether others fit
     const Subtitle *reference(qint64 but);
     void lineUp();
     void arrange();

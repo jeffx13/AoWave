@@ -116,7 +116,6 @@ bool fits(const Lane &lane, double t, const Gap &gap) {
         && (next == lane.begin() || t - std::prev(next)->at >= gap(*std::prev(next)));
 }
 
-// how many comments each tenth of a second has on screen
 class Crowd {
 public:
     explicit Crowd(int most) : m_most(most) {}
@@ -195,7 +194,6 @@ QString gradientText(const QString &text) {
     return out;
 }
 
-// tied to a place in the picture, so it is cropped along with the picture
 QString positioned(const DanmakuComment &c, double t, double fontScale, double allOpacity, QSizeF shown) {
     const QJsonArray a = QJsonDocument::fromJson(c.text.toUtf8()).array();
     if (a.size() < 5) return {};
@@ -421,7 +419,6 @@ DanmakuAss::Kept DanmakuAss::keep(const QList<DanmakuComment> &comments, const D
             words << Hans::fold(entry);
         }
     }
-    // a word blocks its comment in either script
     const auto blocked = [&words, &patterns](const QString &shown) {
         if (words.isEmpty() && patterns.isEmpty()) return false;
         const QString text = Hans::fold(shown);
@@ -429,7 +426,6 @@ DanmakuAss::Kept DanmakuAss::keep(const QList<DanmakuComment> &comments, const D
             || std::any_of(patterns.cbegin(), patterns.cend(), [&text](const QRegularExpression &pattern) { return pattern.match(text).hasMatch(); });
     };
 
-    // repeats compare the cleaned text, or all fields of a positioned comment
     QHash<int, QString> texts;
     for (int i = 0; i < comments.size(); ++i) {
         const DanmakuComment &c = comments.at(i);
@@ -442,7 +438,7 @@ DanmakuAss::Kept DanmakuAss::keep(const QList<DanmakuComment> &comments, const D
         if (shown.isEmpty() || (c.mode != 7 && text.size() > kMaxTextLen)) { ++out.dropText; continue; }
         if (c.likes >= 0 && c.likes < opt.minLikes[size_t(c.site)]) { ++out.dropLikes; continue; }
         if (c.weight > 0 && c.weight < opt.minWeight) { ++out.dropLevel; continue; }
-        // as the list and Settings name it, before the characters ASS reserves are replaced
+        // matched as the list shows it, before the characters ASS reserves are replaced
         if (blocked(shownText(c).simplified())) { ++out.dropWord; continue; }
         out.rows.append(i);
         // keyed by part, so a comment that two sites have alike shows twice
@@ -629,7 +625,6 @@ DanmakuAss::Written DanmakuAss::writeFile(const QList<DanmakuComment> &comments,
     return out;
 }
 
-// what a kept file calls the site that counted its likes
 static const QStringList kSiteNames{{}, QStringLiteral("bilibili"), QStringLiteral("tencent"), QStringLiteral("iqiyi"), QStringLiteral("mango"),
                                     QStringLiteral("youku"), QStringLiteral("acfun"), QStringLiteral("douyin"), QStringLiteral("sohu")};
 
@@ -702,7 +697,7 @@ QList<DanmakuComment> DanmakuAss::fromVideoFile(const QString &path, const QStri
                            + QStringLiteral(".xml");
     QString kept = cached;
     if (!QFile::exists(cached)) {
-        // two can read one video at once; ffmpeg dumps the attachment but complains of no output
+        // two can read one video at once, and ffmpeg dumps the attachment yet reports no output
         const QString part = cached + QLatin1Char('.') + QUuid::createUuid().toString(QUuid::Id128);
         QProcess dump;
         dump.start(ffmpeg, {QStringLiteral("-hide_banner"), QStringLiteral("-v"), QStringLiteral("error"), QStringLiteral("-y"),
@@ -713,7 +708,6 @@ QList<DanmakuComment> DanmakuAss::fromVideoFile(const QString &path, const QStri
             return {};
         }
         if (!QFile::rename(part, cached)) {
-            // the other was first, or a scanner holds it
             if (QFile::exists(part)) kept = part;
             else if (QFile none(cached); none.open(QIODevice::NewOnly)) none.close();
         }

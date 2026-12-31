@@ -39,7 +39,6 @@ public:
         if (idx >= 0) setCurrentIndex(idx);
     }
 
-    // after a pick that mpv refused
     void backToPlaying() { setCurrentIndex(indexForId(m_currentId)); }
 
     [[nodiscard]] int64_t idForIndex(int index) const { return isValidIndex(index) ? m_rows[index].id : 0; }
@@ -84,7 +83,6 @@ public:
         return true;
     }
 
-    // a clarity this account cannot play, listed but never selected
     void appendLocked(const QString &title, int height) {
         const int row = m_rows.size();
         beginInsertRows(QModelIndex(), row, row);
@@ -236,11 +234,9 @@ private:
 
 // Choice::Tracks, as JSON that holds only what differs from these
 struct TrackPrefs {
-    // one of the two subtitles, by what the next episode's has in common with it
     struct Pick {
         QString title, lang;
         int     index = -1;
-        // from SubDL or Jimaku, whatever the site has in this language
         bool    found = false;
         bool    off = false;
         bool isSet() const { return !title.isEmpty() || !lang.isEmpty() || index >= 0; }
@@ -252,30 +248,28 @@ struct TrackPrefs {
     double  audioDelay = 0;
     // -1 follows Show danmaku in Settings, 0 off, 1 on
     int     danmaku = -1;
-    // per language, the release last taken from elsewhere, which next episodes try first
+    // by language, the release last taken from elsewhere
     QMap<QString, QString> releases;
-    // per language, how many seconds later the show's subtitles were set
+    // by language, seconds later the show's subtitles were set
     QMap<QString, double> delays;
     struct Frame {
         // empty for the whole picture and for the video's own shape
         QString fit, aspect;
         int     zoom = 100, rotate = 0;
         bool    deinterlace = false;
-        // black that comes as grey made black again, and black bars in the picture itself cut off
         bool    greyBlacks = false, bars = false;
         bool operator==(const Frame &) const = default;
     };
     Frame   frame;
-    // shows elsewhere whose danmaku is on, with how much higher their episode numbers run
+    // offset is how much higher their episode numbers run
     struct Comments {
         QString from, show;
         int     offset = 0;
         bool operator==(const Comments &) const = default;
     };
     QList<Comments> comments;
-    // the site's own switched off beside them
     bool    ownOff = false;
-    // shows elsewhere (Comments::from) the user switched off, which never come on by themselves
+    // Comments::from of shows the user switched off, never on by themselves
     QStringList refused;
 
     static TrackPrefs parse(const QString &stored);
@@ -288,15 +282,11 @@ struct TrackPrefs {
 namespace TrackLanguage {
 QString codes(const QString &language);
 QString displayName(const QString &code);
-// one short code for every way a language is named, "zh" where the script is not said
+// zh where the script is not said
 QString of(const QString &lang, const QString &title = {});
-// from the end of a subtitle file's name (Show.S01E02.ja), empty when it names none
 QString ofFile(const QString &name);
 bool same(const QString &one, const QString &other);
-// what a subtitle is said to be in, unless its words tell another language
 QString truer(const QString &said, const QString &told);
-// the Windows font for letters whose shapes differ between languages, empty for the rest
 QString fontFamily(const QString &code);
-// a subtitle's title with its language, not repeated if the title has it
 QString label(const QString &title, const QString &lang);
 }

@@ -33,7 +33,6 @@ const QStringList &particles() {
     return all;
 }
 
-// what closes a sentence after its last word
 const QStringList &closings() {
     static const QStringList all{QStringLiteral("よ"), QStringLiteral("ね"), QStringLiteral("な"), QStringLiteral("か"), QStringLiteral("わ"),
                                  QStringLiteral("ぞ"), QStringLiteral("ぜ"), QStringLiteral("よね"), QStringLiteral("です"), QStringLiteral("けど")};
@@ -46,7 +45,6 @@ QString withoutTags(QString html) {
     return Html::plain(html.remove(style).remove(tag));
 }
 
-// good answers are kept while the app runs, an empty one for a word the site does not have
 std::optional<QJsonObject> answerOf(Client &client, const QString &url, const QMap<QString, QString> &params = {},
                                     const QMap<QString, QString> &headers = {}, bool (*good)(const QJsonObject &) = nullptr) {
     static QMutex mutex;
@@ -79,13 +77,12 @@ std::optional<QJsonObject> youdao(Client &client, const QString &word, const QSt
 }
 
 std::optional<QJsonObject> wiktionary(Client &client, const QString &word) {
-    // Wiktionary refuses browsers' User-Agents here but answers a program's
+    // Wiktionary refuses browser User-Agents here but answers a program's
     return answerOf(client, QStringLiteral("https://en.wiktionary.org/api/rest_v1/page/definition/")
                                 + QString::fromLatin1(QUrl::toPercentEncoding(QString(word).replace(QLatin1Char(' '), QLatin1Char('_')))),
                     {}, {{"User-Agent", "VideoPlayer/1.0"}});
 }
 
-// how much of a phrase a spelling stands for, and whether letter by letter or but for its ending
 struct Covered {
     int  length = 0;
     bool whole = false;
@@ -144,7 +141,6 @@ bool Dictionary::mayBegin(const QString &text, qsizetype from, const QString &be
     if (last.isDigit()) return false;
     if (lang.startsWith(QLatin1String("zh"))) return !QStringView(u"的了着著过過吗嗎吧呢啊嘛们們得地").contains(first);
     if (lang != QLatin1String("ja")) return true;
-    // a phrase begins with a kanji or katakana word, or after a particle
     if (isHiragana(first)) return particles().contains(before);
     return !QStringView(u"様達的ー").contains(first) && before != QStringLiteral("お") && before != QStringLiteral("ご");
 }
@@ -201,7 +197,6 @@ Dictionary::Entry Dictionary::readJisho(const QJsonObject &answer, const QString
             if (best < asWritten && !(asWritten < asRead)) { word = written; reading = read; best = asWritten; }
             else if (best < asRead) { word = read; reading = written; best = asRead; }
         }
-        // later words count only if they cover the same stretch of the line
         if (english ? word.isEmpty() : best.length == 0 || (words > 0 && best.length != entry.said.length)) continue;
         QList<Sense> senses;
         for (const QJsonValue &one : found[i][u"senses"].toArray()) {
@@ -303,7 +298,6 @@ Dictionary::Entry Dictionary::readWiktionary(const QJsonObject &answer, const QS
                 ++own;
         }
     if (base && !forms.isEmpty()) *base = forms.first();
-    // with no sense of its own, the word is only a form of another
     if (own == 0 && !entry.senses.isEmpty()) entry.form = entry.senses.first().meaning;
     return entry;
 }
@@ -326,7 +320,6 @@ std::optional<Dictionary::Entry> Dictionary::ask(Client &client, Source source, 
             }
             Entry entry = readJisho(*answer, phrase, span);
             entry.said.from = from;
-            // the word clicked can come after the one its phrase begins with
             if (!entry.senses.isEmpty() && from + entry.said.length > question.at) {
                 known = entry;
                 break;

@@ -6,20 +6,17 @@ Column {
     id: waiting
 
     property bool loading: false
-    // why it did not come; what a site answered follows an empty line
+    // what a site answered follows an empty line
     property string failure: ""
-    // what it does, as "Asking Anikoto", and over that what for
     property string doing: qsTr("Loading")
     property string title: ""
     property string sub: ""
     property url cover
-    // on the player's dark surface
     property bool film: false
     Place.over: film
     readonly property bool failed: failure !== "" && !loading
-    // the most room its picture takes
     property real tall: Ui.sp(200)
-    // seconds since it began
+    // in seconds
     property int waited: 0
     property bool retries: true
     signal retried()

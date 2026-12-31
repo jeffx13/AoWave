@@ -3,15 +3,12 @@ import QtQuick
 import QtQuick.Controls
 import App
 
-// the shows beside the one whose episodes the side list shows: what comes next, then what is past
 Item {
     id: strip
-    // as Playlist::listAt tells of each, with its cover
     property var shows: []
     property var coming: []
     // the row whose episodes are looked at, -1 for none
     property int looked: -1
-    // the room it may have at most
     property real room: 0
     signal lookRequested(int row)
     signal menuRequested(int row)
@@ -22,7 +19,6 @@ Item {
                                  ...shows.filter(show => show.past)]
     readonly property int next: shows.filter(show => !show.past).length + coming.length
     readonly property real cell: Ui.sp(60)
-    // whole rows, up to three
     readonly property real few: head.height + cell * Math.max(1, Math.min(3, Math.floor((room * 0.42 - head.height) / cell)))
     readonly property real whole: head.height + list.contentHeight
     property bool open: false
@@ -78,7 +74,6 @@ Item {
             required property int index
             readonly property bool loading: modelData.loading ?? false
             readonly property bool past: modelData.past ?? false
-            // the first of those the playlist has gone past says so, unless the head does
             readonly property bool begins: past && strip.next > 0 && !(strip.rows[index - 1]?.past ?? false)
             width: list.width
             height: (begins ? Ui.sp(30) : 0) + strip.cell

@@ -10,7 +10,6 @@ Menu {
     closePolicy: toggledBy ? Popup.CloseOnEscape | Popup.CloseOnPressOutsideParent
                            : Popup.CloseOnEscape | Popup.CloseOnPressOutside
     padding: Ui.sp(7)
-    // room at the window's edge for what a theme's frame lets stand out
     margins: Ui.sp(12)
     transformOrigin: Item.TopLeft
     // modal only to keep the press that closes it from the page, which the style would darken
@@ -35,7 +34,7 @@ Menu {
         target: appMenu.visible ? appMenu.parent : null
         function onVisibleChanged() { if (!appMenu.parent.visible) appMenu.close() }
     }
-    // a modal menu swallows the right click that closes it; hand it on
+    // a modal menu swallows the right click that closes it, so it is handed on
     property real openedAt: 0
     onAboutToShow: {
         ++Ui.popups
@@ -95,7 +94,6 @@ Menu {
                                        : menuItem.icon.name
         readonly property color ink: ground.ink
         visible: shown
-        // the arrows pass over the others
         activeFocusOnTab: shown && enabled
         opacity: back.unrolled >= 1 || y + height * 0.7 < back.unrolled * back.height ? 1 : 0
         padding: 0

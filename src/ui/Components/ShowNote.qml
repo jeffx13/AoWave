@@ -8,7 +8,7 @@ Item {
     property int revision: 0
     readonly property string link: show.link
     readonly property string kept: { void revision; return App.keepsakes.note(link) }
-    // what is being written and about which show, which Details may leave meanwhile
+    // a copy, as Details may leave the show while its note is written
     property var held: null
     readonly property bool writing: held !== null
     readonly property var drawn: paper.skin
@@ -32,7 +32,6 @@ Item {
         App.keepsakes.setNote(own.link, own.title, own.site, own.cover, own.words)
         if (own.before !== "" && own.words.trim() === "")
             Ui.offerUndo(qsTr("Removed the note."), () => {
-                // one written since stays
                 if (App.keepsakes.note(own.link) === "") App.keepsakes.setNote(own.link, own.title, own.site, own.cover, own.before)
             })
         words.text = Qt.binding(() => note.kept)
@@ -65,7 +64,6 @@ Item {
         id: words
         x: Ui.sp(paper.skin?.frame.left ?? 0)
         y: Ui.sp(paper.skin?.frame.top ?? 0)
-        // room for the cross at all times, so the words never wrap anew as it comes
         width: note.width - x - Ui.sp(Math.max(40, paper.skin?.frame.right ?? 0))
         padding: 0
         text: note.kept

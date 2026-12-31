@@ -59,7 +59,6 @@ Skin {
             Item { width: 1; height: Ui.sp(9) }
             ProgressLine {
                 width: Math.min(Ui.sp(290), parent.width)
-                // its room is kept, so that the buttons stand still as the show changes
                 opacity: look.strip.last.watchState === "resume" ? 1 : 0
                 progress: look.strip.last.episodeProgress
             }
@@ -89,7 +88,6 @@ Skin {
         id: tiles
         visible: look.beside > 0
         anchors { right: parent.right; rightMargin: Ui.sp(34) }
-        // low enough that its heading stays under the window's buttons
         y: Math.max(Ui.barHeight + Ui.sp(26), look.height - row.height - Ui.sp(4))
         width: row.width
         height: row.height

@@ -272,7 +272,6 @@ Item {
             property real night: Theme.night ? 1 : 0
             property real foot: 0
             property color ink: Theme.night ? "#05060a" : "#141722"
-            // thin by day, so that the words over it stay readable
             opacity: (Theme.night ? 0.8 : 0.3) * wonder.ease(0, 1.8) * (1 - wonder.ease(wonder.life - 2.4, wonder.life))
             fragmentShader: "qrc:/App/src/ui/shaders/ink_sky.frag.qsb"
         }

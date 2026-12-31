@@ -18,7 +18,6 @@ Skin {
         player: { first: 1, rough: -1 }
     })[control.scene] ?? { first: 3, rough: 0 }
     MangaCast { id: cast }
-    // where shows were looked for, posters would pass for what was found
     readonly property bool posters: cast.covers.length > 0 && control.scene !== "found" && control.scene !== "library"
 
     readonly property color white: Theme.night ? "#e5e4df" : "#fffdf8"
@@ -67,7 +66,6 @@ Skin {
     component Rough: Item {
         id: rough
         property int turn: 0
-        // how far the left and right sides lean, the sign giving the way
         property real l: 0
         property real r: 0
         MangaCut {

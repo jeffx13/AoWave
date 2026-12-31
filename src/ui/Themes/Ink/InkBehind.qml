@@ -40,7 +40,6 @@ Item {
         active: behind.tab === "comments"
         sourceComponent: Item {
             id: aside
-            // the room beside the comments
             readonly property real free: width - Ui.sp(980)
             visible: free > Ui.sp(120)
             InkSpray { x: parent.width - width; y: Math.max(Ui.sp(200), Math.min(parent.height, behind.view.contentY - behind.y + behind.view.height) - height - Ui.sp(10)); width: Math.min(Ui.sp(370), aside.free); height: width * 0.657; moves: behind.moves }

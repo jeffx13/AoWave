@@ -47,7 +47,7 @@ Item {
             layer.enabled: true
             layer.effect: ShaderEffect { readonly property real to: 0.62; readonly property real tail: 0; fragmentShader: "qrc:/App/src/ui/shaders/wave_ebb.frag.qsb" }
             readonly property real rise: Math.min(1, shore.k * 3)
-            // still water rises too
+            // repainted so that still water rises too
             onRiseChanged: { back.repaint(); front.repaint() }
             Stage {
                 id: back

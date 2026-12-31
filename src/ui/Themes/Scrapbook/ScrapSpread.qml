@@ -4,7 +4,6 @@ import App
 
 Item {
     id: spread
-    // what App.keepsakes.month(ago) gives
     required property var month
     property var done: []
     signal looked(var show)
@@ -56,7 +55,6 @@ Item {
         y: Ui.sp(26)
         width: Ui.sp(560)
         spacing: Ui.sp(4)
-        // the covers below stand where they are, at any text size
         transformOrigin: Item.TopLeft
         scale: Math.min(1, Ui.sp(128) / Math.max(1, height))
         Text {
@@ -92,7 +90,6 @@ Item {
     }
     ScrapFlower { visible: spread.bare; x: Ui.sp(860); y: Ui.sp(130); high: Ui.sp(300); kind: ["poppy", "larkspur", "lace"][spread.hand]; rotation: 8 }
 
-    // the longest watched comes first, so that it lies under the others
     Repeater {
         model: spread.shows.slice(0, 8)
         Item {

@@ -2,7 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import App
 
-// a show's cover, whole, with round corners, which clip cannot cut
+// clip cannot cut round corners
 Item {
     id: cover
 
@@ -10,7 +10,6 @@ Item {
     property real radius: 6
     property int decodeWidth: 360
     property bool retrying: false
-    // the source last on screen, which stays there while it is decoded anew at another size
     property string had: ""
     readonly property bool redoing: had !== "" && had === String(source) && picture.status === Image.Loading
     readonly property bool ready: picture.status === Image.Ready || redoing
@@ -36,11 +35,9 @@ Item {
         id: art
         anchors.fill: parent
         opacity: cover.ready ? 1 : 0
-        // a reused card never shows the picture it had before
         visible: cover.ready
         Behavior on opacity { NumberAnimation { duration: Theme.dur(180); easing.type: Easing.OutCubic } }
 
-        // round corners, and the blur a picture of another shape lies on
         Loader {
             id: ground
             anchors.fill: parent
@@ -57,7 +54,6 @@ Item {
                     property Image source: cover.fills ? picture : blur
                     property real radius: cover.radius
                     property size frame: Qt.size(width, height)
-                    // how much of the blur's width and height covers the frame
                     property size crop: cover.fills ? Qt.size(1, 1) : Qt.size(Math.min(1, cover.shape * width / height), Math.min(1, height / width / cover.shape))
                     anchors.fill: parent
                     visible: cover.fills || blur.status === Image.Ready

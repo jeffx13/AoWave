@@ -9,7 +9,6 @@ Item {
     visible: false
 
     readonly property var covers: new Map()
-    // poster shape by site, type and order, for the placeholders of the next list
     readonly property var shapes: ({})
     // with the options of CoverImage's own, or each cover would be read twice
     readonly property Component keeper: Component { Picture { asynchronous: true } }

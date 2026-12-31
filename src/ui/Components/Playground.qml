@@ -6,12 +6,9 @@ Item {
     readonly property string page: ({ [MainWindow.Browse]: "browse", [MainWindow.Details]: "details", [MainWindow.Library]: "library",
                                       [MainWindow.Player]: "player", [MainWindow.Downloads]: "downloads", [MainWindow.History]: "history",
                                       [MainWindow.Settings]: "settings", [MainWindow.Logs]: "logs" })[Ui.page] ?? ""
-    // below the pages, so what a theme puts there lies behind every poster, word and button
     property Item under: null
-    // a loader, an error or a game lies over the page
     property bool covered: false
     readonly property bool lively: visible && !covered && page !== "player" && App.settings.visitors && Theme.alive && !Theme.reduceMotion
-    // a press on an empty spot, for a theme whose part takes them (Skin.takes)
     readonly property bool held: hand.pressed
     signal pressed(real x, real y)
     signal moved(real x, real y)
@@ -26,7 +23,7 @@ Item {
         anchors.fill: parent
         enabled: (look.skin?.takes ?? false) && !ground.covered && ground.page !== "player"
         preventStealing: true
-        // or its arrow, there from the start and even while disabled, hides every pointer below
+        // its arrow, there even while disabled, would hide every pointer below
         cursorShape: undefined
         onPressed: mouse => {
             mouse.accepted = App.emptyAt(ground, mouse.x, mouse.y)

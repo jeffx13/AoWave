@@ -45,7 +45,6 @@ GridView {
     onModelChanged: currentIndex = -1
     onCountChanged: if (currentIndex >= count) currentIndex = -1
 
-    // the card at a point of the view, else the first in sight, and how far down it the point is
     function anchor(x, y) {
         const at = (column, down) => indexAt(Math.max(0, Math.min(columns - 1, column)) * cellWidth + 1, contentY + down)
         let down = y
@@ -68,9 +67,7 @@ GridView {
         contentY = Math.max(originY, Math.min(end, item.y + mark.into * cellHeight - mark.y))
     }
 
-    // wheel steps short of a notch
     property real turned: 0
-    // card the wheel keeps in place while pointer and list rest between notches
     property var wheeled: null
     function sizeBy(steps, x, y) {
         if (rows || count === 0) return
@@ -89,7 +86,6 @@ GridView {
         wheeled = { x: x, y: y, mark: mark, at: contentY }
     }
 
-    // set while the size is dragged, so the first card in sight stays there
     property bool pulled: false
     property var mark: null
     property real markedHeight: 0
@@ -126,7 +122,6 @@ GridView {
         const back = key === Qt.Key_Left || key === Qt.Key_Up
         if (!back && key !== Qt.Key_Right && key !== Qt.Key_Down) return false
         const target = grid.currentIndex < 0 ? 0 : grid.currentIndex + (back ? -step : step)
-        // Down from above a short last row lands on its last card
         const lastRow = Math.floor((grid.count - 1) / grid.columns)
         if (target < 0 || (key === Qt.Key_Down && Math.floor(grid.currentIndex / grid.columns) === lastRow)) return true
         grid.currentIndex = Math.min(grid.count - 1, target)
