@@ -345,9 +345,10 @@ FocusScope {
                     id: weekdayPanel
                     title: qsTr("By weekday")
                     readonly property var order: [0, 1, 2, 3, 4, 5, 6].map(i => (i + Qt.locale().firstDayOfWeek) % 7)
-                    readonly property var counts: statsView.weekdayCounts()
-                    readonly property var averages: weekdayPanel.order.map(day => ((statsView.stats.weekdays ?? [])[day] ?? 0)
-                                                                                  / Math.max(1, weekdayPanel.counts[day]))
+                    readonly property var averages: {
+                        const counts = statsView.weekdayCounts()
+                        return weekdayPanel.order.map(day => (statsView.stats.weekdays?.[day] ?? 0) / Math.max(1, counts[day]))
+                    }
                     Columns {
                         Layout.fillWidth: true
                         name: qsTr("By weekday")

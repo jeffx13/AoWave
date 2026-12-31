@@ -1036,7 +1036,7 @@ bool MangayomiSync::applyManga(const Row &manga) {
     }
     if (was == type) return false;
     const QString list = tr(qUtf8Printable(Mangayomi::lists().at(type)));
-    m_library.nameShow(manga.key, title, source->provider, manga.json.value(QLatin1String("imageUrl")).toString());
+    m_library.nameShow(manga.key, title, source->provider, Mangayomi::coverOf(manga.json));
     QSqlQuery move = prepared(db, QStringLiteral("UPDATE shows SET library_type = ?, changed_at = ?, sort_order = "
                                                  "(SELECT IFNULL(MAX(sort_order), -1) + 1 FROM shows WHERE library_type = ?) "
                                                  "WHERE link = ?"), {type, manga.updatedAt, type, manga.key});
@@ -1110,8 +1110,7 @@ bool MangayomiSync::applyHistory(Row &history) {
     if (date <= 0 || here > date) return false;
     const bool keeps = Settings::instance().keepHistory();
     if (keeps && here != date) {
-        m_library.nameShow(history.show, manga->json.value(QLatin1String("name")).toString(), source->provider,
-                           manga->json.value(QLatin1String("imageUrl")).toString());
+        m_library.nameShow(history.show, manga->json.value(QLatin1String("name")).toString(), source->provider, Mangayomi::coverOf(manga->json));
         QSqlQuery played = prepared(db, QStringLiteral("UPDATE shows SET last_played_at = ?, hidden = 0 WHERE link = ?"), {date, history.show});
         if (!exec(played)) return false;
     }

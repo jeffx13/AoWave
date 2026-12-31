@@ -23,6 +23,9 @@ QString episodeName(double number, const QString &title);
 struct EpisodeState { bool read = false; double fraction = -1; double seconds = 0; bool touched = false; };
 EpisodeState stateOf(const QJsonObject &chapter);
 
+// empty for anything but a web address
+QString coverOf(const QJsonObject &manga);
+
 struct Backup {
     struct Added { QString link, provider; int list; };
     QString problem;

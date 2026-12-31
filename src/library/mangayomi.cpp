@@ -2,6 +2,7 @@
 #include "app/settings.h"
 #include "library/library.h"
 #include "library/store.h"
+#include "providers/provider.h"
 #include "system/platform.h"
 #include <QCoreApplication>
 #include <QDateTime>
@@ -99,6 +100,11 @@ Mangayomi::EpisodeState Mangayomi::stateOf(const QJsonObject &chapter) {
     if (length > 0) state.seconds = double(length) / 1000.0;
     if (position >= 1000 && length > 0) state.fraction = std::clamp(double(position) / double(length), 0.0, 1.0);
     return state;
+}
+
+QString Mangayomi::coverOf(const QJsonObject &manga) {
+    const QString cover = manga.value(QLatin1String("imageUrl")).toString();
+    return webAddress(QUrl(cover)) ? cover : QString();
 }
 
 Mangayomi::Backup Mangayomi::writeBackup(const Library &library, const QString &path) {
@@ -249,7 +255,7 @@ Mangayomi::Backup Mangayomi::readBackup(Library &library, const QString &path) {
         const Play play = playOf.value(id);
         if (list < 0 && !listed && (!keepsHistory || play.at <= 0)) continue;
 
-        library.nameShow(show, manga.value(QLatin1String("name")).toString(), site->provider, manga.value(QLatin1String("imageUrl")).toString());
+        library.nameShow(show, manga.value(QLatin1String("name")).toString(), site->provider, coverOf(manga));
         if (list >= 0 && !listed) {
             QSqlQuery add = prepared(db, QStringLiteral("UPDATE shows SET library_type = ?, changed_at = ?, sort_order = "
                                                         "(SELECT IFNULL(MAX(sort_order), -1) + 1 FROM shows WHERE library_type = ?) WHERE link = ?"),
