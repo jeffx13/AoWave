@@ -157,6 +157,8 @@ target_precompile_headers(app_module PRIVATE src/pch.h)
 qt_add_library(app_core SHARED src/app/main.cpp)
 set_target_properties(app_core PROPERTIES OUTPUT_NAME "${APP_DISPLAY_NAME}Core")
 target_link_libraries(app_core PRIVATE app_module app_moduleplugin)
+# an incremental link is hardly faster and leaves 400 MB more
+target_link_options(app_core PRIVATE $<$<CONFIG:Debug>:/INCREMENTAL:NO>)
 
 add_executable(${PROJECT_NAME} WIN32 src/app/launcher.cpp "${CMAKE_CURRENT_BINARY_DIR}/app.rc" src/app/app.manifest)
 set_target_properties(${PROJECT_NAME} PROPERTIES OUTPUT_NAME "${APP_DISPLAY_NAME}")
@@ -171,8 +173,8 @@ if(EXISTS "${PROJECT_SOURCE_DIR}/dev/tests/CMakeLists.txt" AND BUILD_TYPE_UPPER 
 endif()
 
 add_custom_target(copy_runtime_bins ALL
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different ${BINS} "$<TARGET_FILE_DIR:app_core>"
-    COMMENT "Copying runtime DLLs")
+    COMMAND ${CMAKE_COMMAND} -P "${PROJECT_SOURCE_DIR}/scripts/place.cmake" "$<TARGET_FILE_DIR:app_core>" ${BINS}
+    COMMENT "Placing runtime DLLs")
 add_dependencies(copy_runtime_bins app_core)
 
 add_custom_target(copy_mpv_config ALL
