@@ -123,10 +123,10 @@ All optional. A site's own account is under the site in Settings > Sites, the wa
 
 - Ctrl+K opens the command palette. Every shortcut is listed, and can be changed or removed, behind the keyboard button beside the search in Settings.
 - Cloudflare's "checking you're human" page usually clears by itself in the background. If it doesn't within about 15 seconds, a small window shows it. Tick the box if it asks; the window closes by itself once you're through, and the site is left alone for as long as its clearance lasts.
-- If a site blocks your network outright, the app tells you. A proxy (Settings > Sites) is the way around it, and it covers the sites, downloads and the player.
+- If a site blocks your network outright, the app tells you. A proxy (Settings > Network and tools) is the way around it, and it covers the sites, downloads and the player.
 - If your DNS can't find a site, the app asks 1.1.1.1 and 8.8.8.8 instead.
-- What Chinese sites show only in mainland China opens through a relay of your own there (Settings > Sites > Chinese sites): `http://relay:<secret>@host:9000`. It is `scripts/china-relay/relay.py`, which refuses requests without the secret. Bilibili always goes through it, the danmaku sites once they turn your address away. It sees your Bilibili sign-in cookies, since signed-in calls need them.
-- Accept untrusted certificates (Settings > Sites) is on by default: some stream hosts use certificates Windows does not trust. Off, every connection is verified. Anything carrying a sign-in is verified either way.
+- What Chinese sites show only in mainland China opens through a relay of your own there (Settings > Network and tools > Chinese sites): `http://relay:<secret>@host:9000`. It is `scripts/china-relay/relay.py`, which refuses requests without the secret. Bilibili always goes through it, the danmaku sites once they turn your address away. It sees your Bilibili sign-in cookies, since signed-in calls need them.
+- Accept untrusted certificates (Settings > Network and tools) is on by default: some stream hosts use certificates Windows does not trust. Off, every connection is verified. Anything carrying a sign-in is verified either way.
 
 </details>
 

@@ -454,7 +454,7 @@ static QString refusal(const QString &opening, const QJsonObject &json) {
     case -101: case -403:
         hint = Bilibili::tr("Sign in under Settings > Sites, or use an account with access."); break;
     case -10403: case 6002003:
-        hint = Bilibili::tr("Bilibili offers it only in mainland China. A relay there opens it: Settings > Sites."); break;
+        hint = Bilibili::tr("Bilibili offers it only in mainland China. A relay there opens it: Settings > Network and tools."); break;
     case -404: case 6002001: case 6002004:
         hint = Bilibili::tr("It may not be out yet, or Bilibili took it down."); break;
     case -352: case -412:

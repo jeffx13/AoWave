@@ -1623,7 +1623,7 @@ QString staleYtdlpHint() {
     const QString version = YtDlp::version();
     const QDate released = QDate::fromString(version.left(10), QStringLiteral("yyyy.MM.dd"));
     if (!released.isValid() || released.daysTo(QDate::currentDate()) <= 60) return {};
-    return QStringLiteral("\n\n") + Playlist::tr("yt-dlp %1 is out of date. Update it in Settings > Sites.").arg(version);
+    return QStringLiteral("\n\n") + Playlist::tr("yt-dlp %1 is out of date. Update it in Settings > Network and tools.").arg(version);
 }
 
 YtDlp::Verdict checkPastedLink(Source info, bool useYtdlp, const QString &runtime, const CancelToken &cancel) {
@@ -1663,7 +1663,7 @@ YtDlp::Verdict checkPastedLink(Source info, bool useYtdlp, const QString &runtim
         return verdict;
     }
     if (page)
-        return {false, Playlist::tr("This is a web page, not a video. Turn on Use yt-dlp in Settings > Sites to play "
+        return {false, Playlist::tr("This is a web page, not a video. Turn on Use yt-dlp in Settings > Network and tools to play "
                                     "it.")};
     if (response.code <= 0) return {false, Playlist::tr("Could not reach %1.").arg(url.host())};
     return {false, Playlist::tr("The link answered HTTP %1.").arg(response.code)};

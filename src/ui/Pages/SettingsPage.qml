@@ -219,6 +219,8 @@ Item {
     // layouts arrange only on a shown page, at a frame's polish
     property Item scrollTarget: null
     function showItem(item) {
+        const card = item?.settingsCard === true ? item : cardOf(item)
+        if (card?.topic) pickTopic(card.category, card.topic)
         scrollTarget = item
         Window.window?.update()
     }
@@ -245,9 +247,9 @@ Item {
         ["es", "Español"], ["pt", "Português"], ["fr", "Français"], ["de", "Deutsch"], ["it", "Italiano"],
         ["ru", "Русский"], ["ar", "العربية"], ["id", "Bahasa Indonesia"], ["th", "ไทย"], ["vi", "Tiếng Việt"]
     ]
-    function perPress(withKeys, without, actions) {
+    function perPress(actions) {
         const keys = keysOf(actions)
-        return keys !== "" ? withKeys.arg(keys) : without
+        return keys !== "" ? qsTr("Seconds per press of %1").arg(keys) : ""
     }
     function keysOf(actions) {
         let keys = []
@@ -279,6 +281,10 @@ Item {
     }
 
     property string category: "general"
+    property var topicsPicked: ({})
+    readonly property var topics: query === "" ? page.topics ?? [] : []
+    readonly property string topic: topics.length > 0 ? topicsPicked[category] ?? topics[0].key : ""
+    function pickTopic(category, topic) { topicsPicked = Object.assign({}, topicsPicked, { [category]: topic }) }
     onCategoryChanged: {
         settingsScroll.contentY = scrolled[category] ?? 0
         if (visible) arrive()
@@ -287,6 +293,7 @@ Item {
     function arrive() {
         if (category === "providers") {
             for (const site of App.providers.accounts) site.refreshIfOld()
+        } else if (category === "network") {
             App.readToolVersions()
         } else if (category === "trackers") {
             for (const site of App.providers.accounts) site.refreshIfOld()
@@ -370,13 +377,18 @@ Item {
 
     readonly property var groups: [
         [ { id: "general", icon: "settings", name: qsTr("General"), holds: qsTr("Language, Windows, updates"), scenes: ["general", "about"] },
-          { id: "appearance", icon: "palette", name: qsTr("Look"), holds: qsTr("Theme, paintings, sizes") } ],
+          { id: "appearance", icon: "palette", name: qsTr("Look"), holds: qsTr("Theme, paintings, sizes"),
+            topics: [{ key: "theme", label: qsTr("Theme"), icon: "palette" }, { key: "size", label: qsTr("Size"), icon: "maximize" },
+                     { key: "secrets", label: qsTr("Book of secrets"), icon: "sparkles" }] } ],
         [ { id: "player", icon: "video", name: qsTr("While watching"), holds: qsTr("Playback, skipping, picture") },
           { id: "audio", icon: "captions", name: qsTr("Sound and text"), holds: qsTr("Audio, subtitles, search") },
-          { id: "danmaku", icon: "danmaku", name: qsTr("Danmaku"), holds: qsTr("How many, look, filters") } ],
-        [ { id: "providers", icon: "plugin", name: qsTr("Sites"), holds: qsTr("Providers, proxy, tools, logs"), scenes: ["providers", "network"] },
+          { id: "danmaku", icon: "danmaku", name: qsTr("Danmaku"), holds: qsTr("How many, look, filters"),
+            topics: [{ key: "look", label: qsTr("Look"), icon: "palette" }, { key: "filters", label: qsTr("Filters"), icon: "ban" }] } ],
+        [ { id: "providers", icon: "plugin", name: qsTr("Sites"), holds: qsTr("Order, sign-ins, tests") },
           { id: "trackers", icon: "user", name: qsTr("Accounts"), holds: qsTr("Phone, watch lists, Discord") },
-          { id: "data", icon: "folder-open", name: qsTr("Files and data"), holds: qsTr("Downloads, backup, clean up"), scenes: ["data", "downloads"] } ]
+          { id: "data", icon: "folder-open", name: qsTr("Files and data"), holds: qsTr("Downloads, backup, clean up"), scenes: ["data", "downloads"],
+            topics: [{ key: "downloads", label: qsTr("Downloads and backup"), icon: "download" }, { key: "kept", label: qsTr("Your data"), icon: "save" }] },
+          { id: "network", icon: "globe", name: qsTr("Network and tools"), holds: qsTr("Proxy, relay, yt-dlp, log") } ]
     ]
     readonly property var keysPage: ({ id: "shortcuts", icon: "keyboard", name: qsTr("Keyboard shortcuts") })
     readonly property bool keysShown: query === "" && category === keysPage.id
@@ -741,7 +753,7 @@ Item {
         property var options: []
         property string also: ""
         Layout.minimumHeight: Ui.controlHeight
-        readonly property var searchTexts: [label, sublabel, also].concat(options)
+        readonly property var searchTexts: [label, sublabel, more, also].concat(options)
         readonly property SettingsCard card: settingsPage.cardOf(settingRow)
         readonly property Item ground: RowGround { row: settingRow }
         readonly property bool searchHit: shown && settingsPage.query !== "" && settingsPage.matches(searchTexts, settingsPage.query)
@@ -756,7 +768,7 @@ Item {
         property var options: []
         property string also: ""
         Layout.minimumHeight: Ui.controlHeight
-        readonly property var searchTexts: [label, sublabel, also].concat(options)
+        readonly property var searchTexts: [label, sublabel, more, also].concat(options)
         readonly property SettingsCard card: settingsPage.cardOf(settingSlider)
         readonly property Item ground: RowGround { row: settingSlider }
         readonly property bool searchHit: shown && settingsPage.query !== "" && settingsPage.matches(searchTexts, settingsPage.query)
@@ -789,6 +801,7 @@ Item {
         property string title
         property string icon
         property string category
+        property string topic: ""
         readonly property string page: settingsPage.nameOf(category)
         property string also: ""
         property bool byTitle: true
@@ -796,7 +809,8 @@ Item {
         readonly property bool whole: settingsPage.query === "" || titleHit
         property int hits: settingsPage.query === "" ? 0 : settingsPage.hitsIn(cardCol)
         property bool shown: true
-        readonly property bool listed: shown && (settingsPage.query === "" ? category === settingsPage.category : titleHit || hits > 0)
+        readonly property bool listed: shown && (settingsPage.query !== "" ? titleHit || hits > 0
+                                                 : category === settingsPage.category && (topic === "" || topic === settingsPage.topic))
         visible: listed
         property int side: 0
         property bool across: false
@@ -839,10 +853,12 @@ Item {
                 Layout.leftMargin: card.cut.inside || card.boxed ? 0 : -card.margin
                 Layout.rightMargin: Layout.leftMargin
                 ruled: !card.boxed || settingsPage.query === ""
-                visible: text !== "" && (card.headed || settingsPage.query !== "")
+                visible: text !== "" && (card.headed || settingsPage.query !== "") && !settingsPage.topics.some(topic => topic.label === card.title)
                 iconName: card.icon
+                readonly property string placed: card.page + " · " + card.title
+                TextMetrics { id: placedWords; font { family: Ui.fontFamily; pixelSize: Ui.tp(cardHead.size) } text: cardHead.placed }
                 text: card.title === card.page ? (settingsPage.query === "" ? "" : card.page)
-                      : settingsPage.query === "" ? card.title : card.page + " · " + card.title
+                      : settingsPage.query === "" || placedWords.advanceWidth + Ui.sp(card.icon === "" ? 24 : 54) > cardCol.width ? card.title : placed
             }
         }
     }
@@ -896,7 +912,7 @@ Item {
         readonly property SettingsCard card: settingsPage.cardOf(buttons)
         readonly property real whole: Array.from(children).reduce((sum, one) => sum + (one.visible ? one.implicitWidth + columnSpacing : 0), 0)
         Layout.fillWidth: false
-        columns: whole + Ui.sp(180) > (card?.column.width ?? 0) ? stacked : children.length
+        columns: whole + Ui.sp(50) > (card?.column.width ?? 0) ? stacked : children.length
         columnSpacing: 8
         rowSpacing: Ui.sp(6)
     }
@@ -1018,11 +1034,10 @@ Item {
         property string sublabel
         property string amount
         property string keep
-        property string action: qsTr("Delete")
         property bool some: true
         property bool opens: false
         property bool opened: false
-        property var given: null
+        readonly property real keepMiddle: width - keepSwitch.x - keepSwitch.width / 2
         signal acted(Item button)
         signal dropped(var entry)
 
@@ -1036,27 +1051,17 @@ Item {
             LabeledRow {
                 Layout.minimumHeight: Ui.controlHeight
                 label: stored.label
-                sublabel: [stored.amount, stored.sublabel].filter(part => part !== "").join(" · ")
+                sublabel: stored.amount || stored.sublabel
+                more: stored.amount !== "" ? stored.sublabel : ""
                 highlight: stored.searchHit ? settingsPage.query : ""
-            }
-            Text {
-                visible: stored.keep !== ""
-                text: qsTr("Keep it")
-                color: Theme.textMuted
-                font.pixelSize: Ui.tp(Theme.bodySize)
-                OnWords {
-                    HoverHandler { cursorShape: Qt.PointingHandCursor }
-                    TapHandler { onTapped: keepSwitch.click() }
-                }
-                HoverHandler { id: keepHover }
-                Tip { visible: keepHover.hovered || keepSwitch.hovered; text: qsTr("Switched off, nothing new is added. What is there stays until you delete it.") }
             }
             AppSwitch {
                 id: keepSwitch
                 visible: stored.keep !== ""
                 checked: stored.keep !== "" && App.settings[stored.keep] === true
                 onToggled: App.settings[stored.keep] = checked
-                Accessible.name: stored.label + ", " + qsTr("Keep it")
+                Accessible.name: stored.label + ", " + qsTr("Keep")
+                Tip { visible: keepSwitch.hovered; text: qsTr("Switched off, nothing new is added. What is there stays until you delete it.") }
             }
             IconButton {
                 enabled: stored.opens && stored.some
@@ -1070,9 +1075,9 @@ Item {
                 id: dropButton
                 enabled: stored.some && !App.stored.busy
                 opacity: enabled ? 1 : 0.35
-                iconName: stored.given ? "log-out" : "trash-2"
+                iconName: "trash-2"
                 destructive: true
-                tip: stored.action
+                tip: qsTr("Delete")
                 accessibleName: tip + " " + stored.label
                 onClicked: stored.acted(dropButton)
             }
@@ -1098,12 +1103,11 @@ Item {
         id: list
         property StoredRow row: null
         property var loaded: []
-        readonly property var all: row ? row.given ?? loaded : []
         readonly property string wanted: entryFilter.text.trim().toLowerCase()
-        readonly property var entries: wanted === "" ? all : all.filter(entry => entry.title.toLowerCase().includes(wanted))
+        readonly property var entries: wanted === "" ? loaded : loaded.filter(entry => entry.title.toLowerCase().includes(wanted))
 
         function reload() {
-            if (!row || row.given) return
+            if (!row) return
             const at = entryView.contentY, current = entryView.currentIndex
             loaded = App.stored.list(row.kind)
             entryView.forceLayout()
@@ -1133,7 +1137,7 @@ Item {
 
             AppTextField {
                 id: entryFilter
-                visible: list.all.length > 12 || text !== ""
+                visible: list.loaded.length > 12 || text !== ""
                 Layout.fillWidth: true
                 placeholderText: qsTr("Search %1").arg(list.row ? list.row.label : "")
                 showClearButton: true
@@ -1180,10 +1184,10 @@ Item {
                         IconButton {
                             size: "small"
                             focusPolicy: Qt.NoFocus
-                            iconName: list.row && list.row.given ? "log-out" : "trash-2"
+                            iconName: "trash-2"
                             destructive: true
                             enabled: !App.stored.busy
-                            tip: list.row ? list.row.action : ""
+                            tip: qsTr("Delete")
                             onClicked: list.drop(entryRow.index)
                         }
                     }
@@ -1341,19 +1345,26 @@ Item {
                                         Layout.fillWidth: true
                                         Text {
                                             id: railWords
-                                            width: parent.width - (railSaid.visible ? railSaid.implicitWidth + Ui.sp(12) : 0)
+                                            width: parent.width - (railHits.visible ? railHits.width + Ui.sp(8) : railSaid.visible ? railSaid.implicitWidth + Ui.sp(12) : 0)
                                             text: railItem.modelData.name
                                             color: railLook.skin?.ink ?? Theme.textPrimary
                                             font.pixelSize: Ui.tp(Theme.bodySize)
                                             elide: Text.ElideRight
                                             Text {
                                                 id: railSaid
-                                                visible: railItem.said !== ""
+                                                visible: railItem.said !== "" && !railHits.visible
                                                 x: railText.width - width
                                                 anchors.baseline: parent.baseline
                                                 text: railItem.value
                                                 color: railLook.skin?.ink ?? Theme.textPrimary
                                                 font.pixelSize: Ui.tp(Theme.captionSize)
+                                            }
+                                            CountBadge {
+                                                id: railHits
+                                                visible: !rail.compact && count > 0
+                                                x: railText.width - width
+                                                anchors.verticalCenter: parent.verticalCenter
+                                                count: Math.max(0, railItem.matches)
                                             }
                                         }
                                         Text {
@@ -1367,7 +1378,6 @@ Item {
                                         }
                                     }
                                     Item { visible: rail.compact; Layout.fillWidth: true }
-                                    CountBadge { visible: !rail.compact && count > 0; count: Math.max(0, railItem.matches) }
                                 }
                                 CountBadge {
                                     visible: rail.compact && count > 0
@@ -1392,6 +1402,7 @@ Item {
             scene: "settings"
             title: settingsPage.query === "" ? settingsPage.nameOf(settingsPage.category) : qsTr("Found")
             view: settingsScroll
+            tool: folderButton.visible ? folderButton : null
             tall: own || Ui.sp(Theme.look.pageTop.low)
             sub: {
                 const scenes = settingsPage.page.scenes ?? [settingsPage.category]
@@ -1404,9 +1415,9 @@ Item {
                 x: beside > 0 ? named.x + named.width + Ui.sp(24) : Math.max(rootCol.x + rootCol.width - width, named.x + named.width + Ui.sp(12))
                 anchors { bottom: parent.bottom; bottomMargin: Ui.sp(beside || 18) }
                 visible: settingsPage.query === "" && settingsPage.category === "data"
+                secondary: true
                 iconName: "folder-open"
                 text: qsTr("Data folder")
-                secondary: true
                 onClicked: Qt.openUrlExternally(Ui.fileUrl(App.settings.dataDir))
                 Tip { visible: folderButton.hovered; text: qsTr("The data folder holds your settings, library, logs and mpv's configuration.") }
             }
@@ -1485,6 +1496,7 @@ Item {
                 width: parent.width
                 spacing: Ui.sp(jumpBar.named ? 8 : 4)
                 Repeater {
+                    id: jumpChips
                     model: jumpBar.keys ? settingsPage.keyParts.length : 0
                     delegate: Chip {
                         id: jumpChip
@@ -1563,14 +1575,25 @@ Item {
             }
         }
 
+        TabStrip {
+            id: topicStrip
+            visible: settingsPage.topics.length > 0
+            x: rootCol.x
+            y: banner.height + Ui.sp(4)
+            width: rootCol.width
+            parts: settingsPage.topics
+            current: settingsPage.topic
+            onPicked: key => settingsPage.pickTopic(settingsPage.category, key)
+        }
+
         Item {
             id: rootCol
             x: Ui.sp(30)
-            y: banner.height + Ui.sp(14)
+            y: banner.height + Ui.sp(14) + (topicStrip.visible ? topicStrip.height + Ui.sp(14) : 0)
             width: Math.min(settingsScroll.width - x - Ui.sp(34), Ui.sp(1240))
             height: implicitHeight
             implicitHeight: arranged.height
-            readonly property real gap: Ui.sp(18)
+            readonly property real gap: Ui.sp(60)
             readonly property bool two: width >= Ui.sp(900)
             readonly property real column: two ? (width - gap) / 2 : Math.min(width, Ui.sp(660))
             readonly property var cards: {
@@ -1594,7 +1617,7 @@ Item {
                     const top = across ? Math.max(ends[0], ends[1]) : ends[side]
                     places.push({ card: card, x: side * (column + gap), y: top })
                     height = Math.max(height, top + card.implicitHeight)
-                    ends[side] = top + card.implicitHeight + gap
+                    ends[side] = top + card.implicitHeight + Ui.sp(30)
                     if (across) ends[1] = ends[0]
                 }
                 return { places: places, height: height }
@@ -1632,8 +1655,9 @@ Item {
 
                         SettingRow {
                             label: qsTr("Show Traditional Chinese as Simplified")
-                            sublabel: App.settings.appFont === "" ? qsTr("In the app and danmaku; saved names stay as they are")
+                            sublabel: App.settings.appFont === "" ? qsTr("In the app and danmaku")
                                                                   : qsTr("Needs the Default font")
+                            more: qsTr("In the app and danmaku; saved names stay as they are")
                             AppSwitch {
                                 enabled: App.settings.appFont === ""
                                 checked: App.settings.simplifyChinese && enabled
@@ -1651,14 +1675,16 @@ Item {
                         SettingRow {
                             label: qsTr("New episode notifications")
                             also: qsTr("alerts")
-                            sublabel: qsTr("A Windows notification for new episodes; the bell lists them either way")
+                            sublabel: qsTr("The bell lists them either way")
+                            more: qsTr("A Windows notification for new episodes; the bell lists them either way")
                             AppSwitch { checked: App.settings.episodeNotifications; onToggled: App.settings.episodeNotifications = checked }
                         }
 
                         SettingRow {
                             label: qsTr("Open with for video files")
                             also: qsTr("default player")
-                            sublabel: qsTr("Adds this app to Open with for every type it plays; Windows picks the default")
+                            sublabel: qsTr("For every type AoWave plays")
+                            more: qsTr("Adds this app to Open with for every type it plays; Windows picks the default")
                             AppSwitch { checked: App.openWith; onToggled: App.openWith = checked }
                         }
                     }
@@ -1671,14 +1697,16 @@ Item {
                         SettingRow {
                             label: qsTr("Private viewing")
                             also: qsTr("incognito")
-                            sublabel: qsTr("Until AoWave closes, what you play stays out of History, progress, trackers and Discord")
+                            sublabel: qsTr("Leaves no trace until AoWave closes")
+                            more: qsTr("Until AoWave closes, what you play stays out of History, progress, trackers and Discord")
                             AppSwitch { checked: App.playlist.privateViewing; onToggled: App.playlist.privateViewing = checked }
                         }
 
                         SettingRow {
                             id: historyRow
                             label: qsTr("History keeps")
-                            sublabel: qsTr("The oldest shows leave History past this")
+                            sublabel: qsTr("The oldest leave first")
+                            more: qsTr("The oldest shows leave History past this")
                             options: Ui.historyLimits.map(limit => Ui.historyLimitText(limit))
                             AppComboBox {
                                 Layout.preferredWidth: settingsPage.fit(implicitWidth)
@@ -1744,6 +1772,7 @@ Item {
                         icon: "palette"
                         title: qsTr("Theme")
                         category: "appearance"
+                        topic: "theme"
                         across: true
                         plain: true
 
@@ -1754,7 +1783,7 @@ Item {
                             lined: false
                             GridLayout {
                                 id: themeTiles
-                                readonly property var lines: ({ wave: qsTr("The sea and the land of Wano"), ink: qsTr("Black brush on white paper"),
+                                readonly property var lines: ({ wave: qsTr("Sea and land of Wano"), ink: qsTr("Black brush on white paper"),
                                                                 manga: qsTr("Loud as a weekly magazine"), scrapbook: qsTr("Glued, taped and scribbled") })
                                 Layout.fillWidth: true
                                 Layout.bottomMargin: Ui.sp(4)
@@ -1775,6 +1804,7 @@ Item {
                         icon: "dices"
                         title: qsTr("Appearance")
                         category: "appearance"
+                        topic: "theme"
 
                         SettingRow {
                             label: qsTr("Surprise me")
@@ -1788,11 +1818,14 @@ Item {
                         icon: "image"
                         title: qsTr("Paintings")
                         category: "appearance"
+                        topic: "theme"
+                        side: 1
 
                         SettingRow {
                             label: qsTr("Day and night")
                             also: qsTr("dark mode light mode")
-                            sublabel: qsTr("By the clock: day from 7:00, night from 19:00")
+                            sublabel: qsTr("Day is 7:00 to 19:00")
+                            more: qsTr("By the clock: day from 7:00, night from 19:00")
                             options: [qsTr("Day"), qsTr("Night"), qsTr("By the clock")]
                             Segmented {
                                 parts: [{ key: "day", label: qsTr("Day") }, { key: "night", label: qsTr("Night") }, { key: "clock", label: qsTr("By the clock") }]
@@ -1811,14 +1844,16 @@ Item {
 
                         SettingRow {
                             label: qsTr("Visitors and surprises")
-                            sublabel: qsTr("Something passes through the paintings now and then")
+                            sublabel: qsTr("Now and then something passes by")
+                            more: qsTr("Something passes through the paintings now and then")
                             AppSwitch { checked: App.settings.visitors; onToggled: App.settings.visitors = checked }
                         }
 
                         SettingRow {
                             label: qsTr("Your town")
                             also: qsTr("weather rain snow")
-                            sublabel: qsTr("Its weather joins the paintings; Open-Meteo learns only its position")
+                            sublabel: qsTr("Paints its weather")
+                            more: qsTr("Its weather joins the paintings; Open-Meteo learns only its position")
                             TownField { Layout.preferredWidth: settingsPage.controlWidth }
                         }
 
@@ -1835,6 +1870,7 @@ Item {
                         icon: "volume-2"
                         title: qsTr("Sounds")
                         category: "appearance"
+                        topic: "theme"
 
                         SettingRow {
                             label: qsTr("Sounds")
@@ -1860,7 +1896,7 @@ Item {
                         icon: "move-diagonal-2"
                         title: qsTr("Size")
                         category: "appearance"
-                        side: 1
+                        topic: "size"
 
                         SettingRow {
                             label: qsTr("App font")
@@ -1875,10 +1911,10 @@ Item {
 
                         SettingRow {
                             label: qsTr("Window size")
-                            sublabel: qsTr("Applies when not maximised")
+                            sublabel: qsTr("When not maximised")
                             AppComboBox {
                                 placeholderText: qsTr("Custom (%1 × %2)").arg(App.settings.windowWidth).arg(App.settings.windowHeight)
-                                Layout.preferredWidth: settingsPage.fit(implicitWidth)
+                                Layout.preferredWidth: settingsPage.controlWidth
                                 readonly property rect area: {
                                     void settingsPage.Window.window
                                     return App.availableRect(settingsPage.Window.window)
@@ -1913,7 +1949,7 @@ Item {
 
                         SettingSlider {
                             label: qsTr("Everything")
-                            sublabel: qsTr("Text, icons and controls together")
+                            sublabel: qsTr("Text, icons and controls")
                             also: qsTr("zoom scale")
                             options: [qsTr("Size")]
                             from: 80; to: 140; stepSize: 5
@@ -1998,6 +2034,7 @@ Item {
                         title: qsTr("Book of secrets")
                         also: qsTr("easter eggs")
                         category: "appearance"
+                        topic: "secrets"
                         across: true
                         shown: Secrets.all.length > 0
 
@@ -2235,7 +2272,11 @@ Item {
                                 delegate: Item {
                                     id: stand
                                     required property int index
-                                    anchors.fill: parent
+                                    readonly property Item chip: jumpChips.count > index ? jumpChips.itemAt(index) : null
+                                    x: chip?.x ?? 0
+                                    y: chip?.y ?? 0
+                                    width: chip?.width ?? 0
+                                    height: chip?.height ?? 0
                                     activeFocusOnTab: true
                                     onActiveFocusChanged: if (activeFocus) jumpBar.keyed = index; else if (jumpBar.keyed === index) jumpBar.keyed = -1
                                     Accessible.role: Accessible.Button
@@ -2445,7 +2486,8 @@ Item {
                         SettingSlider {
                             label: qsTr("Mark as watched at")
                             also: qsTr("percent seen")
-                            sublabel: qsTr("Episode counts as watched past this much")
+                            sublabel: qsTr("Past this much of it")
+                            more: qsTr("Episode counts as watched past this much")
                             from: 5; to: 100; stepSize: 5
                             unitSuffix: "%"
                             value: App.settings.watchedPercent
@@ -2456,7 +2498,8 @@ Item {
                             id: maxQualityRow
                             label: qsTr("Maximum quality")
                             also: qsTr("resolution")
-                            sublabel: qsTr("Videos play at or below this; downloads start here")
+                            sublabel: qsTr("For videos and new downloads")
+                            more: qsTr("Videos play at or below this; downloads start here")
                             options: Ui.qualityHeights.map(Ui.qualityName)
                             AppComboBox {
                                 Layout.preferredWidth: settingsPage.fit(implicitWidth)
@@ -2509,8 +2552,9 @@ Item {
                             label: qsTr("Upscaler")
                             also: qsTr("sharper")
                             sublabel: App.settings.picture.upscaler === "vsr" && choices.some(choice => choice.id === "vsr" && choice.nvidia)
-                                      ? qsTr("Turn on Super Resolution in the NVIDIA App; its quality setting applies.")
-                                      : qsTr("Sharpens a video that is smaller than the screen")
+                                      ? qsTr("Turn it on in the NVIDIA App") : qsTr("Sharpens small videos")
+                            more: App.settings.picture.upscaler === "vsr" ? qsTr("Turn on Super Resolution in the NVIDIA App; its quality setting applies.")
+                                                                          : qsTr("Sharpens a video that is smaller than the screen")
                             options: choices.map(choice => choice.name)
                             AppComboBox {
                                 Layout.preferredWidth: settingsPage.fit(implicitWidth)
@@ -2523,7 +2567,8 @@ Item {
                         SettingRow {
                             label: qsTr("Smooth motion")
                             also: qsTr("judder interpolation")
-                            sublabel: qsTr("Even movement where the video's frame rate does not suit the screen")
+                            sublabel: qsTr("Evens out the frame rate")
+                            more: qsTr("Even movement where the video's frame rate does not suit the screen")
                             AppSwitch { checked: App.settings.smoothMotion; onToggled: App.settings.smoothMotion = checked }
                         }
 
@@ -2538,14 +2583,16 @@ Item {
                         SettingRow {
                             label: qsTr("Too dark")
                             also: qsTr("brightness gamma")
-                            sublabel: qsTr("Dark scenes get lighter and black stays black")
+                            sublabel: qsTr("Lifts dark scenes, black stays black")
+                            more: qsTr("Dark scenes get lighter and black stays black")
                             AppSwitch { checked: App.settings.picture.tooDark; onToggled: App.settings.picture = { tooDark: checked } }
                         }
 
                         SettingRow {
                             label: qsTr("Stripes")
                             also: qsTr("banding")
-                            sublabel: qsTr("Removes the steps in skies and shadows, common in anime")
+                            sublabel: qsTr("Smooths skies and shadows")
+                            more: qsTr("Removes the steps in skies and shadows, common in anime")
                             AppSwitch { checked: App.settings.picture.deband; onToggled: App.settings.picture = { deband: checked } }
                         }
                     }
@@ -2559,7 +2606,8 @@ Item {
                         SettingRow {
                             label: qsTr("Short seek")
                             also: qsTr("skip forward back")
-                            sublabel: settingsPage.perPress(qsTr("Seconds per press of %1"), qsTr("Seconds per press"), ["seekBack", "seekForward"])
+                            sublabel: qsTr("Seconds per press")
+                            more: settingsPage.perPress(["seekBack", "seekForward"])
                             AppSpinBox {
                                 from: 1; to: 600
                                 value: App.settings.seekShort
@@ -2570,7 +2618,8 @@ Item {
                         SettingRow {
                             label: qsTr("Long seek")
                             also: qsTr("skip forward back")
-                            sublabel: settingsPage.perPress(qsTr("Seconds per press of %1"), qsTr("Seconds per press"), ["skipBack", "skipForward"])
+                            sublabel: qsTr("Seconds per press")
+                            more: settingsPage.perPress(["skipBack", "skipForward"])
                             AppSpinBox {
                                 from: 1; to: 600
                                 value: App.settings.seekLong
@@ -2597,13 +2646,15 @@ Item {
                         SettingRow {
                             label: qsTr("Small player")
                             also: qsTr("mini player")
-                            sublabel: qsTr("In a corner while you browse other pages; drag to move, pull the inner corner to resize")
+                            sublabel: qsTr("In a corner while you browse")
+                            more: qsTr("In a corner while you browse other pages; drag to move, pull the inner corner to resize")
                             AppSwitch { checked: App.settings.miniPlayer; onToggled: App.settings.miniPlayer = checked }
                         }
 
                         SettingRow {
                             label: qsTr("Picture-in-picture when hidden")
-                            sublabel: qsTr("Moves a playing video to a small window on top when the app is minimised or covered")
+                            sublabel: qsTr("When AoWave is minimised or covered")
+                            more: qsTr("Moves a playing video to a small window on top when the app is minimised or covered")
                             AppSwitch { checked: App.settings.autoPip; onToggled: App.settings.autoPip = checked }
                         }
                     }
@@ -2620,13 +2671,15 @@ Item {
 
                         SettingRow {
                             label: qsTr("Prefer the dub")
-                            sublabel: qsTr("Where a site has both; off plays the original with subtitles")
+                            sublabel: qsTr("Where a site has both")
+                            more: qsTr("Where a site has both; off plays the original with subtitles")
                             AppSwitch { checked: App.settings.preferDub; onToggled: App.settings.preferDub = checked }
                         }
 
                         SettingRow {
                             label: qsTr("Audio language")
-                            sublabel: qsTr("When a video has several; a show keeps what you picked for it")
+                            sublabel: qsTr("When a video has several")
+                            more: qsTr("When a video has several; a show keeps what you picked for it")
                             AppComboBox {
                                 Layout.preferredWidth: settingsPage.fit(implicitWidth)
                                 model: [qsTr("Default")].concat(settingsPage.trackLanguages.map(language => language[1]))
@@ -2653,7 +2706,8 @@ Item {
                             id: subtitleModeRow
                             label: qsTr("Show subtitles")
                             also: qsTr("captions")
-                            sublabel: qsTr("Forced subtitles are the signs and songs a file marks as such")
+                            sublabel: qsTr("Forced: signs and songs")
+                            more: qsTr("Forced subtitles are the signs and songs a file marks as such")
                             options: [qsTr("Always"), qsTr("For foreign audio"), qsTr("Forced only")]
                             AppComboBox {
                                 Layout.preferredWidth: settingsPage.fit(implicitWidth)
@@ -2665,7 +2719,8 @@ Item {
 
                         SettingRow {
                             label: qsTr("Subtitle language")
-                            sublabel: qsTr("When a video has several; a show keeps what you picked for it")
+                            sublabel: qsTr("When a video has several")
+                            more: qsTr("When a video has several; a show keeps what you picked for it")
                             AppComboBox {
                                 Layout.preferredWidth: settingsPage.fit(implicitWidth)
                                 model: [qsTr("Default")].concat(settingsPage.trackLanguages.map(language => language[1]))
@@ -2678,7 +2733,8 @@ Item {
                             id: secondLanguageRow
                             readonly property var choices: [["", qsTr("Off")], ["show", qsTr("The show's own")]].concat(settingsPage.trackLanguages)
                             label: qsTr("Second subtitle language")
-                            sublabel: qsTr("Shows two subtitles at once, the show's own language on top; one the site lacks "
+                            sublabel: qsTr("Two subtitles at once")
+                            more: qsTr("Shows two subtitles at once, the show's own language on top; one the site lacks "
                                            + "is fetched from SubDL or Jimaku when it fits")
                             AppComboBox {
                                 Layout.preferredWidth: settingsPage.fit(implicitWidth)
@@ -2697,7 +2753,8 @@ Item {
 
                         SettingRow {
                             label: qsTr("Subtitle search languages")
-                            sublabel: qsTr("Languages SubDL searches for")
+                            sublabel: qsTr("For SubDL")
+                            more: qsTr("Languages SubDL searches for")
                             AppComboBox {
                                 Layout.preferredWidth: settingsPage.fit(implicitWidth)
                                 model: App.subtitleSearch.languages
@@ -2715,8 +2772,10 @@ Item {
 
                         SettingRow {
                             label: qsTr("SubDL API key")
-                            sublabel: qsTr("Needed for subtitle search, free at subdl.com")
+                            sublabel: qsTr("Free at subdl.com")
+                            more: qsTr("Needed for subtitle search, free at subdl.com")
                             AppButton {
+                                id: subdlApiKeyPage
                                 visible: App.settings.subdlApiKey === ""
                                 text: qsTr("Get key")
                                 secondary: true
@@ -2725,15 +2784,17 @@ Item {
                             AppTextField {
                                 text: App.settings.subdlApiKey
                                 secret: true
-                                Layout.preferredWidth: settingsPage.controlWidth
+                                Layout.preferredWidth: settingsPage.controlWidth - (subdlApiKeyPage.visible ? subdlApiKeyPage.implicitWidth + 8 : 0)
                                 onEditingFinished: App.settings.subdlApiKey = text
                             }
                         }
 
                         SettingRow {
                             label: qsTr("Jimaku API key")
-                            sublabel: qsTr("Japanese subtitles for anime, free at jimaku.cc")
+                            sublabel: qsTr("Free at jimaku.cc")
+                            more: qsTr("Japanese subtitles for anime, free at jimaku.cc")
                             AppButton {
+                                id: jimakuApiKeyPage
                                 visible: App.settings.jimakuApiKey === ""
                                 text: qsTr("Get key")
                                 secondary: true
@@ -2742,7 +2803,7 @@ Item {
                             AppTextField {
                                 text: App.settings.jimakuApiKey
                                 secret: true
-                                Layout.preferredWidth: settingsPage.controlWidth
+                                Layout.preferredWidth: settingsPage.controlWidth - (jimakuApiKeyPage.visible ? jimakuApiKeyPage.implicitWidth + 8 : 0)
                                 onEditingFinished: App.settings.jimakuApiKey = text
                             }
                         }
@@ -2806,6 +2867,7 @@ Item {
                         icon: "palette"
                         title: qsTr("Look")
                         category: "danmaku"
+                        topic: "look"
 
                         SettingSlider {
                             label: qsTr("Size")
@@ -2839,7 +2901,8 @@ Item {
 
                         SettingRow {
                             label: qsTr("Keep clear of subtitles")
-                            sublabel: qsTr("Leaves the bottom of the picture to a subtitle while one shows")
+                            sublabel: qsTr("Leaves the bottom free")
+                            more: qsTr("Leaves the bottom of the picture to a subtitle while one shows")
                             AppSwitch { checked: App.settings.danmakuAvoidSubs; onToggled: App.settings.danmakuAvoidSubs = checked }
                         }
 
@@ -2877,11 +2940,13 @@ Item {
                         icon: "layers"
                         title: qsTr("How many")
                         category: "danmaku"
+                        topic: "look"
                         side: 1
 
                         SettingSlider {
                             label: qsTr("At once")
-                            sublabel: qsTr("Where a site counts likes, the best liked of each scene come first")
+                            sublabel: qsTr("The best liked come first")
+                            more: qsTr("Where a site counts likes, the best liked of each scene come first")
                             from: 1; to: App.settings.danmakuRoom; stepSize: 1
                             endText: qsTr("All that fit")
                             commitOnRelease: true
@@ -2891,7 +2956,8 @@ Item {
 
                         SettingRow {
                             label: qsTr("Area")
-                            sublabel: qsTr("How much of the picture comments may cover")
+                            sublabel: qsTr("How much of the picture they cover")
+                            more: qsTr("How much of the picture comments may cover")
                             options: Ui.danmakuStepNames("area")
                             DanmakuStepBox {
                                 Layout.preferredWidth: settingsPage.fit(implicitWidth)
@@ -2930,7 +2996,7 @@ Item {
                         icon: "ban"
                         title: qsTr("Filters")
                         category: "danmaku"
-                        side: 1
+                        topic: "filters"
 
                         SettingRow {
                             label: qsTr("Colours")
@@ -2966,17 +3032,11 @@ Item {
                             function focusWord(at) {
                                 (wordChips.itemAt(Math.min(at, wordChips.count - 1)) ?? blockWordField).forceActiveFocus(Qt.TabFocusReason)
                             }
-                            Text {
-                                text: qsTr("Block words")
-                                color: Theme.textPrimary
-                                font.pixelSize: Ui.tp(Theme.bodySize)
-                            }
-                            Text {
-                                Layout.fillWidth: true
-                                text: qsTr("Comments with any of these are hidden; a /pattern/ is a regular expression")
-                                color: Theme.textMuted
-                                font.pixelSize: Ui.tp(Theme.captionSize)
-                                wrapMode: Text.Wrap
+                            LabeledRow {
+                                label: blockWordsBlock.label
+                                sublabel: qsTr("Hides comments with any of these")
+                                more: qsTr("Comments with any of these are hidden; a /pattern/ is a regular expression")
+                                highlight: blockWordsBlock.searchHit ? settingsPage.query : ""
                             }
                             Flow {
                                 id: blockedWords
@@ -3016,35 +3076,70 @@ Item {
                     }
 
                     SettingsCard {
+                        id: likedCard
                         icon: "thumbs-up"
                         title: qsTr("Only liked ones")
                         category: "danmaku"
+                        topic: "filters"
+                        side: 1
+                        // site 0 stands for Bilibili's own rating
+                        readonly property var rules: [1, 2, 3, 5, 4, 6, 7, 8, 0].map(site => ({ site: site, name: site > 0 ? Ui.danmakuSites[site] : qsTr("Bilibili's level") }))
+                        function least(site) { return site > 0 ? App.settings.danmakuLikes[site] : App.settings.danmakuMinWeight }
+                        function setLeast(site, least) {
+                            if (site > 0) App.settings.setDanmakuLikes(site, least)
+                            else App.settings.danmakuMinWeight = least
+                        }
+                        readonly property var unset: rules.filter(rule => least(rule.site) === 0)
 
-                        Repeater {
-                            model: [1, 2, 3, 5, 4, 6, 7, 8]
-                            delegate: SettingRow {
-                                id: likesRow
-                                required property int modelData
-                                label: Ui.danmakuSites[modelData]
-                                options: Ui.danmakuStepNames("likes").concat([qsTr("Likes")])
-                                DanmakuStepBox {
-                                    Layout.preferredWidth: settingsPage.fit(implicitWidth)
-                                    kind: "likes"
-                                    value: App.settings.danmakuLikes[likesRow.modelData]
-                                    onPicked: step => App.settings.setDanmakuLikes(likesRow.modelData, step)
+                        SettingRow {
+                            label: likedCard.unset.length === likedCard.rules.length ? qsTr("All sites") : qsTr("All other sites")
+                            sublabel: qsTr("Any number of likes")
+                            options: likedCard.rules.map(rule => rule.name)
+                            AppButton {
+                                id: addRule
+                                visible: likedCard.unset.length > 0
+                                iconName: "plus"
+                                text: qsTr("Add a site")
+                                secondary: true
+                                onClicked: ruleMenu.made().toggleFrom(addRule, addRule.width - ruleMenu.made().implicitWidth, addRule.height + 4)
+                                Later {
+                                    id: ruleMenu
+                                    AppMenu {
+                                        id: ruleMenuBox
+                                        Instantiator {
+                                            model: likedCard.unset
+                                            delegate: Action {
+                                                required property var modelData
+                                                text: modelData.name
+                                                // the pick takes this action out of the menu, which would then stay open
+                                                onTriggered: Qt.callLater(likedCard.setLeast, modelData.site, 1)
+                                            }
+                                            onObjectAdded: (index, object) => ruleMenuBox.insertAction(index, object as Action)
+                                            onObjectRemoved: (index, object) => ruleMenuBox.removeAction(object as Action)
+                                        }
+                                    }
                                 }
                             }
                         }
 
-                        SettingRow {
-                            label: qsTr("Bilibili's level")
-                            sublabel: qsTr("Its own rating, up to 11")
-                            options: Ui.danmakuStepNames("level")
-                            DanmakuStepBox {
-                                Layout.preferredWidth: settingsPage.fit(implicitWidth)
-                                kind: "level"
-                                value: App.settings.danmakuMinWeight
-                                onPicked: step => App.settings.danmakuMinWeight = step
+                        Repeater {
+                            model: likedCard.rules
+                            delegate: SettingRow {
+                                id: ruleRow
+                                required property var modelData
+                                shown: likedCard.least(modelData.site) > 0
+                                label: modelData.name
+                                sublabel: modelData.site > 0 ? "" : qsTr("Its own rating, up to 11")
+                                also: qsTr("Likes")
+                                DanmakuStepBox {
+                                    Layout.preferredWidth: settingsPage.fit(implicitWidth)
+                                    kind: ruleRow.modelData.site > 0 ? "likes" : "level"
+                                    value: likedCard.least(ruleRow.modelData.site)
+                                    onPicked: step => {
+                                        likedCard.setLeast(ruleRow.modelData.site, step)
+                                        if (step === 0) addRule.forceActiveFocus(Qt.OtherFocusReason)
+                                    }
+                                }
                             }
                         }
                     }
@@ -3080,6 +3175,7 @@ Item {
                         title: qsTr("Providers")
                         also: qsTr("sites sources login")
                         category: "providers"
+                        across: true
                         plain: true
 
                         RowLayout {
@@ -3135,6 +3231,7 @@ Item {
                         icon: "plugin"
                         title: qsTr("Providers")
                         category: "providers"
+                        across: true
                         headed: false
 
                         Column {
@@ -3229,9 +3326,10 @@ Item {
                                     property var stats: ({})
                                     readonly property bool signedIn: site !== null && site.signedIn && !settingsPage.leaving.includes(site.label)
                                     readonly property bool refused: signedIn && site.problem !== "" && !site.unreachable
+                                    readonly property bool settled: signedIn && !refused
                                     readonly property bool wrong: refused || (signedIn && site.caution !== "")
                                     readonly property int waiting: signedIn && site.syncsProgress ? settingsPage.waitingServices.reduce((sum, name) => sum + App.library.syncOutboxCounts[name], 0) : 0
-                                    readonly property string standing: site === null ? "" : !signedIn ? qsTr("Not signed in")
+                                    readonly property string standing: !signedIn ? ""
                                         : refused ? site.problem
                                         : [site.caution !== "" ? site.caution : site.name !== "" ? qsTr("Signed in as %1").arg(site.name) : qsTr("Signed in"),
                                            waiting > 0 ? (waiting === 1 ? qsTr("1 update waiting") : qsTr("%1 updates waiting").arg(waiting))
@@ -3381,12 +3479,12 @@ Item {
                                             AppButton {
                                                 anchors.verticalCenter: parent.verticalCenter
                                                 visible: entry.site !== null
-                                                secondary: entry.signedIn && !entry.refused
-                                                text: entry.site === null ? "" : secondary || accountBox.shown ? qsTr("Account")
+                                                secondary: !entry.refused
+                                                text: entry.site === null ? "" : entry.settled || accountBox.shown ? qsTr("Account")
                                                       : entry.signedIn ? qsTr("Sign in again") : qsTr("Sign in")
                                                 Accessible.name: text + " " + entry.provider.name
                                                 onClicked: {
-                                                    const signing = !secondary && !accountBox.shown
+                                                    const signing = !entry.settled && !accountBox.shown
                                                     settingsPage.openedSite = accountBox.shown ? "" : entry.provider.name
                                                     if (signing) entry.site.signIn()
                                                 }
@@ -3410,7 +3508,7 @@ Item {
                                                 anchors.verticalCenter: parent.verticalCenter
                                                 iconName: "arrow-up"
                                                 enabled: providersCard.whole && entry.place > 0
-                                                opacity: enabled ? 1 : 0.5
+                                                opacity: !rowHover.hovered && !up_.activeFocus && !down.activeFocus ? 0 : enabled ? 1 : 0.5
                                                 tip: qsTr("Move up")
                                                 accessibleName: tip + " " + entry.provider.name
                                                 onClicked: providerOrder.step(entry.index, entry.index - 1, up_)
@@ -3421,7 +3519,7 @@ Item {
                                                 anchors.verticalCenter: parent.verticalCenter
                                                 iconName: "arrow-down"
                                                 enabled: providersCard.whole && entry.place < providerOrder.count - 1
-                                                opacity: enabled ? 1 : 0.5
+                                                opacity: !rowHover.hovered && !up_.activeFocus && !down.activeFocus ? 0 : enabled ? 1 : 0.5
                                                 tip: qsTr("Move down")
                                                 accessibleName: tip + " " + entry.provider.name
                                                 onClicked: providerOrder.step(entry.index, entry.index + 1, down)
@@ -3471,172 +3569,6 @@ Item {
             }
 
             Part {
-                category: "providers"
-                Group {
-                    SettingsCard {
-                        icon: "map-pin"
-                        title: qsTr("Chinese sites")
-                        category: "providers"
-                        side: 1
-
-                        SettingRow {
-                            label: qsTr("Relay in mainland China")
-                            also: "proxy VPN Bilibili Tencent iQIYI Youku"
-                            sublabel: relayField.problem || App.providers.relayStanding
-                                      || qsTr("Opens what these sites show only in China, through a server of your own there")
-                            AppTextField {
-                                id: relayField
-                                readonly property string problem: settingsPage.addressProblem(text, placeholderText)
-                                function keep(address) {
-                                    if (address.trim() === App.settings.chinaRelay) return
-                                    App.settings.chinaRelay = address
-                                    App.providers.testRelay()
-                                }
-                                text: App.settings.chinaRelay
-                                secret: true
-                                placeholderText: "http://relay:secret@host:9000"
-                                showClearButton: true
-                                Layout.preferredWidth: settingsPage.controlWidth
-                                onEditingFinished: if (problem === "") keep(text)
-                                onCleared: keep("")
-                            }
-                        }
-                    }
-
-                    SettingsCard {
-                        icon: "globe"
-                        title: qsTr("Network")
-                        category: "providers"
-                        side: 1
-
-                        SettingRow {
-                            label: qsTr("Proxy")
-                            also: "VPN"
-                            sublabel: proxyField.problem !== "" ? proxyField.problem
-                                    : App.settings.proxy === "" ? qsTr("Applies to providers, the downloader and mpv")
-                                    : App.settings.proxyEnabled ? qsTr("On") : qsTr("Off (address kept)")
-                            AppTextField {
-                                id: proxyField
-                                readonly property string problem: settingsPage.addressProblem(text, placeholderText)
-                                text: App.settings.proxy
-                                placeholderText: "http://127.0.0.1:7890"
-                                showClearButton: true
-                                Layout.preferredWidth: settingsPage.controlWidth
-                                onEditingFinished: if (problem === "") App.settings.proxy = text
-                                onCleared: App.settings.proxy = ""
-                            }
-                            AppSwitch {
-                                enabled: App.settings.proxy !== ""
-                                checked: App.settings.proxyEnabled && App.settings.proxy !== ""
-                                onToggled: App.settings.proxyEnabled = checked
-                            }
-                        }
-
-                        SettingRow {
-                            label: qsTr("Accept untrusted certificates")
-                            sublabel: qsTr("Connects to stream hosts whose certificates Windows does not trust; sign-ins are always checked")
-                            AppSwitch { checked: App.settings.lenientTls; onToggled: App.settings.lenientTls = checked }
-                        }
-                    }
-
-                    SettingsCard {
-                        icon: "settings"
-                        title: qsTr("Tools")
-                        category: "providers"
-                        side: 1
-
-                        SettingRow {
-                            Layout.minimumHeight: Ui.sp(52)
-                            label: qsTr("Use yt-dlp")
-                            sublabel: App.ytdlpBusy ? qsTr("Working…") : App.ytdlpStatus
-                            AppButton {
-                                text: qsTr("Update")
-                                secondary: true
-                                enabled: !App.ytdlpBusy
-                                onClicked: App.updateYtdlp()
-                            }
-                            AppSwitch { checked: App.settings.mpvYtdlEnabled; onToggled: App.settings.mpvYtdlEnabled = checked }
-                        }
-
-                        // YouTube challenges need a JavaScript runtime; yt-dlp finds only Deno itself
-                        SettingRow {
-                            enabled: App.settings.mpvYtdlEnabled
-                            reason: qsTr("Needs “Use yt-dlp”")
-                            label: qsTr("JavaScript runtime")
-                            sublabel: App.jsRuntimeBusy ? qsTr("Looking…")
-                                    : App.jsRuntime !== "" ? Ui.nativePath(App.jsRuntime)
-                                    : qsTr("None found. yt-dlp needs Deno 2.3+ or Node 22+ for YouTube")
-                            AppButton {
-                                text: qsTr("Find")
-                                secondary: true
-                                enabled: !App.jsRuntimeBusy
-                                onClicked: App.findJsRuntime()
-                            }
-                            AppButton {
-                                text: qsTr("Choose…")
-                                secondary: true
-                                enabled: !App.jsRuntimeBusy
-                                onClicked: runtimeDialog.made().open()
-                            }
-                        }
-
-                    }
-
-                    SettingsCard {
-                        icon: "list"
-                        title: qsTr("Tools inside")
-                        category: "providers"
-                        side: 1
-                        items: AppButton {
-                            text: qsTr("Copy")
-                            iconName: "copy"
-                            flat: true
-                            compact: true
-                            onClicked: App.copyToClipboard(App.diagnostics())
-                        }
-
-                        Repeater {
-                            model: ["yt-dlp", "ffmpeg", "N_m3u8DL-RE", "mpv", "Qt"]
-                            delegate: SettingRow {
-                                id: toolRow
-                                required property string modelData
-                                readonly property string said: App.toolVersions.split("\n").find(tool => tool.startsWith(modelData + " ")) ?? ""
-                                label: modelData
-                                Text {
-                                    readonly property var parts: /^\S+\s+v?(\d+(?:\.\d+)*)?(.*)$/.exec(toolRow.said) ?? ["", "", ""]
-                                    text: parts[1] || parts[2]
-                                    color: Theme.textMuted
-                                    font.pixelSize: Ui.tp(Theme.bodySize)
-                                }
-                            }
-                        }
-                    }
-
-                    SettingsCard {
-                        icon: "scroll-text"
-                        title: qsTr("Logs")
-                        category: "providers"
-                        side: 1
-
-                        SettingRow {
-                            label: qsTr("App log")
-                            also: qsTr("debug")
-                            sublabel: App.logList.errorsUnseen ? qsTr("New errors since you last looked")
-                                                               : qsTr("What the app did, for troubleshooting")
-                            AppButton {
-                                id: logsButton
-                                text: qsTr("View logs")
-                                secondary: true
-                                onClicked: Ui.showPage(MainWindow.Logs)
-                                Tip { visible: logsButton.hovered; text: Ui.tipWithKey(qsTr("Go to Logs"), "pageLogs") }
-                            }
-                        }
-
-                    }
-                }
-            }
-
-            Part {
                 category: "trackers"
                 Group {
                     SettingsCard {
@@ -3652,6 +3584,8 @@ Item {
                             property bool pairing: false
                             readonly property bool linked: App.mangayomi.paired && !unpairing
                             readonly property bool busy: App.mangayomi.syncing || pairing
+                            // still paired while Unpair waits behind its Undo
+                            readonly property bool takesLink: !App.mangayomi.paired || linked && App.mangayomi.mustPair
                             readonly property string when: !linked ? "" : App.mangayomi.lastSync > 0 ? Ui.ago(App.mangayomi.lastSync / 1000) : qsTr("Not synced yet")
                             function pair() {
                                 if (pairing || pairLink.text.trim() === "") return
@@ -3685,6 +3619,7 @@ Item {
                                         text: mangayomiRow.pairing ? qsTr("Waiting for the hub to allow AoWave…")
                                               : !mangayomiRow.linked ? qsTr("Shares your lists, marks and History with your phone")
                                               : App.mangayomi.syncing ? qsTr("Syncing…")
+                                              : App.mangayomi.mustPair ? App.mangayomi.lastError + " " + qsTr("Pair again with a new link.")
                                               : App.mangayomi.lastError !== "" ? App.mangayomi.lastError
                                               : [App.mangayomi.hub.replace(/^https?:\/\/|:\d+\/?$/g, ""),
                                                  App.mangayomi.shows === 1 ? qsTr("1 show") : qsTr("%1 shows").arg(App.mangayomi.shows)]
@@ -3704,8 +3639,7 @@ Item {
                                         }
                                         AppTextField {
                                             id: pairLink
-                                            // still paired while Unpair waits behind its Undo
-                                            visible: !App.mangayomi.paired
+                                            visible: mangayomiRow.takesLink
                                             iconName: "smartphone"
                                             placeholderText: qsTr("Pairing link")
                                             Layout.fillWidth: true
@@ -3713,7 +3647,7 @@ Item {
                                             onAccepted: mangayomiRow.pair()
                                         }
                                         AppButton {
-                                            visible: !App.mangayomi.paired
+                                            visible: mangayomiRow.takesLink
                                             secondary: mangayomiRow.pairing
                                             text: mangayomiRow.pairing ? qsTr("Cancel") : qsTr("Pair")
                                             enabled: mangayomiRow.pairing || pairLink.text.trim() !== ""
@@ -3724,7 +3658,7 @@ Item {
                                             }
                                         }
                                         AppButton {
-                                            visible: mangayomiRow.linked
+                                            visible: mangayomiRow.linked && !App.mangayomi.mustPair
                                             iconName: "refresh-cw"
                                             text: qsTr("Sync now")
                                             enabled: !App.mangayomi.syncing
@@ -3746,7 +3680,7 @@ Item {
                         id: watchListsCard
                         icon: "list-checks"
                         title: qsTr("Watch lists")
-                        also: qsTr("login tracking")
+                        also: qsTr("login tracking") + " " + qsTr("Sign in")
                         category: "trackers"
                         across: true
 
@@ -3765,7 +3699,10 @@ Item {
                             readonly property Measures.OfTile cut: Theme.look.settings.tile
                             readonly property int columns: width >= Ui.sp(720) ? 2 : 1
                             readonly property real cell: (width - (columns - 1) * Ui.sp(cut.gapX)) / columns
+                            // itemAt gives null for a tile still being made, and nothing would ask again
+                            property int made: 0
                             function shownBefore(index) {
+                                void made
                                 const shown = []
                                 for (let i = 0; i < index; ++i) if (tiles.itemAt(i)?.shown) shown.push(tiles.itemAt(i))
                                 return shown
@@ -3778,6 +3715,8 @@ Item {
                             Repeater {
                                 id: tiles
                                 model: App.trackers
+                                onItemAdded: ++trackerTiles.made
+                                onItemRemoved: --trackerTiles.made
                                 delegate: Item {
                                     id: tracker
                                     Place.slip: trackerTiles.cut.slip
@@ -3989,17 +3928,37 @@ Item {
                         category: "trackers"
 
                         SettingRow {
-                            label: qsTr("Show what you watch")
+                            label: "Rich Presence"
                             also: qsTr("status")
-                            sublabel: qsTr("With the title, or without it")
+                            sublabel: qsTr("Shows what you watch on your profile")
                             AppSwitch { checked: App.settings.discordEnabled; onToggled: App.settings.discordEnabled = checked }
                         }
 
                         SettingRow {
                             enabled: App.settings.discordEnabled
-                            reason: qsTr("Needs “Show what you watch”")
+                            reason: qsTr("Needs Rich Presence")
                             label: qsTr("Hide the title")
                             AppSwitch { checked: App.settings.discordPrivate; onToggled: App.settings.discordPrivate = checked }
+                        }
+                    }
+
+                    SettingsCard {
+                        id: signedInCard
+                        plain: true
+                        across: true
+                        title: qsTr("Accounts")
+                        also: qsTr("Sign out of all")
+                        category: "trackers"
+                        shown: settingsPage.signIns.length > 0
+
+                        AppButton {
+                            id: signOutAll
+                            visible: signedInCard.whole
+                            iconName: "log-out"
+                            text: qsTr("Sign out of all")
+                            secondary: true
+                            onClicked: settingsPage.signOutLater(settingsPage.signIns)
+                            Tip { visible: signOutAll.hovered; text: settingsPage.signIns.map(account => account.title).join(", ") }
                         }
                     }
                 }
@@ -4012,15 +3971,17 @@ Item {
                         icon: "download"
                         title: qsTr("Downloads")
                         category: "data"
+                        topic: "downloads"
 
                         SettingBlock {
                             id: folderBlock
-                            label: qsTr("Download folder")
-                            also: qsTr("location")
+                            label: qsTr("Folder")
+                            also: qsTr("Download folder") + " " + qsTr("location")
                             GridLayout {
                                 Layout.minimumHeight: Ui.sp(52)
                                 readonly property real across: folderBlock.card?.column.width ?? 0
-                                columns: downloadDirField.whole + chooseFolder.implicitWidth + Ui.sp(200) > across ? 1 : 2
+                                TextMetrics { id: folderWords; font { family: Ui.fontFamily; pixelSize: Ui.tp(Theme.bodySize) } text: folderBlock.label }
+                                columns: folderWords.advanceWidth + downloadDirField.whole + chooseFolder.implicitWidth + Ui.sp(34) > across ? 1 : 2
                                 columnSpacing: Ui.sp(14)
                                 rowSpacing: Ui.sp(6)
                                 LabeledRow {
@@ -4071,7 +4032,8 @@ Item {
                             label: qsTr("Speed limit")
                             also: qsTr("bandwidth")
                             sublabel: speedField.rejected ? qsTr("Use a number with K, M or G, like 5M.")
-                                                          : qsTr("Applies to downloads that start next")
+                                                          : qsTr("For new downloads")
+                            more: speedField.rejected ? "" : qsTr("Applies to downloads that start next")
                             AppTextField {
                                 id: speedField
                                 property bool rejected: false
@@ -4088,13 +4050,15 @@ Item {
 
                         SettingRow {
                             label: qsTr("Include danmaku")
-                            sublabel: qsTr("Saved as a subtitle track in downloads that start next")
+                            sublabel: qsTr("As a subtitle track in new downloads")
+                            more: qsTr("Saved as a subtitle track in downloads that start next")
                             AppSwitch { checked: App.settings.downloadDanmaku; onToggled: App.settings.downloadDanmaku = checked }
                         }
 
                         SettingRow {
                             label: qsTr("Delete once watched")
-                            sublabel: qsTr("A watched episode goes to the Recycle Bin when you leave it")
+                            sublabel: qsTr("Goes to the Recycle Bin when you leave it")
+                            more: qsTr("A watched episode goes to the Recycle Bin when you leave it")
                             AppSwitch { checked: App.settings.deleteWatched; onToggled: App.settings.deleteWatched = checked }
                         }
                     }
@@ -4108,6 +4072,8 @@ Item {
                         icon: "save"
                         title: qsTr("Your data")
                         category: "data"
+                        topic: "kept"
+                        across: true
                         plain: true
                         side: 1
 
@@ -4160,10 +4126,14 @@ Item {
                                             }
                                         }
                                     }
-                                    Flow {
+                                    // in even rows, or the last one would stand alone in the second
+                                    Grid {
+                                        readonly property real oneLine: Array.from(children).reduce((sum, part) => part.implicitWidth > 0 ? sum + part.implicitWidth + columnSpacing : sum, -columnSpacing)
                                         Layout.fillWidth: true
                                         Layout.minimumHeight: Ui.sp(22)
-                                        spacing: Ui.sp(18)
+                                        columns: Math.max(1, oneLine > width ? Math.ceil(total.parts.length / 2) : total.parts.length)
+                                        columnSpacing: Ui.sp(18)
+                                        rowSpacing: Ui.sp(8)
                                         Repeater {
                                             model: total.parts
                                             Row {
@@ -4195,11 +4165,19 @@ Item {
                         id: doingCard
                         icon: "eye"
                         title: qsTr("What you do")
+                        items: Text {
+                            rightPadding: historyKept.keepMiddle - contentWidth / 2 + (doingCard.cut.inside ? 0 : doingCard.margin)
+                            text: qsTr("Keep")
+                            color: Theme.textMuted
+                            font.pixelSize: Ui.tp(Theme.captionSize)
+                        }
                         category: "data"
+                        topic: "kept"
                         readonly property var counts: visible ? App.stored.counts : ({ shows: 0, files: 0, days: 0, searches: 0, choices: 0, servers: 0 })
                         function shows(count) { return count === 0 ? "" : count === 1 ? qsTr("1 show") : qsTr("%1 shows").arg(count.toLocaleString(Qt.locale(), "f", 0)) }
 
                         StoredRow {
+                            id: historyKept
                             kind: "history"; keep: "keepHistory"; opens: true
                             label: qsTr("History")
                             sublabel: qsTr("Shows, places and when")
@@ -4240,23 +4218,12 @@ Item {
                     }
 
                     SettingsCard {
-                        icon: "user"
-                        title: qsTr("Sign-ins")
+                        icon: "globe"
+                        title: qsTr("Sites")
                         category: "data"
+                        topic: "kept"
                         side: 1
 
-                        StoredRow {
-                            opens: true
-                            label: qsTr("Accounts")
-                            also: qsTr("login password")
-                            sublabel: some ? settingsPage.signIns.map(account => account.title).join(", ") : qsTr("Not signed in")
-                            action: qsTr("Sign out")
-                            given: settingsPage.signIns
-                            some: given.length > 0
-                            amount: some ? given.length : ""
-                            onActed: settingsPage.signOutLater(given)
-                            onDropped: entry => settingsPage.signOutLater([entry])
-                        }
                         StoredRow {
                             kind: "sites"; opens: true
                             label: qsTr("Site cookies and browser")
@@ -4272,6 +4239,7 @@ Item {
                         icon: "refresh-cw"
                         title: qsTr("Made again when needed")
                         category: "data"
+                        topic: "kept"
                         side: 1
 
                         StoredRow {
@@ -4303,28 +4271,32 @@ Item {
                         icon: "folder-open"
                         title: qsTr("Files")
                         category: "data"
+                        topic: "downloads"
                         side: 1
 
                         SettingRow {
                             label: qsTr("A copy of everything")
                             also: qsTr("backup export import restore")
-                            sublabel: qsTr("One file, without your sign-ins")
+                            sublabel: qsTr("One file, no sign-ins")
+                            more: qsTr("Your library, settings and choices in one file. Your sign-ins stay out of it.")
                             RowButtons {
-                                AppButton { Layout.fillWidth: true; text: qsTr("Save a copy"); iconName: "save"; secondary: true; onClicked: saveCopyDialog.made().ask() }
-                                AppButton { Layout.fillWidth: true; text: qsTr("Read one back"); iconName: "folder-open"; secondary: true; onClicked: readCopyDialog.made().open() }
+                                AppButton { Layout.fillWidth: true; text: qsTr("Save"); Accessible.name: qsTr("Save a copy"); iconName: "save"; secondary: true; onClicked: saveCopyDialog.made().ask() }
+                                AppButton { Layout.fillWidth: true; text: qsTr("Open"); Accessible.name: qsTr("Read a copy back"); iconName: "folder-open"; secondary: true; onClicked: readCopyDialog.made().open() }
                             }
                         }
                         SettingRow {
                             label: qsTr("Mangayomi backup")
                             also: "tabiyomi " + qsTr("backup export import restore")
-                            sublabel: qsTr("Shows, watched episodes and History")
+                            sublabel: qsTr("Shows, episodes and History")
+                            more: qsTr("Shows, watched episodes and History")
                             RowButtons {
-                                AppButton { Layout.fillWidth: true; text: qsTr("Save a backup"); iconName: "save"; secondary: true; onClicked: saveBackupDialog.made().ask() }
-                                AppButton { Layout.fillWidth: true; text: qsTr("Open a backup"); iconName: "folder-open"; secondary: true; onClicked: readBackupDialog.made().open() }
+                                AppButton { Layout.fillWidth: true; text: qsTr("Save"); Accessible.name: qsTr("Save a backup"); iconName: "save"; secondary: true; onClicked: saveBackupDialog.made().ask() }
+                                AppButton { Layout.fillWidth: true; text: qsTr("Open"); Accessible.name: qsTr("Open a backup"); iconName: "folder-open"; secondary: true; onClicked: readBackupDialog.made().open() }
                             }
                         }
                         SettingRow {
-                            label: qsTr("Configuration")
+                            label: qsTr("Open")
+                            also: qsTr("Configuration")
                             options: [qsTr("Data folder"), qsTr("mpv folder"), "mpv.conf", "settings.ini"]
                             RowButtons {
                                 stacked: 2
@@ -4332,6 +4304,162 @@ Item {
                                 AppButton { Layout.fillWidth: true; text: qsTr("mpv folder"); secondary: true; onClicked: Qt.openUrlExternally(Ui.fileUrl(App.settings.dataDir + "/mpv")) }
                                 AppButton { Layout.fillWidth: true; text: "mpv.conf"; secondary: true; onClicked: Qt.openUrlExternally(Ui.fileUrl(App.settings.dataDir + "/mpv/mpv.conf")) }
                                 AppButton { Layout.fillWidth: true; text: "settings.ini"; secondary: true; onClicked: Qt.openUrlExternally(Ui.fileUrl(App.settings.path)) }
+                            }
+                        }
+                    }
+                }
+            }
+
+            Part {
+                category: "network"
+                Group {
+                    SettingsCard {
+                        icon: "globe"
+                        title: qsTr("Network")
+                        category: "network"
+
+                        SettingRow {
+                            label: qsTr("Proxy")
+                            also: "VPN"
+                            sublabel: proxyField.problem !== "" ? proxyField.problem
+                                    : App.settings.proxy === "" ? qsTr("Sites, downloads, player")
+                                    : App.settings.proxyEnabled ? qsTr("On") : qsTr("Off (address kept)")
+                            more: qsTr("Applies to providers, the downloader and mpv")
+                            AppTextField {
+                                id: proxyField
+                                readonly property string problem: settingsPage.addressProblem(text, placeholderText)
+                                text: App.settings.proxy
+                                placeholderText: "http://127.0.0.1:7890"
+                                showClearButton: true
+                                Layout.preferredWidth: settingsPage.controlWidth
+                                onEditingFinished: if (problem === "") App.settings.proxy = text
+                                onCleared: App.settings.proxy = ""
+                            }
+                            AppSwitch {
+                                enabled: App.settings.proxy !== ""
+                                checked: App.settings.proxyEnabled && App.settings.proxy !== ""
+                                onToggled: App.settings.proxyEnabled = checked
+                            }
+                        }
+
+                        SettingRow {
+                            label: qsTr("Accept untrusted certificates")
+                            sublabel: qsTr("For stream hosts only, never sign-ins")
+                            more: qsTr("Connects to stream hosts whose certificates Windows does not trust; sign-ins are always checked")
+                            AppSwitch { checked: App.settings.lenientTls; onToggled: App.settings.lenientTls = checked }
+                        }
+                    }
+
+                    SettingsCard {
+                        icon: "map-pin"
+                        title: qsTr("Chinese sites")
+                        category: "network"
+
+                        SettingRow {
+                            label: qsTr("Relay in mainland China")
+                            also: "proxy VPN Bilibili Tencent iQIYI Youku"
+                            sublabel: relayField.problem || App.providers.relayStanding
+                                      || qsTr("Your own server there")
+                            more: qsTr("Opens what these sites show only in China, through a server of your own there")
+                            AppTextField {
+                                id: relayField
+                                readonly property string problem: settingsPage.addressProblem(text, placeholderText)
+                                function keep(address) {
+                                    if (address.trim() === App.settings.chinaRelay) return
+                                    App.settings.chinaRelay = address
+                                    App.providers.testRelay()
+                                }
+                                text: App.settings.chinaRelay
+                                secret: true
+                                placeholderText: "http://relay:secret@host:9000"
+                                showClearButton: true
+                                Layout.preferredWidth: settingsPage.controlWidth
+                                onEditingFinished: if (problem === "") keep(text)
+                                onCleared: keep("")
+                            }
+                        }
+                    }
+
+                    SettingsCard {
+                        icon: "settings"
+                        title: qsTr("Tools")
+                        category: "network"
+                        side: 1
+
+                        SettingRow {
+                            Layout.minimumHeight: Ui.sp(52)
+                            label: qsTr("Use yt-dlp")
+                            sublabel: App.ytdlpBusy ? qsTr("Working…") : App.ytdlpStatus
+                            AppButton {
+                                text: qsTr("Update")
+                                secondary: true
+                                enabled: !App.ytdlpBusy
+                                onClicked: App.updateYtdlp()
+                            }
+                            AppSwitch { checked: App.settings.mpvYtdlEnabled; onToggled: App.settings.mpvYtdlEnabled = checked }
+                        }
+
+                        // YouTube challenges need a JavaScript runtime; yt-dlp finds only Deno itself
+                        SettingRow {
+                            enabled: App.settings.mpvYtdlEnabled
+                            reason: qsTr("Needs “Use yt-dlp”")
+                            label: qsTr("JavaScript runtime")
+                            sublabel: !enabled ? "" : App.jsRuntimeBusy ? qsTr("Looking…")
+                                    : App.jsRuntime !== "" ? App.jsRuntime.split(" · ")[0] : qsTr("None found, YouTube needs one")
+                            more: App.jsRuntime !== "" ? App.jsRuntime : qsTr("None found. yt-dlp needs Deno 2.3+ or Node 22+ for YouTube")
+                            AppButton {
+                                text: qsTr("Find")
+                                secondary: true
+                                enabled: !App.jsRuntimeBusy
+                                onClicked: App.findJsRuntime()
+                            }
+                            AppButton {
+                                text: qsTr("Choose…")
+                                secondary: true
+                                enabled: !App.jsRuntimeBusy
+                                onClicked: runtimeDialog.made().open()
+                            }
+                        }
+                    }
+
+                    SettingsCard {
+                        icon: "scroll-text"
+                        title: qsTr("Logs")
+                        category: "network"
+                        side: 1
+
+                        SettingRow {
+                            label: qsTr("App log")
+                            also: qsTr("debug")
+                            sublabel: App.logList.errorsUnseen ? qsTr("New errors since you last looked")
+                                                               : qsTr("For troubleshooting")
+                            more: qsTr("What the app did, for troubleshooting")
+                            AppButton {
+                                id: logsButton
+                                text: qsTr("View logs")
+                                secondary: true
+                                onClicked: Ui.showPage(MainWindow.Logs)
+                                Tip { visible: logsButton.hovered; text: Ui.tipWithKey(qsTr("Go to Logs"), "pageLogs") }
+                            }
+                        }
+                    }
+
+                    SettingsCard {
+                        icon: "list"
+                        title: qsTr("Versions")
+                        category: "network"
+                        across: true
+
+                        SettingRow {
+                            label: qsTr("Tools inside")
+                            also: "yt-dlp ffmpeg N_m3u8DL-RE mpv Qt"
+                            sublabel: App.toolVersions.split("\n").map(tool => /^(\S+)\s+v?(\d+(?:\.\d+)*|.*)/.exec(tool)).filter(tool => tool !== null)
+                                                      .map(tool => tool[1] + " " + tool[2]).join(" · ")
+                            AppButton {
+                                text: qsTr("Copy")
+                                iconName: "copy"
+                                secondary: true
+                                onClicked: App.copyToClipboard(App.diagnostics())
                             }
                         }
                     }

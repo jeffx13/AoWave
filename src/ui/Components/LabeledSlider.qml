@@ -6,6 +6,8 @@ GridLayout {
 
     property string label
     property string sublabel
+    // shown while the pointer rests on the words
+    property string more: ""
     property string highlight: ""
     property alias from:       slider.from
     property alias to:         slider.to
@@ -42,6 +44,8 @@ GridLayout {
         spacing: 4
         ColumnLayout {
             spacing: 0
+            HoverHandler { id: wordsHover; enabled: root.more !== ""; margin: Ui.sp(8) }
+            Tip { visible: wordsHover.hovered && root.more !== ""; text: root.more }
             Text {
                 text: root.highlight === "" ? root.label : Ui.marked(root.label, root.highlight)
                 textFormat: root.highlight === "" ? Text.PlainText : Text.StyledText

@@ -1099,7 +1099,7 @@ ApplicationWindow {
     function showWarning(message, header, action) {
         switch (action) {
         case "openAccounts":       toast.offerAction(message, header, qsTr("Sign in"), () => root.openSettings("providers", header)); break
-        case "openPlayerSettings": toast.offerAction(message, header, qsTr("Settings"), () => root.openSettings("providers", qsTr("Tools"))); break
+        case "openPlayerSettings": toast.offerAction(message, header, qsTr("Settings"), () => root.openSettings("network", qsTr("Tools"))); break
         case "openProviders":      toast.offerAction(message, header, qsTr("Settings"), () => root.openSettings("providers")); break
         case "gotoLogs":           toast.offerAction(message, header, qsTr("View logs"), () => root.showPage(MainWindow.Logs)); break
         default:                   toast.show(message, header, "warning")

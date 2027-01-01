@@ -8,6 +8,8 @@ RowLayout {
     property string iconName: ""
     property string label: ""
     property string sublabel: ""
+    // shown while the pointer rests on the words
+    property string more: ""
     property string reason: ""
     property string highlight: ""
     readonly property var flip: Ui.flipOf(children)
@@ -33,6 +35,8 @@ RowLayout {
         Layout.fillWidth: true
         Layout.minimumWidth: Math.min(name.implicitWidth, row.width * 0.45)
         spacing: 0
+        HoverHandler { id: wordsHover; enabled: row.more !== ""; margin: Ui.sp(8) }
+        Tip { visible: wordsHover.hovered && row.more !== ""; text: row.more }
 
         Text {
             id: name
@@ -41,7 +45,7 @@ RowLayout {
             color: Theme.textPrimary
             opacity: row.enabled ? 1 : 0.42
             font.pixelSize: Ui.tp(Theme.bodySize)
-            wrapMode: Text.WordWrap
+            wrapMode: Text.Wrap
             Layout.fillWidth: true
             Flip {}
         }
@@ -52,7 +56,7 @@ RowLayout {
             color: Theme.textMuted
             opacity: row.enabled ? 1 : 0.42
             font.pixelSize: Ui.tp(Theme.captionSize)
-            wrapMode: Text.WordWrap
+            wrapMode: Text.Wrap
             Layout.fillWidth: true
             Flip {}
         }
@@ -61,7 +65,7 @@ RowLayout {
             visible: !row.enabled && row.reason !== ""
             color: Theme.textMuted
             font.pixelSize: Ui.tp(Theme.captionSize)
-            wrapMode: Text.WordWrap
+            wrapMode: Text.Wrap
             Layout.fillWidth: true
         }
     }

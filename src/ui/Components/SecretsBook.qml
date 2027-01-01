@@ -46,16 +46,23 @@ GridLayout {
                         color: line.at ? Theme.textPrimary : Theme.textMuted
                         font.pixelSize: Ui.tp(Theme.bodySize)
                     }
-                    Loader {
-                        active: line.calls && chapter.modelData.name === Theme.look.name
-                        visible: active
+                    // no taller than a line, so rows with and without it stand alike
+                    Item {
+                        visible: play.active
                         Layout.alignment: Qt.AlignTop
-                        sourceComponent: AppButton {
-                            flat: true
-                            compact: true
-                            iconName: "play"
-                            text: qsTr("Play")
-                            onClicked: Secrets.call(line.modelData.id)
+                        implicitWidth: play.width
+                        implicitHeight: Ui.tp(Theme.bodySize)
+                        Loader {
+                            id: play
+                            anchors.verticalCenter: parent.verticalCenter
+                            active: line.calls && chapter.modelData.name === Theme.look.name
+                            sourceComponent: AppButton {
+                                flat: true
+                                compact: true
+                                iconName: "play"
+                                text: qsTr("Play")
+                                onClicked: Secrets.call(line.modelData.id)
+                            }
                         }
                     }
                     Text {

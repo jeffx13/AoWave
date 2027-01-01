@@ -15,15 +15,17 @@ Item {
     readonly property real share: Math.min(set.danmakuArea, spoken && set.danmakuAvoidSubs ? 85 : 100) / 100
     readonly property int lanes: Math.max(1, Math.floor((height * share - 4 * unit) / lane))
     readonly property int perLane: Math.max(1, Math.round(1 + width / (8 * letter)))
-    readonly property int room: lanes * perLane
+    readonly property int above: !set.danmakuBlockTop && lanes > 2 ? 1 : 0
+    readonly property int free: lanes - above - (!set.danmakuBlockBottom && lanes > 2 ? 1 : 0)
+    readonly property int room: free * perLane
     readonly property int most: set.danmakuAtOnce > 0 ? Math.min(set.danmakuAtOnce, room) : room
     readonly property var words: ["前方高能", "哈哈哈哈哈", "好美", "泪目", "这画质绝了", "名场面", "かわいい", "来了来了", "神回", "太帅了", "第一次看", "ㅋㅋㅋㅋ", "音乐响起", "so good", "2333333", "弹幕护体"]
     readonly property var inks: ["#ffe45c", "#7fd6ff", "#ff9ec4", "#9df29a"] // uilint: ok colours of a video, whatever the theme
     // a little way in, so one that stands still is full of them
     property real clock: 7
     // a prime the lanes do not divide by, so few comments spread over all of them
-    readonly property int stride: [7, 5, 3].find(step => lanes % step > 0) ?? 1
-    function spot(i) { return i * stride % lanes }
+    readonly property int stride: [7, 5, 3].find(step => free % step > 0) ?? 1
+    function spot(i) { return above + i * stride % free }
     function part(x) { return x - Math.floor(x) }
 
     implicitHeight: width * 9 / 16
@@ -71,7 +73,7 @@ Item {
             Comment {
                 required property int index
                 readonly property int row: sample.spot(index)
-                readonly property real gone: sample.clock / sample.crossing + Math.floor(index / sample.lanes) / sample.perLane + sample.part(row * 0.618)
+                readonly property real gone: sample.clock / sample.crossing + Math.floor(index / sample.free) / sample.perLane + sample.part(row * 0.618)
                 nth: index * 3 + Math.floor(gone)
                 text: sample.words[(index * 5 + Math.floor(gone) * 3) % sample.words.length]
                 x: sample.width - sample.part(gone) * (sample.width + width)

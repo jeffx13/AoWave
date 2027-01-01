@@ -12,13 +12,17 @@ Item {
     property real lead: 0
     readonly property int at: parts.findIndex(part => part.key === current)
     readonly property var cells: tabs
+    // itemAt gives null for a tab still being made in a page loaded in the background
+    property int made: 0
     function lengthAt(room) {
+        void made
         let long = 2 * row.x + row.spacing * (parts.length - 1)
         for (let i = 0; i < tabs.count; ++i) long += cells.itemAt(i)?.lengths[room] ?? 0
         return long
     }
     readonly property int room: stacked || lengthAt(2) <= width ? 2 : lengthAt(1) <= width ? 1 : 0
     readonly property real spare: {
+        void made
         let named = 0
         for (let i = 0; stacked && i < tabs.count; ++i) named += cells.itemAt(i)?.named ?? 0
         return Math.max(0, (width - 2 * row.x - row.spacing * (parts.length - 1) - named) / Math.max(1, parts.length))
@@ -49,6 +53,7 @@ Item {
             id: tabs
             // by number, so a count that changes leaves the rest as it is
             model: strip.parts.length
+            onItemAdded: ++strip.made
             delegate: Item {
                 id: tab
                 required property int index
