@@ -6,15 +6,16 @@ Item {
     id: mist
     property string scene: ""
     property bool low: false
-    // named is where the page's name ends, tooled whether a button stands across from it
+    // named is where the page's name ends, tooled how much of the right its button takes
     property real named: 0
-    property bool tooled: false
+    property real tooled: 0
+    readonly property real rise: tooled / k + 39
     clip: true
     readonly property real k: height / (low ? 150 : 200)
     readonly property real end: named / k + 28
     readonly property var bars: scene === "library" ? [[-60, 166, 1600, 96], [-50, 150, 200, 40], [1060, 134, 420, 46]]
         : low ? [[-60, 140, 1600, 40], [-50, 78, Math.max(330, end) + 50, 52], [-50, 112, Math.max(510, end + 90) + 50, 40],
-                                  [Math.max(470, end + 50), 130, 320, 24], [840, 118, 600, 40]].concat(tooled ? [[1160, 84, 300, 46], [1090, 102, 370, 40]] : [])
+                                  [Math.max(470, end + 50), 130, 320, 24], [840, 118, 600, 40]].concat(tooled > 0 ? [[1378 - rise, 84, rise + 82, 46], [1308 - rise, 102, rise + 152, 40]] : [])
         : [[-60, 190, 1600, 40], [-50, 120, Math.max(240, end) + 50, 46], [-50, 150, Math.max(380, end + 90) + 50, 44], [Math.max(330, end + 40), 172, 380, 26],
            [700, 180, 260, 22], [905, 160, 240, 26], [1060, 128, 420, 46], [960, 152, 520, 46]]
     function place(x) { return x > 600 ? width - (1378 - x) * k : x * k }

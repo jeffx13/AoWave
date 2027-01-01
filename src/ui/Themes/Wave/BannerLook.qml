@@ -176,7 +176,7 @@ Skin {
         scene: look.scene
         low: look.scene === "settings" || look.scene === "logs"
         named: name.advanceWidth + Ui.sp(low ? Theme.look.pageTop.lowLeft : Theme.look.pageTop.left)
-        tooled: look.scene === "settings" && look.control.sub === "data"
+        tooled: look.control.tool ? width - look.control.tool.x : 0
     }
     Rectangle {
         visible: !look.control.stuck && look.scene === "browse"

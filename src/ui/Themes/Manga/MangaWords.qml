@@ -81,8 +81,12 @@ Item {
             Text {
                 id: words
                 anchors { centerIn: parent; verticalCenterOffset: -paper.em * 0.02 }
-                width: Math.min(implicitWidth, line.most - em * 0.8)
+                width: Math.min(implicitWidth, fit)
                 readonly property real em: font.pixelSize
+                readonly property real room: line.most - em * 0.8
+                property real fit: room
+                readonly property var asked: [text, font, room, maximumLineCount]
+                onAskedChanged: fit = maximumLineCount > 1 ? Ui.balanced(words, room) : room
                 text: paper.modelData
                 color: paper.kind === 0 || paper.kind === 3 ? "#ffffff" : "#1b1718"
                 readonly property real share: line.whole ? 0.7 : paper.low ? 0.68 : 1

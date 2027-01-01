@@ -595,8 +595,17 @@ Item {
                             id: tracks
                             toggledByParent: true
                             // in the picture's coordinates, 0 while closed
-                            readonly property real top: visible ? tracksButton.mapToItem(controlBar.parent, 0, 0).y + y : 0
-                            readonly property real left: visible ? tracksButton.mapToItem(controlBar.parent, 0, 0).x + x : 0
+                            // added up item by item, as mapToItem is not asked again when the window is resized
+                            readonly property point spot: {
+                                let across = 0, down = 0
+                                for (let item = tracksButton; item && item !== controlBar.parent; item = item.parent) {
+                                    across += item.x
+                                    down += item.y
+                                }
+                                return Qt.point(across, down)
+                            }
+                            readonly property real top: visible ? spot.y + y : 0
+                            readonly property real left: visible ? spot.x + x : 0
                             property real closedAt: 0
                             property real pickedAt: 0
                             onAboutToHide: closedAt = Date.now()

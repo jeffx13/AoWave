@@ -259,7 +259,12 @@ Item {
                     readonly property string says: onSign ? Ui.libraryTypeNames[card.libraryType] ?? ""
                                                  : card.named && at.y > card.framed ? [label.cut ? card.showTitle : "", note.words?.whole ?? "", card.origin].filter(part => part).join(" · ") : ""
                     active: hover.hovered && says !== ""
-                    sourceComponent: AppToolTip { parent: card; text: hint.says; visible: true }
+                    sourceComponent: AppToolTip {
+                        parent: hint.onSign ? hint.sign : under
+                        y: -implicitHeight
+                        text: hint.says
+                        visible: true
+                    }
                 }
             }
         }

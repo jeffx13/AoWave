@@ -12,8 +12,12 @@ Item {
         id: choices
         property alias names: each.model
         property int current
+        // two to a line where one does not hold them, as lines filled in turn would leave three and one
+        property bool paired: false
+        readonly property bool halved: paired && Array.from(children).reduce((sum, chip) => sum + (chip.implicitWidth > 0 ? chip.implicitWidth + spacing : 0), -spacing) > width
         signal picked(int index)
         Layout.fillWidth: true
+        Layout.maximumWidth: paired ? parent.width : Ui.evenWidth(children, spacing, parent.width)
         Layout.bottomMargin: Ui.sp(6)
         spacing: Ui.sp(7)
         Repeater {
@@ -26,6 +30,7 @@ Item {
                 checkable: true
                 checked: index === choices.current
                 onClicked: choices.picked(index)
+                width: choices.halved ? Math.floor((choices.width - choices.spacing) / 2) : implicitWidth
             }
         }
     }
@@ -492,6 +497,7 @@ Item {
                                 }
                                 Part { text: qsTr("Order") }
                                 Choices {
+                                    paired: true
                                     names: [qsTr("My order"), qsTr("A-Z"), qsTr("Most unwatched"), qsTr("Recently watched")]
                                     current: App.libraryModel.sortMode
                                     onPicked: index => fade.turn(() => App.libraryModel.sortMode = index)

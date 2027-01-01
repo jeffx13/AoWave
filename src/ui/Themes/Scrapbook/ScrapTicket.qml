@@ -12,6 +12,8 @@ Item {
     // red, blue, gold or green
     property string pattern: "red"
     property bool punched: false
+    // a date is stamped below the number
+    property bool dated: false
     // the whole show is seen
     property bool whole: false
     property bool picked: false
@@ -49,7 +51,7 @@ Item {
         Row {
             visible: ticket.icon === ""
             opacity: 1 - ticket.torn
-            anchors { horizontalCenter: parent.left; horizontalCenterOffset: ticket.end / 2; verticalCenter: parent.verticalCenter }
+            anchors { horizontalCenter: parent.left; horizontalCenterOffset: ticket.end / 2; verticalCenter: parent.verticalCenter; verticalCenterOffset: ticket.dated ? Math.min(0, ticket.height / 2 - Ui.sp(54)) : 0 }
             spacing: Ui.sp(1)
             Text {
                 visible: ticket.numbered

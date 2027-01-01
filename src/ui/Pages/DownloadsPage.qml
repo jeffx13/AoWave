@@ -50,10 +50,10 @@ Item {
 
     FolderDialog {
         id: folderDialog
-        currentFolder: Ui.fileUrl(workDirField.text)
+        currentFolder: Ui.fileUrl(workDirField.whole)
         onAccepted: {
             App.settings.downloadDir = Ui.localPath(selectedFolder)
-            workDirField.text = Qt.binding(() => downloadPage.folder)
+            workDirField.draft = null
             workDirField.rejected = false
         }
     }
@@ -206,7 +206,7 @@ Item {
             return
         }
         if (urlField.text === submitted) return
-        if (workDirField.text.trim() !== folder) {
+        if (workDirField.draft !== null) {
             workDirField.editingFinished()
             if (workDirField.rejected) return
         }
@@ -280,7 +280,13 @@ Item {
                 AppTextField {
                     id: workDirField
                     iconName: "folder"
-                    text: downloadPage.folder
+                    // what was typed, kept apart since what shows without focus may be shortened
+                    property var draft: null
+                    readonly property string whole: draft ?? downloadPage.folder
+                    text: activeFocus ? whole : pathWords.elidedText(whole, Qt.ElideMiddle, width - leftPadding - rightPadding - Ui.sp(2))
+                    FontMetrics { id: pathWords; font: workDirField.font }
+                    // a path has no spaces to wrap at
+                    Tip { visible: workDirField.hovered && !workDirField.activeFocus && workDirField.text !== workDirField.whole; text: workDirField.whole.replace(/\\/g, "\\\u200b") }
                     placeholderText: qsTr("Download folder")
                     Layout.fillWidth: true
                     Layout.minimumWidth: Ui.sp(120)
@@ -289,10 +295,14 @@ Item {
                     property bool rejected: false
                     onActiveFocusChanged: if (!activeFocus) cursorPosition = 0
                     Component.onCompleted: cursorPosition = 0
-                    onTextEdited: rejected = false
+                    onTextEdited: {
+                        draft = text
+                        rejected = false
+                    }
                     onEditingFinished: {
-                        rejected = text.trim() !== "" && !App.settings.commitDownloadDir(text)
-                        if (!rejected) text = Qt.binding(() => downloadPage.folder)
+                        if (draft === null) return
+                        rejected = draft.trim() !== "" && !App.settings.commitDownloadDir(draft)
+                        if (!rejected) draft = null
                     }
                 }
                 AppButton {
@@ -756,11 +766,16 @@ Item {
                                               .filter(part => part !== "").join(" · ")
                                         readonly property string failedSaid: group.failed > 0 ? qsTr("%1 failed").arg(group.failed) : ""
                                         readonly property string plain: [said, failedSaid].filter(part => part !== "").join(" · ")
+                                        // a line breaks only between parts: no break at their spaces or between two characters of chinese
+                                        function whole(line) {
+                                            return line.split(" · ").map(part => part.replace(/ /g, "\u00a0").replace(/(?<=[\u2e80-\uffff])(?=.)|(?<=.)(?=[\u2e80-\uffff])/g, "\u2060")).join("\u00a0· ")
+                                        }
                                         Layout.fillWidth: true
                                         Layout.maximumWidth: headWords.factsWide
                                         Layout.preferredWidth: headWords.factsWide
                                         textFormat: Text.StyledText
-                                        text: failedSaid === "" ? said : said + " · <font color=\"" + group.pal.bad + "\">" + failedSaid + "</font>"
+                                        // styled text takes a plain no-break space for any other space
+                                        text: (failedSaid === "" ? whole(said) : whole(said) + "\u00a0· <font color=\"" + group.pal.bad + "\">" + whole(failedSaid) + "</font>").replace(/\u00a0/g, "&nbsp;")
                                         color: group.pal.sub
                                         font.pixelSize: Ui.tp(Theme.captionSize)
                                         wrapMode: Text.Wrap

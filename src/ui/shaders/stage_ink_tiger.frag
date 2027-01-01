@@ -32,6 +32,8 @@ void main() {
     vec4 g = texture(pic, u);
     float L = g.r, M = g.a, shut = texture(flow, u).r;
     if (outside(u)) { L = 1.0; M = 0.0; }
+    // the tail's arc grazes the picture's upper edge
+    M *= smoothstep(0.0, 9.0, b.y);
     if (air.z > 0.5 && (length((b - vec2(151.0, 429.0)) / vec2(30.0, 31.0)) < 1.0 || length((b - vec2(252.0, 419.0)) / vec2(34.0, 36.0)) < 1.0)) L = shut;
     o = plate(inked(q, pow(L, 1.15), M), v);
 }

@@ -51,14 +51,28 @@ Rectangle {
         visible: shelf.shown > 0
         clip: falling.running
         readonly property real sum: shelf.shown
+        // all panels alike: names as high as the highest, tags under the keys once one has no room
+        readonly property real nameHigh: all().reduce((high, panel) => Math.max(high, panel.nameHigh), 0)
+        readonly property bool stacked: all().some(panel => panel.cramped)
+        // itemAt gives null for a panel still being made, and nothing would ask again
+        property int made: 0
+        function all() {
+            void made
+            const found = []
+            for (let i = 0; i < panels.count; ++i) if (panels.itemAt(i)) found.push(panels.itemAt(i))
+            return found
+        }
         Repeater {
             id: panels
             model: shelf.shown
+            onItemAdded: ++row.made
             delegate: MangaPanel {
                 id: panel
                 required property int index
                 readonly property var show: shelf.rows[index] ?? ({ link: "", title: "", cover: "", left: 0, fresh: false })
                 Place.slip: true
+                readonly property real nameHigh: name.implicitHeight
+                readonly property bool cramped: key.width + Ui.sp(8) + tail.implicitWidth + 2 * Ui.sp(3) > wordsWide
                 height: row.height
                 before: panels.count > index && index > 0 ? panels.itemAt(index - 1) : null
                 unit: (row.width + (shelf.shown - 1) * lap) / row.sum
@@ -91,6 +105,7 @@ Rectangle {
                     Text {
                         id: name
                         width: parent.width
+                        height: row.nameHigh
                         text: panel.show.title
                         color: "#1b1718"
                         font.pixelSize: Ui.tp(17)
@@ -100,9 +115,10 @@ Rectangle {
                         HoverHandler { id: overName }
                         Loader { active: overName.hovered && name.truncated; sourceComponent: AppToolTip { parent: name; text: panel.show.title; visible: true } }
                     }
-                    Flow {
-                        width: parent.width
-                        spacing: Ui.sp(8)
+                    Grid {
+                        columns: row.stacked ? 1 : 2
+                        columnSpacing: Ui.sp(8)
+                        rowSpacing: Ui.sp(5)
                         AbstractButton {
                             id: key
                             width: Ui.sp(32)
@@ -122,9 +138,9 @@ Rectangle {
                             Tip { visible: key.hovered; text: qsTr("Play %1").arg(panel.show.title) }
                         }
                         Rectangle {
-                            readonly property real room: panel.wordsWide - key.width - Ui.sp(8)
-                            width: Math.min(tail.implicitWidth + 2 * Ui.sp(7), tail.implicitWidth + 2 * Ui.sp(3) <= room ? room : panel.wordsWide)
-                            height: key.height
+                            readonly property real room: row.stacked ? panel.wordsWide : panel.wordsWide - key.width - Ui.sp(8)
+                            width: Math.min(tail.implicitWidth + 2 * Ui.sp(7), room)
+                            height: row.stacked ? Ui.sp(24) : key.height
                             color: panel.show.fresh ? "#c0006a" : "#1b1718"
                             Text {
                                 id: tail

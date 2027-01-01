@@ -11,9 +11,10 @@ Skin {
     readonly property bool moves: control.visible && !Theme.reduceMotion
     readonly property real across: control.across
     readonly property real high: control.space - 42
-    readonly property real column: wide ? 680 : 620
+    // no wider than the buttons, or OK stands off by itself, lined up with nothing
+    readonly property real column: wide ? 680 : Math.max(300, control.tools)
     readonly property real above: Math.min(wide ? 71 : 151, high * (wide ? 0.09 : 0.18))
-    readonly property real size: Math.max(0.2, Math.min(wide ? 0.50 : 0.66, (across - 120) / 1378, (high - above - control.taken / k - 12) / 711))
+    readonly property real size: Math.max(0.2, Math.min(wide ? 0.50 : 0.66, (across - 120) / 1378, (high - above - control.taken / k - 36) / 711))
     onSizeChanged: ground.repaint()
     onPlaceChanged: ground.repaint()
     readonly property real splash: k * size / 0.66

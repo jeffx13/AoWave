@@ -20,9 +20,21 @@ Skin {
         anchors { left: parent.left; right: parent.right; top: head.bottom; bottom: parent.bottom; bottomMargin: 3 }
         readonly property real big: look.count > 2 ? 1.75 : 1.5
         readonly property real sum: big + look.count - 1
+        // the side panels as one: as high as the longest words, and bare together
+        readonly property real textsHigh: sides().reduce((high, panel) => Math.max(high, panel.textsHigh), 0)
+        readonly property bool bare: sides().some(panel => panel.cramped)
+        // itemAt gives null for a panel still being made, and nothing would ask again
+        property int made: 0
+        function sides() {
+            void made
+            const found = []
+            for (let i = 1; i < panels.count; ++i) if (panels.itemAt(i)) found.push(panels.itemAt(i))
+            return found
+        }
         Rectangle { anchors.fill: parent; color: "#1b1718" }
         Repeater {
             id: panels
+            onItemAdded: ++row.made
             model: look.count
             delegate: MangaPanel {
                 id: panel
@@ -33,6 +45,8 @@ Skin {
                 Place.slip: true
                 readonly property string said: Ui.stateLine(show)
                 readonly property bool loud: hero && wordsWide >= Ui.sp(300)
+                readonly property real textsHigh: texts.implicitHeight
+                readonly property bool cramped: go.wide > wordsWide
                 height: row.height
                 before: panels.count > index && index > 0 ? panels.itemAt(index - 1) : null
                 unit: (row.width + (look.count - 1) * lap) / row.sum
@@ -60,49 +74,55 @@ Skin {
                     anchors.verticalCenter: parent.verticalCenter
                     anchors.verticalCenterOffset: -panel.barHigh / 2
                     spacing: Ui.sp(6)
-                    MangaWords {
-                        visible: panel.loud
+                    Column {
+                        id: texts
                         width: parent.width
-                        text: panel.loud ? panel.show.title : ""
-                        size: text.length > 18 ? 26 : 34
-                        most: parent.width
-                        gapX: 4
-                        gapY: 2
-                        height: implicitHeight
-                    }
-                    Text {
-                        id: title
-                        visible: !panel.loud
-                        width: parent.width
-                        text: panel.show.title
-                        color: "#1b1718"
-                        font.pixelSize: Ui.tp(19)
-                        wrapMode: Text.Wrap
-                        maximumLineCount: 2
-                        elide: Text.ElideRight
-                        HoverHandler { id: overTitle }
-                        Loader { active: overTitle.hovered && title.truncated; sourceComponent: AppToolTip { parent: title; text: panel.show.title; visible: true } }
-                    }
-                    Text {
-                        visible: text !== ""
-                        width: parent.width
-                        text: {
-                            const name = panel.hero && panel.show.episodeTitle && panel.show.episodeTitle !== panel.show.title ? panel.show.episodeTitle.trim() : ""
-                            return [Ui.tagOf(panel.show), name].filter(part => part !== "").join(" · ")
+                        height: panel.hero ? implicitHeight : row.textsHigh
+                        spacing: Ui.sp(6)
+                        MangaWords {
+                            visible: panel.loud
+                            width: parent.width
+                            text: panel.loud ? panel.show.title : ""
+                            size: text.length > 18 ? 26 : 34
+                            most: parent.width
+                            gapX: 4
+                            gapY: 2
+                            height: implicitHeight
                         }
-                        color: "#1b1718"
-                        font.pixelSize: Ui.tp(Theme.bodySize)
-                        elide: Text.ElideRight
-                    }
-                    Text {
-                        visible: text !== ""
-                        width: parent.width
-                        text: panel.said
-                        color: "#463d3f"
-                        font.pixelSize: Ui.tp(15)
-                        wrapMode: Text.Wrap
-                        maximumLineCount: 2
-                        elide: Text.ElideRight
+                        Text {
+                            id: title
+                            visible: !panel.loud
+                            width: parent.width
+                            text: panel.show.title
+                            color: "#1b1718"
+                            font.pixelSize: Ui.tp(19)
+                            wrapMode: Text.Wrap
+                            maximumLineCount: 2
+                            elide: Text.ElideRight
+                            HoverHandler { id: overTitle }
+                            Loader { active: overTitle.hovered && title.truncated; sourceComponent: AppToolTip { parent: title; text: panel.show.title; visible: true } }
+                        }
+                        Text {
+                            visible: text !== ""
+                            width: parent.width
+                            text: {
+                                const name = panel.hero && panel.show.episodeTitle && panel.show.episodeTitle !== panel.show.title ? panel.show.episodeTitle.trim() : ""
+                                return [Ui.tagOf(panel.show), name].filter(part => part !== "").join(" · ")
+                            }
+                            color: "#1b1718"
+                            font.pixelSize: Ui.tp(Theme.bodySize)
+                            elide: Text.ElideRight
+                        }
+                        Text {
+                            visible: text !== ""
+                            width: parent.width
+                            text: panel.said
+                            color: "#463d3f"
+                            font.pixelSize: Ui.tp(15)
+                            wrapMode: Text.Wrap
+                            maximumLineCount: 2
+                            elide: Text.ElideRight
+                        }
                     }
                     Flow {
                         width: parent.width
@@ -111,7 +131,8 @@ Skin {
                             id: go
                             compact: !panel.loud
                             // measured apart, since the button's own width follows what it shows
-                            wordless: said_.advanceWidth + Ui.sp(compact ? 21 : 26) + 2 * leftPadding > panel.wordsWide
+                            readonly property real wide: said_.advanceWidth + Ui.sp(compact ? 21 : 26) + 2 * leftPadding
+                            wordless: panel.hero ? panel.cramped : row.bare
                             TextMetrics { id: said_; text: go.text; font { family: Ui.fontFamily; pixelSize: Ui.tp(go.fontSize) } }
                             iconName: panel.show.watchState === "next" ? "skip-forward" : "play"
                             text: panel.hero ? Ui.resumeLabel(panel.show) : Ui.playLabel(panel.show)

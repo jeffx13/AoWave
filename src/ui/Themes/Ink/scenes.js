@@ -29,8 +29,10 @@ const HOW = { still: ["ink", 0], breathes: ["ink", 1], rain: ["ink", 2], tail: [
               written: ["ink_wash", 3], brush: ["ink_wash", 4], rings: ["ink_wash", 5], falling: ["ink_wash", 6], carp: ["ink_wash", 7] }
 
 function paint(c, picture, how, o = {}) {
-    const k = c.k, w = o.w ?? c.w, h = o.h ?? c.h, view = o.v ?? WHOLE, [shader, turn] = HOW[how], all = inks(c), night = c.night ? o.night ?? 1 : 0
-    c.stage.plate({ pic: picture, shader: shader, x: (o.x ?? 0) * k, y: (o.y ?? 0) * k, w: w * k, h: h * k, view: view, t: c.t, run: o.run ?? 0, fade: o.fade,
+    const k = c.k, w = o.w ?? c.w, tall = o.h ?? c.h, [shader, turn] = HOW[how], all = inks(c), night = c.night ? o.night ?? 1 : 0
+    // the tiger's tail swings above its picture, so its plate begins that much higher
+    const room = how === "tiger" && !o.v ? 40 / 711 : 0, h = tall * (1 + room), view = o.v ?? (room ? [0, -room, 1, 1 + room] : WHOLE)
+    c.stage.plate({ pic: picture, shader: shader, x: (o.x ?? 0) * k, y: ((o.y ?? 0) - tall * room) * k, w: w * k, h: h * k, view: view, t: c.t, run: o.run ?? 0, fade: o.fade,
                     turn: turn, px: [w, h], box: view, spot: o.from ?? [0, 0.5], glow: o.g ?? 1, flash: o.reach ?? w / h + 0.6,
                     air: [o.k ?? 1, o.lit ?? 1, o.shut ?? 0], edge: o.edge, dark: o.mode ?? night, c1: o.c1 ?? all.ink,
                     c2: o.c2 ?? (night === 1 ? all.ink : all.moon), c3: o.c3 ?? all.deep, jig: o.jig, lw: o.lw, jam: o.jam })
@@ -130,14 +132,16 @@ function whirlpool(c) {
 const ZOO = { general: ["rat", 390, [0, 0.08, 1]], appearance: ["ox", 440, [0, 0, 1], 188], shortcuts: ["tiger", 430, [0, 0.01, 1]], player: ["hares", 380, [0, 0.10, 1]],
               audio: ["dragon-coiled", 450, [0, 0.06, 1]], downloads: ["horse", 300, [0, 0.02, 0.92]], providers: ["sheep", 210, [0, 0, 1]],
               trackers: ["monkeys", 400, [0, 0.02, 1]], network: ["rooster", 218, [0, 0, 1]], data: ["puppy", 218, [0, 0, 1]], about: ["boar", 230, [0, 0.12, 1]] }
+// tooled is how much of the right the page's button takes
+const puppyScale = (width, title, tooled) => clamp((width - title - tooled - 10) / ZOO.data[1], 0.45)
 // title is how far right the page's name reaches; perch keeps whether the sparrow was scared
-function settings(c, sub, title, perch) {
+function settings(c, sub, title, perch, tooled = 0) {
     const one = ZOO[sub]
     if (!one) return flock(c, title, perch)
     const [picture, most, [x, y, wide], off = 26] = one, tiger = picture === "tiger", puppy = picture === "puppy", cut = tiger || picture === "ox" || puppy && c.night
-    const z = puppy ? 1 : clamp((c.w - title - 36) / most, 0.3), w = most * z, left = puppy ? title : Math.max(title + 24, c.w - w - off), full = part(c, picture, x, y, wide, most, 206)
+    const z = puppy ? puppyScale(c.w, title, tooled) : clamp((c.w - title - tooled - 36) / most, 0.3), w = most * z, left = puppy ? title : Math.max(title + 24, c.w - w - Math.max(off, tooled + 14)), full = part(c, picture, x, y, wide, most, 206)
     paint(c, picture, tiger ? "tiger" : "breathes",
-          Object.assign({ x: left, y: puppy ? 2 : 0, w: w, h: puppy ? w * 875 / 809 : 206, v: puppy ? WHOLE : [x, y + full[3] * (1 - 1 / z), wide, full[3] / z],
+          Object.assign({ x: left, y: puppy ? 2 + (most - w) * 875 / 809 : 0, w: w, h: puppy ? w * 875 / 809 : 206, v: puppy ? WHOLE : [x, y + full[3] * (1 - 1 / z), wide, full[3] / z],
                           g: c.wet(0, 0.55), from: [0.5, 0.5], jam: tiger ? c.gaze(left + 66 * z, 206 - 76 * z) : undefined, edge: cut || puppy ? undefined : [0.05, 0.04, 0, 0.12],
                           shut: tiger ? blink(c.t) : 0 }, cut ? solid(c) : {}))
 }

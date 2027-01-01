@@ -19,6 +19,11 @@ Item {
                                        || tab === "download" && App.show.episodeCount === 0
                                        || tab === "episodes" && App.show.episodes.count === 0 && !waits ? "about" : tab
     property var tabScroll: ({})
+    // the board stands above its own tab's forms where there is no room beside the headline
+    function toForms() {
+        if (shownTab === "trackers") list.holdAt(Math.max(0, tabs.y - pane.starts))
+        else openTab("trackers")
+    }
     function openTab(key, then) {
         if (key === shownTab) {
             then?.()
@@ -699,7 +704,10 @@ Item {
                 id: titleText
                 readonly property bool long: fullTitle.advanceWidth > parent.width
                 readonly property real most: parent.width
-                width: plates.active ? plates.width : Math.min(implicitWidth, parent.width)
+                property real fit: most
+                readonly property var asked: [text, font, most]
+                onAskedChanged: fit = Ui.balanced(titleText, most)
+                width: plates.active ? plates.width : Math.min(implicitWidth, fit)
                 height: plates.active ? plates.height : undefined
                 topPadding: long ? Ui.sp(12) : 0
                 text: infoPage.currentShow.title
@@ -1029,7 +1037,8 @@ Item {
             readonly property var shown: infoPage.trackers.map((name, at) => ({ name, at, off: infoPage.trackerEntry(name).valid ? 0 : 1 }))
                                                           .sort((a, b) => a.off - b.off || a.at - b.at).slice(0, 3).map(one => one.name)
             readonly property real side: ground.skin?.inset ?? 0
-            readonly property bool there: infoPage.shownTab !== "trackers"
+            // only beside the headline does it make room for its own tab's forms, below it would leave a gap
+            readonly property bool there: !head.roomy || infoPage.shownTab !== "trackers"
             readonly property bool crowded: main.wide
             opacity: there ? 1 : 0
             enabled: there
@@ -1110,10 +1119,10 @@ Item {
                                     secondary: true
                                     iconName: "plus"
                                     text: qsTr("Add")
-                                    onClicked: infoPage.openTab("trackers")
+                                    onClicked: infoPage.toForms()
                                 }
                             }
-                            TapHandler { enabled: kept.entry.valid; onTapped: infoPage.openTab("trackers") }
+                            TapHandler { enabled: kept.entry.valid; onTapped: infoPage.toForms() }
                             HoverHandler { enabled: kept.entry.valid; cursorShape: Qt.PointingHandCursor }
                         }
                     }
@@ -1135,7 +1144,7 @@ Item {
                 { key: "episodes", label: qsTr("Episodes"), icon: "list-video", count: App.show.episodeCount, longest: "999", shown: App.show.episodes.count > 0 || infoPage.waits },
                 { key: "about", label: qsTr("About"), icon: "info", shown: true },
                 { key: "comments", label: showComments.reviews ? qsTr("Reviews") : qsTr("Comments"), icon: "message-circle",
-                  count: showComments.total > 0 ? App.results.viewsText(showComments.total, showComments.language) : "", longest: "99.9K", shown: infoPage.commentsThere },
+                  count: showComments.total > 0 ? App.results.viewsText(showComments.total, showComments.language) : "", longest: infoPage.shownTab === "comments" || showComments.total > 0 ? "99.9K" : "", shown: infoPage.commentsThere },
                 { key: "trackers", label: qsTr("Trackers"), icon: "synced",
                   count: infoPage.trackers.filter(name => infoPage.trackerEntry(name).valid).length, longest: "9", shown: true },
                 { key: "download", label: qsTr("Download"), icon: "download", shown: App.show.episodeCount > 0 }
@@ -1400,7 +1409,7 @@ Item {
             text: qsTr("%1 more").arg(lookUps.more)
             color: hovered ? Theme.textPrimary : Theme.textAccent
             font.pixelSize: Ui.tp(Theme.captionSize)
-            onClicked: infoPage.openTab("trackers")
+            onClicked: infoPage.toForms()
         }
         Row {
             id: signs
@@ -1800,7 +1809,7 @@ Item {
             }
         }
         LookUps {
-            visible: trackerPanel.visible
+            visible: trackerPanel.visible && head.roomy
             width: parent.width
             topPadding: Ui.sp(18)
             beside: true

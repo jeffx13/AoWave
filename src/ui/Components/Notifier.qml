@@ -258,7 +258,7 @@ AppPopup {
                 secondary: true
                 onClicked: notifier.close()
             }
-            Item { Layout.fillWidth: true }
+            Item { visible: !notifier.whole; Layout.fillWidth: true }
             RowLayout {
                 visible: notifier.errors.length > 1
                 spacing: 0
@@ -288,6 +288,7 @@ AppPopup {
                 onClicked: notifier.close()
             }
             Cross { visible: againButton.visible && !notifier.whole && !notifier.frame.cross }
+            Item { visible: notifier.whole; Layout.fillWidth: true }
         }
         Item { visible: notifier.whole; Layout.fillHeight: true }
     }

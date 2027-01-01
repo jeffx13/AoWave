@@ -305,12 +305,14 @@ Popup {
                     Skinned {
                         id: name
                         readonly property string text: panel.activeGroup.label
+                        readonly property string count: panel.count > 0 ? "%L1".arg(panel.count) : ""
                         part: "PanelTitle"
                         control: name
                     }
                     Text {
                         Layout.fillWidth: true
-                        text: panel.count > 0 ? "%L1".arg(panel.count) : ""
+                        // a look that carries the title elsewhere takes the count along
+                        text: name.item?.counts ? "" : name.count
                         color: Theme.onOverlayDim
                         font.pixelSize: Ui.tp(Theme.metadataSize)
                     }

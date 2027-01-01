@@ -87,6 +87,50 @@ QtObject {
         void nameMetrics.font
         return name.replace(/[\u0021-\u002c\u002e-\u2e7f]{5,}/g, word => nameMetrics.advanceWidth(word) > width ? nameMetrics.elidedText(word, Qt.ElideRight, width) : word)
     }
+    readonly property Text probe: Text { textFormat: Text.PlainText; wrapMode: Text.WordWrap }
+    // the narrowest width that takes no more lines, so that no word or character is left alone on the last
+    // called from a handler, as a binding would depend on what this writes
+    function balanced(label, room) {
+        probe.font = label.font
+        probe.text = label.text
+        probe.width = room
+        const lines = probe.lineCount
+        // a word wider than a line is split wherever the line ends
+        if (lines < 2 || lines > label.maximumLineCount || probe.contentWidth > room) return room
+        let short = 0, long = room
+        while (long - short > 1) {
+            const width = (short + long) / 2
+            probe.width = width
+            if (probe.lineCount > lines || probe.contentWidth > width) short = width
+            else long = width
+        }
+        // chinese breaks between any two characters, so a space or a pause close by is the better place
+        const least = Math.ceil(long), pauses = /[\s\uff1a\uff0c\u3002\uff01\uff1f\u3001]+/g
+        for (let pause = pauses.exec(label.text); pause; pause = pauses.exec(label.text)) {
+            probe.text = label.text.slice(0, pauses.lastIndex).trim()
+            const width = Math.ceil(probe.implicitWidth)
+            probe.text = label.text
+            probe.width = width
+            if (width >= least && width <= Math.min(room, least * 1.25) && probe.lineCount <= lines) return width
+        }
+        return least
+    }
+    // as narrow as keeps a Flow at the same number of lines, so that no item is left alone on the last
+    function evenWidth(items, spacing, room) {
+        const widths = Array.from(items).filter(item => item.visible && item.width > 0).map(item => Math.ceil(item.width))
+        const lines = width => widths.reduce((at, item) => at.used + spacing + item > width
+                                                 ? { count: at.count + 1, used: item }
+                                                 : { count: at.count, used: at.used + spacing + item }, { count: 1, used: -spacing }).count
+        const most = lines(room)
+        if (most < 2) return room
+        let short = Math.max(...widths), long = room
+        while (long - short > 1) {
+            const width = (short + long) / 2
+            if (lines(width) > most) short = width
+            else long = width
+        }
+        return Math.ceil(long)
+    }
     // poster plus gap at 100 % UI size
     readonly property real posterCell: 143
 

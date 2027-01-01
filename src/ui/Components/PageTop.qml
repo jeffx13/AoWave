@@ -20,6 +20,8 @@ Item {
     onShowChanged: { staged = false; Qt.callLater(stage) }
     property Flickable view: null
     property bool slim: false
+    // the button the drawing leaves room for
+    property Item tool: null
     readonly property real own: look.skin?.tall ?? 0
     property real tall: own || Ui.sp(Theme.look.pageTop.tall)
     default property alias content: words.data

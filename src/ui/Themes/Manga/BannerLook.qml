@@ -130,7 +130,7 @@ Skin {
 
     Component { id: historyTop; MangaFan { covers: look.covers } }
 
-    Component { id: settingsTop; MangaBand { sub: look.scene === "logs" ? "logs" : look.control.sub } }
+    Component { id: settingsTop; MangaBand { sub: look.scene === "logs" ? "logs" : look.control.sub; tool: look.control.tool } }
 
     MangaPeek { id: eyes; parent: look.control; z: 2; x: look.width - Ui.sp(150) - width }
     Connections {

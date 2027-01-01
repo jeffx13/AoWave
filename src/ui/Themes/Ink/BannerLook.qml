@@ -15,6 +15,8 @@ Skin {
     property bool hilly: false
     onOverChanged: if (over === 1) hilly = false
     readonly property string page: scene === "settings" ? control.sub : ""
+    readonly property real tooled: control.tool ? (width - control.tool.x) / unit : 0
+    onTooledChanged: painting.repaint()
     tall: page === "data" ? Ui.sp(236) : 0
     steady: true
     // seconds since the page opened
@@ -73,7 +75,7 @@ Skin {
             else if (look.scene === "details") { look.hilly = true; Scenes.hills(c) }
             else if (look.scene === "library") Scenes.library(c, App.library.displayedCount === 0, look.shake)
             else if (look.scene === "history") Scenes.whirlpool(c)
-            else Scenes.settings(c, look.control.sub, title.right, perch)
+            else Scenes.settings(c, look.control.sub, title.right, perch, look.tooled)
         }
         Connections {
             target: Theme
@@ -166,7 +168,7 @@ Skin {
         readonly property bool ox: look.page === "appearance"
         x: ox ? Math.max(look.width - Ui.sp(670), Ui.sp(title.right - 26)) : -look.lead + Ui.sp(title.right - 14)
         y: Ui.sp(ox ? 172 : 216)
-        width: Ui.sp(ox ? 520 : 250)
+        width: Ui.sp(ox ? 520 : 250 * Scenes.puppyScale(painting.width / look.unit, title.right, look.tooled))
         height: Ui.sp(ox ? 54 : 30)
         sourceComponent: InkStill { name: "ground"; ink: look.pal.text; opacity: Theme.night ? 0.34 : 1; Component.onCompleted: come() }
     }

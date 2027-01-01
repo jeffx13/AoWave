@@ -73,9 +73,11 @@ Item {
                 color: root.hintColor
             }
             Text {
+                id: headline
+                readonly property var asked: [text, font, Math.min(Ui.sp(560), words_.room)]
+                onAskedChanged: Layout.maximumWidth = Ui.balanced(headline, asked[2])
                 Layout.alignment: root.across
                 Layout.fillWidth: true
-                Layout.maximumWidth: Ui.sp(560)
                 text: root.title
                 color: root.painted ? root.pal.text : root.titleColor
                 font.pixelSize: Ui.tp(root.painted ? root.skin?.headline ?? 25 : Theme.bodySize)

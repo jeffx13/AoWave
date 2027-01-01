@@ -618,7 +618,7 @@ Item {
 
             Flow {
                 id: filterFlow
-                width: parent.width
+                width: Ui.evenWidth(children, spacing, parent.width)
                 spacing: Ui.sp(8)
                 enabled: !aside.covers
                 opacity: App.providers.filterGroupsReady && !aside.covers ? 1 : 0

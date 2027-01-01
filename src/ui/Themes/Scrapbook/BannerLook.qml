@@ -41,6 +41,7 @@ Skin {
     ScrapFeast {
         y: Ui.sp(look.control.height < Ui.sp(150) ? 14 : 44)
         seeks: true
+        heading: look.control.title
         wanted: look.scene !== "details" && !(look.scene === "browse" && !look.control.slim)
     }
 

@@ -5,6 +5,7 @@ import App
 Rectangle {
     id: band
     property string sub: "general"
+    property Item tool: null
     color: "#e60012"
     clip: true
     onSubChanged: arrive()
@@ -13,11 +14,11 @@ Rectangle {
     Picture { anchors.fill: parent; source: "qrc:/App/resources/themes/manga/speed.webp"; asynchronous: true; mipmap: true }
 
     MangaSky { anchors.fill: parent }
-    readonly property real wide: Math.min(Ui.sp(470), width - Ui.sp(520))
+    readonly property real wide: Math.min(Ui.sp(470), width - Ui.sp(150) - (tool ? tool.x + tool.width + Ui.sp(28) : Ui.sp(370)))
     readonly property string leaf: "qrc:/App/resources/themes/manga/head-" + sub + ".webp"
     Item {
         id: panels
-        visible: band.wide > Ui.sp(260)
+        visible: band.wide > Ui.sp(band.tool ? 200 : 260)
         x: parent.width - Ui.sp(150) - width
         y: Ui.sp(7)
         width: band.wide

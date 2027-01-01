@@ -28,7 +28,7 @@ float outside(vec2 p) {
     vec2 q = abs(p - size * 0.5) - size * 0.5;
     float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0);
     d = max(d, notch - min(length(p - vec2(stub, 0.0)), length(p - vec2(stub, size.y))));
-    if (punched > 0.5) d = max(d, notch * 1.06 - length(p - vec2(stub * 0.218, size.y - stub * 0.256)));
+    if (punched > 0.5) d = max(d, notch * 1.06 - length(p - vec2(stub * 0.218, min(stub * 0.256, size.y * 0.17))));
     return d;
 }
 

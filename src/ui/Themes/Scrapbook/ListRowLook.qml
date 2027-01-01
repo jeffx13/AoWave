@@ -43,6 +43,7 @@ Skin {
             stub: look.stub
             pattern: ["red", "blue", "gold", "green"][Scenes.placeOf("day", look.control.sheet) % 4]
             punched: look.control.seen
+            dated: look.control.sheet > 0
             whole: look.control.whole
             picked: look.control.selected
             y: look.control.hovered ? -2 : 0

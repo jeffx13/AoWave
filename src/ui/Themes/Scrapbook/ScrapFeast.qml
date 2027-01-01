@@ -7,6 +7,8 @@ Item {
     id: feast
     property bool wanted: true
     property bool seeks: false
+    // what the head says, since other words there bring other buttons
+    property string heading: ""
     readonly property string day: World.feast === "" ? "" : new Date().toDateString() + " " + World.feast
     readonly property var all: ({
         newyear: { file: "newyear", words: qsTr("Happy New Year") },
@@ -29,6 +31,9 @@ Item {
     function reread() { put = App.settings.value("ui/scrapFeast", "") }
     onVisibleChanged: Qt.callLater(reread)
     onUpChanged: if (up && seeks) later.restart()
+    onWidthChanged: if (up && seeks) later.restart()
+    // at once as well, or the card lies on a new button until the timer
+    onHeadingChanged: if (up && seeks) { Qt.callLater(seek); later.restart() }
     Component.onCompleted: if (up && seeks) later.restart()
     function seek() {
         const board = Scenes.kept.board

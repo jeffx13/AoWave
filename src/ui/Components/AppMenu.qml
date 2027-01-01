@@ -27,7 +27,11 @@ Menu {
         }
         toggledBy = button
         parent = button
-        popup(x, y > 0 ? y + Ui.hang : y)
+        const under = y > 0 ? y + Ui.hang : y
+        const over = button.height - under - implicitHeight
+        const place = button.mapToItem(null, 0, 0).y
+        // above the button where the window ends too soon below it
+        popup(x, y > 0 && place + under + implicitHeight + margins > button.Window.height && place + over >= margins ? over : under)
     }
     // the app may leave the page by itself, for a video opened from outside
     Connections {
