@@ -18,7 +18,8 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int) {
         if (dir == folder) {
             std::wstring path(32767, L'\0');
             path.resize(GetEnvironmentVariableW(L"PATH", path.data(), DWORD(path.size())));
-            SetEnvironmentVariableW(L"PATH", (std::wstring(QT_BIN_DIR) + L';' + path).c_str());
+            SetEnvironmentVariableW(L"PATH", (std::wstring(QT_BIN_DIR L";" SOURCE_DIR L"/third-parties/bin;") + path).c_str());
+            SetEnvironmentVariableW(L"AOWAVE_TOOLS_FROM", SOURCE_DIR);
         }
         SetDllDirectoryW(dir.c_str());
         using Main = int (*)(int, char **);

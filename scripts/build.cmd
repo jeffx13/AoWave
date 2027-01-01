@@ -27,6 +27,8 @@ goto args
 :build
 start "" /b /wait /belownormal cmake --build "%DIR%" %ARGS% -- --quiet > "%DIR%\build.log" 2>&1
 set "RESULT=%errorlevel%"
+rem objects of sources that are gone
+cmake --build "%DIR%" -- -t cleandead >nul 2>&1
 rem drops the compiler's own 8,000 character command line before each error
 findstr /v /c:" /nologo " "%DIR%\build.log" 2>nul
 exit /b %RESULT%

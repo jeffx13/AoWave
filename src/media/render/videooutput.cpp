@@ -527,7 +527,7 @@ QString ShaderCache::fingerprint(const QString &configDir) {
             }
     QFile config(configDir + QStringLiteral("/mpv.conf"));
     if (config.open(QIODevice::ReadOnly)) shaders.addData(config.readAll());
-    const QStringList parts{buildStamp(Platform::moduleDir() + QStringLiteral("/libmpv-2.dll")),
+    const QStringList parts{buildStamp(Settings::toolPath(QStringLiteral("libmpv-2.dll"))),
                             buildStamp(VideoOutput::shaderCompilerPath()), QString::fromLatin1(shaders.result().toHex()),
                             QString::fromUtf8(VideoOutput::highPerformanceAdapter()), QLatin1String(kRendererOptions),
                             kWarmClips.join(QLatin1Char(' ')), kWarmWindows.join(QLatin1Char(' '))};

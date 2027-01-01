@@ -76,14 +76,13 @@ if(GIT_FOUND AND EXISTS "${PROJECT_SOURCE_DIR}/.git")
 endif()
 
 file(GLOB LIBS CONFIGURE_DEPENDS ${PROJECT_SOURCE_DIR}/third-parties/lib/*)
-file(GLOB BINS CONFIGURE_DEPENDS ${PROJECT_SOURCE_DIR}/third-parties/bin/* ${PROJECT_SOURCE_DIR}/resources/*.ttc)
 if(NOT LIBS OR NOT EXISTS "${PROJECT_SOURCE_DIR}/third-parties/bin/libmpv-2.dll")
     message(FATAL_ERROR "libmpv and the tools are missing: run powershell -ExecutionPolicy Bypass -File scripts\\download-tools.ps1")
 endif()
 find_file(D3DCOMPILER_REDIST d3dcompiler_47.dll NO_DEFAULT_PATH
           PATHS "$ENV{WindowsSdkDir}Redist/D3D/x64" "C:/Program Files (x86)/Windows Kits/10/Redist/D3D/x64")
 if(D3DCOMPILER_REDIST)
-    list(APPEND BINS "${D3DCOMPILER_REDIST}")
+    file(COPY_FILE "${D3DCOMPILER_REDIST}" "${PROJECT_SOURCE_DIR}/third-parties/bin/d3dcompiler_47.dll" ONLY_IF_DIFFERENT)
 endif()
 
 configure_file(src/app/app.rc.in "${CMAKE_CURRENT_BINARY_DIR}/app.rc" @ONLY)
@@ -141,9 +140,11 @@ qt_add_qml_module(app_module
     RESOURCE_PREFIX "/"
     QML_FILES ${QML_FILES}
     SOURCES   ${SOURCES}
-    RESOURCES ${RESOURCES}
     DEPENDENCIES QtQuick
     ${qml_extra_args})
+
+# as C++ text they took five times their size and the compiler's time
+qt_add_resources(app_module "app_files" PREFIX "/${MAIN_MODULE_URI}" BIG_RESOURCES FILES ${RESOURCES})
 
 # a Stage draws by itself, outside the scene graph's batches
 set(STAGE_SHADERS ${SHADERS})
@@ -159,11 +160,15 @@ set_target_properties(app_core PROPERTIES OUTPUT_NAME "${APP_DISPLAY_NAME}Core")
 target_link_libraries(app_core PRIVATE app_module app_moduleplugin)
 # an incremental link is hardly faster and leaves 400 MB more
 target_link_options(app_core PRIVATE $<$<CONFIG:Debug>:/INCREMENTAL:NO>)
+if(BUILD_TYPE_UPPER STREQUAL "DEBUG")
+    # the linker only ever adds to the one it finds
+    add_custom_command(TARGET app_core PRE_LINK COMMAND ${CMAKE_COMMAND} -E rm -f "$<TARGET_PDB_FILE:app_core>")
+endif()
 
 add_executable(${PROJECT_NAME} WIN32 src/app/launcher.cpp "${CMAKE_CURRENT_BINARY_DIR}/app.rc" src/app/app.manifest)
 set_target_properties(${PROJECT_NAME} PROPERTIES OUTPUT_NAME "${APP_DISPLAY_NAME}")
 target_compile_definitions(${PROJECT_NAME} PRIVATE CORE_DLL=L"${APP_DISPLAY_NAME}Core.dll" APP_NAME=L"${APP_DISPLAY_NAME}"
-    QT_BIN_DIR=L"$<TARGET_FILE_DIR:Qt6::Core>")
+    QT_BIN_DIR=L"$<TARGET_FILE_DIR:Qt6::Core>" SOURCE_DIR=L"${PROJECT_SOURCE_DIR}")
 # static CRT, as app\bin is not on the path yet
 set_property(TARGET ${PROJECT_NAME} PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 add_dependencies(${PROJECT_NAME} app_core)
@@ -171,18 +176,6 @@ add_dependencies(${PROJECT_NAME} app_core)
 if(EXISTS "${PROJECT_SOURCE_DIR}/dev/tests/CMakeLists.txt" AND BUILD_TYPE_UPPER STREQUAL "DEBUG")
     add_subdirectory(dev/tests tests)
 endif()
-
-add_custom_target(copy_runtime_bins ALL
-    COMMAND ${CMAKE_COMMAND} -P "${PROJECT_SOURCE_DIR}/scripts/place.cmake" "$<TARGET_FILE_DIR:app_core>" ${BINS}
-    COMMENT "Placing runtime DLLs")
-add_dependencies(copy_runtime_bins app_core)
-
-add_custom_target(copy_mpv_config ALL
-    COMMAND ${CMAKE_COMMAND} -E rm -rf "$<TARGET_FILE_DIR:app_core>/mpv"
-    COMMAND ${CMAKE_COMMAND} -E copy_directory
-            "${PROJECT_SOURCE_DIR}/third-parties/mpv-config" "$<TARGET_FILE_DIR:app_core>/mpv"
-    COMMENT "Syncing mpv config")
-add_dependencies(copy_mpv_config app_core)
 
 set(shader_seed_default ON)
 if(DEFINED ENV{CI} OR BUILD_TYPE_UPPER STREQUAL "DEBUG")
@@ -192,10 +185,10 @@ option(AOWAVE_SHADER_SEED "Precompile the upscalers' shaders at build time" ${sh
 if(AOWAVE_SHADER_SEED)
     add_custom_target(shader_seed ALL
         COMMAND ${CMAKE_COMMAND} -DAPP=$<TARGET_FILE:${PROJECT_NAME}> -DOUT=${CMAKE_BINARY_DIR}/shader-cache
-                -DCONFIG=${CMAKE_BINARY_DIR}/mpv -P "${PROJECT_SOURCE_DIR}/scripts/seed-shaders.cmake"
+                -DCONFIG=${PROJECT_SOURCE_DIR}/third-parties/mpv -P "${PROJECT_SOURCE_DIR}/scripts/seed-shaders.cmake"
         COMMENT "Preparing the upscalers' shaders (a few minutes when libmpv or the shaders changed)"
         USES_TERMINAL)
-    add_dependencies(shader_seed ${PROJECT_NAME} app_core copy_runtime_bins copy_mpv_config)
+    add_dependencies(shader_seed ${PROJECT_NAME} app_core)
 endif()
 
 if(BUILD_TYPE_UPPER STREQUAL "RELEASE")
@@ -252,9 +245,21 @@ if(BUILD_TYPE_UPPER STREQUAL "RELEASE")
             file(REMOVE "${file}")
         endforeach()
     ]=])
-    install(FILES ${BINS} DESTINATION app/bin)
+    install(CODE "set(source \"${PROJECT_SOURCE_DIR}\")")
+    install(CODE [=[
+        # Update in the Settings of a build folder's app changes the source tree's own
+        file(STRINGS "${source}/scripts/download-tools.ps1" pinned REGEX "^ +\"[0-9A-F]+\".*yt-dlp[.]exe")
+        string(REGEX MATCH "[0-9A-F]+" pinned "${pinned}")
+        file(SHA256 "${source}/third-parties/bin/yt-dlp.exe" ours)
+        string(TOUPPER "${ours}" ours)
+        if(NOT ours STREQUAL pinned)
+            message(FATAL_ERROR "third-parties/bin/yt-dlp.exe is not the pinned one: run scripts/download-tools.ps1")
+        endif()
+    ]=])
+    file(GLOB runtime CONFIGURE_DEPENDS ${PROJECT_SOURCE_DIR}/third-parties/bin/* ${PROJECT_SOURCE_DIR}/resources/*.ttc)
+    install(FILES ${runtime} DESTINATION app/bin)
     install(CODE "file(REMOVE_RECURSE \"\${CMAKE_INSTALL_PREFIX}/app/bin/mpv/shaders\")")
-    install(DIRECTORY "${PROJECT_SOURCE_DIR}/third-parties/mpv-config/" DESTINATION app/bin/mpv)
+    install(DIRECTORY "${PROJECT_SOURCE_DIR}/third-parties/mpv/" DESTINATION app/bin/mpv)
     install(CODE "file(REMOVE_RECURSE \"\${CMAKE_INSTALL_PREFIX}/app/bin/shader-cache\")")
     install(DIRECTORY "${CMAKE_BINARY_DIR}/shader-cache/" DESTINATION app/bin/shader-cache OPTIONAL)
 

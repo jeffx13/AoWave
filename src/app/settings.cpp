@@ -215,7 +215,14 @@ void Settings::takeCopied(const QVariantMap &values) {
     emit storedChanged();
 }
 
-QString Settings::toolPath(const QString &name) { return Platform::moduleDir() + QLatin1Char('/') + name; }
+QString Settings::toolPath(const QString &name) {
+    const QString beside = Platform::moduleDir() + u'/' + name, source = qEnvironmentVariable("AOWAVE_TOOLS_FROM");
+    if (source.isEmpty() || QFileInfo::exists(beside)) return beside;
+    // a build folder holds none of them
+    for (const char *folder : {"/third-parties/bin/", "/third-parties/", "/resources/"})
+        if (const QString there = source + QLatin1String(folder) + name; QFileInfo::exists(there)) return there;
+    return beside;
+}
 
 QString Settings::blockPatternError(const QString &entry) const {
     if (entry.size() <= 2 || !entry.startsWith(u'/') || !entry.endsWith(u'/')) return {};

@@ -51,7 +51,7 @@ Extract $z "libmpv-2.dll" $bin
 Extract $z "libmpv.dll.a" $lib
 
 Write-Host "Shaders: Anime4K 4.0.1, ArtCNN 1.6.2 and chroma-from-luma prediction..."
-$shaders = Join-Path $root "mpv-config\shaders"
+$shaders = Join-Path $root "mpv\shaders"
 New-Item -ItemType Directory -Force -Path $shaders | Out-Null
 foreach ($shader in @(
     @("https://raw.githubusercontent.com/bloc97/Anime4K/v4.0.1/glsl/Restore/Anime4K_Clamp_Highlights.glsl", "A2A9BF7FBC1D75D09660CA2E701E4D7FB0CF5457B94DA47E1825032FA2B3671A"),
@@ -70,4 +70,4 @@ foreach ($shader in @(
 }
 
 Write-Host ""
-Write-Host "Done -> third-parties/bin/, lib/ and mpv-config/shaders/"
+Write-Host "Done -> third-parties/bin/, lib/ and mpv/shaders/"

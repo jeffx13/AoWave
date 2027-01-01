@@ -2,7 +2,7 @@ build/
 vcpkg_installed/
 third-parties/bin/
 third-parties/lib/
-third-parties/mpv-config/shaders/
+third-parties/mpv/shaders/
 /dist/
 data/
 *.dmp

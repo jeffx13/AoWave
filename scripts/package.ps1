@@ -8,7 +8,7 @@ if (-not $version -or -not $name) { throw "no version or name in CMakeLists.txt"
 foreach ($tool in "ffmpeg.exe", "N_m3u8DL-RE.exe", "yt-dlp.exe", "libmpv-2.dll") {
     if (-not (Test-Path "third-parties\bin\$tool")) { throw "third-parties\bin\$tool is missing: run scripts\download-tools.ps1" }
 }
-if (-not (Test-Path "third-parties\mpv-config\shaders\*.glsl")) { throw "third-parties\mpv-config\shaders is empty: run scripts\download-tools.ps1" }
+if (-not (Test-Path "third-parties\mpv\shaders\*.glsl")) { throw "third-parties\mpv\shaders is empty: run scripts\download-tools.ps1" }
 
 cmd /c "scripts\build.cmd release"
 if ($LASTEXITCODE -ne 0) { throw "the release build failed" }

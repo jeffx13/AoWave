@@ -150,7 +150,7 @@ MpvPlayer::MpvPlayer(QQuickItem *parent) : QQuickItem(parent) {
     connect(&m_composition, &VideoComposition::resized, this, [this] { letCatchUp(true); });
     connect(&m_upscaler, &Upscaler::upscalersChanged, this, &MpvPlayer::upscalersChanged);
     connect(&m_upscaler, &Upscaler::statusChanged, this, &MpvPlayer::upscalerStatusChanged);
-    VideoOutput::syncConfig(Platform::moduleDir() + QStringLiteral("/mpv"), Settings::dataDir() + QStringLiteral("/mpv"));
+    VideoOutput::syncConfig(Settings::toolPath(QStringLiteral("mpv")), Settings::dataDir() + QStringLiteral("/mpv"));
     const QDir mpvDir(Settings::dataDir() + QStringLiteral("/mpv"));
     m_mpv.set_option("script-opts",
                      ("ytdl_hook-ytdl_path=" + Settings::toolPath(QStringLiteral("yt-dlp.exe"))).toUtf8().constData());

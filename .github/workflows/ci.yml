@@ -31,7 +31,7 @@ jobs:
           path: |
             third-parties/bin
             third-parties/lib
-            third-parties/mpv-config/shaders
+            third-parties/mpv/shaders
           key: deps-${{ hashFiles('scripts/download-tools.ps1') }}
 
       - name: Fetch the pinned tools and libmpv
