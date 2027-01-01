@@ -26,6 +26,7 @@ class MangayomiSync : public QObject {
     Q_PROPERTY(QString hub READ hub NOTIFY changed)
     Q_PROPERTY(qint64 lastSync READ lastSync NOTIFY changed)
     Q_PROPERTY(QString lastError READ lastError NOTIFY changed)
+    Q_PROPERTY(bool mustPair READ mustPair NOTIFY changed)
     Q_PROPERTY(int shows READ shows NOTIFY changed)
 public:
     explicit MangayomiSync(Library &library, QObject *parent = nullptr);
@@ -35,15 +36,17 @@ public:
     QString hub() const { return m_hub; }
     qint64 lastSync() const { return m_lastSync; }
     QString lastError() const { return m_error; }
+    // no sync goes through until it is paired anew
+    bool mustPair() const { return m_mustPair; }
     int shows() const { return m_shows; }
 
     Q_INVOKABLE void pair(const QString &invite);
     // the hub may take minutes to answer; after a cancel pairFinished never comes
     Q_INVOKABLE void cancelPairing();
     Q_INVOKABLE void unpair();
-    // held while a copy's Undo waits, then merged, or its old marks would go out as new
-    void hold();
-    void release(bool merge);
+    // while an Undo waits; what replaced everything is then merged, or old marks would go out as new
+    void hold(bool replaces);
+    void release(bool replaced);
     Q_INVOKABLE void syncNow() { requestSync(0); }
     void requestSync(int delayMs = 5000);
     void syncIfStale();
@@ -87,7 +90,9 @@ private:
     void onAnswer(int status, const QByteArray &body);
     void startPush();
     void sendChunk();
-    void finish(const QString &error = {});
+    // the rows on their way, whose answer is not waited for
+    void setAside();
+    void finish(const QString &error = {}, bool mustPair = false);
 
     bool loadRows();
     bool persist();
@@ -117,6 +122,7 @@ private:
 
     Library &m_library;
     QNetworkAccessManager *m_nam = nullptr;
+    QNetworkAccessManager *m_pairNam = nullptr;
     Transport m_transport;
     QString m_hub;
     QByteArray m_pin;
@@ -137,6 +143,7 @@ private:
     quint64 m_generation = 0;
     qint64 m_lastSync = 0;
     QString m_error;
+    bool m_mustPair = false;
     int m_failures = 0;
     int m_shows = 0;
 

@@ -54,16 +54,17 @@ signals:
     void busyChanged();
     void countsChanged();
     void serversChanged();
-    void copying();
+    // replaces is false for a backup, which only adds
+    void copying(bool replaces);
     void taken();
-    void copied(bool stays);
+    void copied(bool replaced);
 
 private:
     void work(const QStringList &emptied, const QString &site);
     int keep(const QVariantMap &dropped);
     QString writeCopy(const QString &path) const;
     QString takeCopy(const QString &path);
-    int undoable(const QString &failed, const std::function<QString()> &change);
+    int undoable(bool replaces, const QString &failed, const std::function<QString()> &change);
 
     Library &m_library;
     QVariantMap m_bytes;

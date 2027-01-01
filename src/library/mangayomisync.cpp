@@ -136,19 +136,20 @@ MangayomiSync::MangayomiSync(Library &library, QObject *parent) : QObject(parent
     requestSync();
 }
 
-void MangayomiSync::hold() {
-    if (m_holds++ > 0) return;
-    if (paired()) {
+void MangayomiSync::hold(bool replaces) {
+    if (replaces && paired()) {
         Settings::instance().setValue(kMergeKey, true);
         Settings::instance().syncFile();
     }
+    if (m_holds++ > 0) return;
     m_timer.stop();
     ++m_generation;
+    setAside();
     if (std::exchange(m_running, false)) emit changed();
 }
 
-void MangayomiSync::release(bool merge) {
-    m_mergeLater = m_mergeLater || merge;
+void MangayomiSync::release(bool replaced) {
+    m_mergeLater = m_mergeLater || replaced;
     if (--m_holds > 0) return;
     Settings::instance().remove(kMergeKey);
     if (std::exchange(m_mergeLater, false) && paired()) {
@@ -183,8 +184,8 @@ void MangayomiSync::syncIfStale() {
 }
 
 void MangayomiSync::flush() {
-    if (m_holds > 0 && paired()) {
-        forget();
+    if (m_holds > 0) {
+        if (Settings::instance().value(kMergeKey).toBool()) forget();
         return;
     }
     if (!paired() || !(m_running || (m_timer.isActive() && m_soon))) return;
@@ -212,7 +213,8 @@ void MangayomiSync::post(const QString &base, const QByteArray &pin, const QStri
         m_transport(path, body, code, reply);
         return;
     }
-    if (!m_nam) m_nam = new QNetworkAccessManager(this);
+    QNetworkAccessManager *&nam = code.isEmpty() ? m_nam : m_pairNam;
+    if (!nam) nam = new QNetworkAccessManager(this);
     QNetworkRequest request(QUrl(base + path));
     QSslConfiguration tls = QSslConfiguration::defaultConfiguration();
     tls.setProtocol(QSsl::TlsV1_3);
@@ -227,7 +229,7 @@ void MangayomiSync::post(const QString &base, const QByteArray &pin, const QStri
     request.setHeader(QNetworkRequest::ContentTypeHeader,
                       code.isEmpty() ? QByteArray("application/json") : QByteArray("text/plain; charset=utf-8"));
     if (!code.isEmpty()) request.setRawHeader("x-pairing-code", code);
-    QNetworkReply *answer = m_nam->post(request, body);
+    QNetworkReply *answer = nam->post(request, body);
     // checked before anything is sent on the connection
     connect(answer, &QNetworkReply::encrypted, answer, [answer, pin] {
         const QByteArray seen = answer->sslConfiguration().peerCertificate().digest(QCryptographicHash::Sha256).toHex();
@@ -274,10 +276,8 @@ void MangayomiSync::pair(const QString &invite) {
 void MangayomiSync::cancelPairing() {
     ++m_pairing;
     // or the hub would still let in the pairing request waiting there
-    if (m_nam && !paired()) {
-        m_nam->deleteLater();
-        m_nam = nullptr;
-    }
+    if (m_pairNam) m_pairNam->deleteLater();
+    m_pairNam = nullptr;
 }
 
 void MangayomiSync::tryPair(const QStringList &hubs, int at, const QByteArray &pin, const QByteArray &code, quint64 pairing) {
@@ -339,6 +339,7 @@ void MangayomiSync::forget() {
     m_loaded = true;
     m_since = 0;
     m_error.clear();
+    m_mustPair = false;
     m_lastSync = 0;
     m_failures = 0;
     m_shows = 0;
@@ -347,7 +348,7 @@ void MangayomiSync::forget() {
 void MangayomiSync::run() {
     if (!paired() || m_running || m_holds > 0) return;
     if (!m_transport && m_certificate.isNull() && !loadIdentity()) {
-        finish(tr("AoWave's key is missing. Pair again in Settings > Accounts."));
+        finish(tr("AoWave's key is missing."), true);
         return;
     }
     if (!loadRows()) {
@@ -381,11 +382,12 @@ void MangayomiSync::send(const QJsonObject &rows) {
 void MangayomiSync::onAnswer(int status, const QByteArray &body) {
     if (status != 200) {
         const QString refused = QJsonDocument::fromJson(body).object().value(QLatin1String("error")).toString();
-        finish(status == -2 ? tr("The hub's certificate changed. Pair again in Settings > Accounts.")
-               : status == 401 || status == 403 ? tr("The hub no longer knows AoWave. Pair again in Settings > Accounts.")
+        const bool unknown = status == 401 || status == 403;
+        finish(status == -2 ? tr("The hub's certificate changed.")
+               : unknown ? tr("The hub no longer knows AoWave.")
                : status == 400 ? tr("The hub refused a change (%1).").arg(refused)
                : status < 0 ? tr("The hub did not respond.")
-                            : tr("The hub answered with error %1.").arg(status));
+                            : tr("The hub answered with error %1.").arg(status), status == -2 || unknown);
         return;
     }
     const QJsonObject answer = QJsonDocument::fromJson(body).object();
@@ -559,12 +561,16 @@ void MangayomiSync::sendChunk() {
     send(rows);
 }
 
-void MangayomiSync::finish(const QString &error) {
+void MangayomiSync::setAside() {
+    for (const auto &sent : std::as_const(m_inFlight)) m_unanswered.insert(mapKey(sent.first.entity, sent.first.key), sent);
+    m_inFlight.clear();
+}
+
+void MangayomiSync::finish(const QString &error, bool mustPair) {
     m_running = false;
     m_queue.clear();
     if (error.isEmpty()) m_unanswered.clear();
-    for (const auto &sent : std::as_const(m_inFlight)) m_unanswered.insert(mapKey(sent.first.entity, sent.first.key), sent);
-    m_inFlight.clear();
+    setAside();
     m_pulled.clear();
     m_tombstones.clear();
     m_cursors = {};
@@ -574,9 +580,11 @@ void MangayomiSync::finish(const QString &error) {
         m_failures = 0;
     } else {
         logWarn() << "Sync" << error;
-        if (m_failures++ == 0) m_library.addMessage(tr("Mangayomi sync"), error);
+        if (m_failures++ == 0)
+            m_library.addMessage(tr("Mangayomi sync"), mustPair ? error + QLatin1Char(' ') + tr("Pair again in Settings > Accounts.") : error);
         m_error = error;
     }
+    m_mustPair = mustPair || (m_mustPair && !error.isEmpty());
     emit changed();
     emit finished(error.isEmpty());
     requestSync(m_again || m_failures ? 5000 : kPeriodMs);

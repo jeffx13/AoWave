@@ -240,7 +240,7 @@ void StoredData::undo(int number) {
     if (dropped.isEmpty()) return;
     if (const QString copy = dropped.value(QStringLiteral("copy")).toString(); !copy.isEmpty()) {
         QString problem = takeCopy(copy);
-        emit copied(!problem.isEmpty());
+        emit copied(dropped.value(QStringLiteral("replaces")).toBool() && !problem.isEmpty());
         if (problem.isEmpty()) {
             QFile::remove(copy);
             return;
@@ -267,10 +267,11 @@ void StoredData::undo(int number) {
 }
 
 void StoredData::settle(int number) {
-    const QString copy = m_dropped.take(number).value(QStringLiteral("copy")).toString();
+    const QVariantMap dropped = m_dropped.take(number);
+    const QString copy = dropped.value(QStringLiteral("copy")).toString();
     if (copy.isEmpty()) return;
     QFile::remove(copy);
-    emit copied(true);
+    emit copied(dropped.value(QStringLiteral("replaces")).toBool());
 }
 
 QString StoredData::writeCopy(const QString &path) const {
@@ -346,12 +347,12 @@ void StoredData::saveCopy(const QUrl &file) {
     MainWindow::instance().reportDone(tr("Saved %1.").arg(QFileInfo(path).fileName()));
 }
 
-int StoredData::undoable(const QString &failed, const std::function<QString()> &change) {
+int StoredData::undoable(bool replaces, const QString &failed, const std::function<QString()> &change) {
     const QString before = Settings::tempDir() + QStringLiteral("/before-copy-%1.aowave").arg(m_last + 1);
-    emit copying();
+    emit copying(replaces);
     QString problem = writeCopy(before);
     if (problem.isEmpty()) problem = change();
-    if (problem.isEmpty()) return keep({{QStringLiteral("copy"), before}});
+    if (problem.isEmpty()) return keep({{QStringLiteral("copy"), before}, {QStringLiteral("replaces"), replaces}});
     emit copied(false);
     QFile::remove(before);
     MainWindow::instance().reportWarning(failed.arg(problem), tr("Your data"));
@@ -359,7 +360,7 @@ int StoredData::undoable(const QString &failed, const std::function<QString()> &
 }
 
 int StoredData::readCopy(const QUrl &file) {
-    return undoable(tr("Could not read the copy.\n%1"), [&] { return takeCopy(file.toLocalFile()); });
+    return undoable(true, tr("Could not read the copy.\n%1"), [&] { return takeCopy(file.toLocalFile()); });
 }
 
 void StoredData::saveBackup(const QUrl &file) {
@@ -373,13 +374,13 @@ void StoredData::saveBackup(const QUrl &file) {
 
 QVariantMap StoredData::readBackup(const QUrl &file) {
     Mangayomi::Backup read;
-    const int number = undoable(tr("Could not open the backup.\n%1"), [&] {
+    const int number = undoable(false, tr("Could not open the backup.\n%1"), [&] {
         read = Mangayomi::readBackup(m_library, file.toLocalFile());
         return read.problem;
     });
     if (number == 0) return {};
     m_library.rereadAll();
-    for (const auto &[link, provider, list] : std::as_const(read.added)) m_library.fetchEpisodeCount(link, provider, list);
+    for (const auto &[link, provider, list, known] : std::as_const(read.moved)) m_library.fetchEpisodeCount(link, provider, list, known);
     emit countsChanged();
     QString message = read.shows == 1 ? tr("Read 1 show from the backup.") : tr("Read %1 shows from the backup.").arg(read.shows);
     if (read.others > 0)

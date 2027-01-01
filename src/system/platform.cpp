@@ -545,6 +545,7 @@ QString openCommand() {
 }
 
 void Platform::setOpenWith(const QStringList &extensions, bool on) {
+    if (quiet()) return;
     QSettings classes(QStringLiteral("HKEY_CURRENT_USER\\Software\\Classes"), QSettings::NativeFormat);
     for (const QString &extension : extensions) {
         const QString value = QStringLiteral(".%1/OpenWithProgids/%2").arg(extension, kProgId);

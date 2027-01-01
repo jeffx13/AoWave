@@ -406,6 +406,12 @@ qint64 Library::addNotification(const QString &kind, const QString &title, const
     return id;
 }
 
+qint64 Library::addMessage(const QString &header, const QString &message) {
+    QSqlQuery same = prepared(m_db, "DELETE FROM notifications WHERE kind = 'message' AND seen = 0 AND title = ? AND message = ?", {header, message});
+    runQuery(same, "Failed to replace a message:");
+    return addNotification(QStringLiteral("message"), header, message, {});
+}
+
 void Library::notifyTrackerFailure(const QString &tracker, const QString &showLink, int episode,
                                    const QString &error) {
     const LibraryEntry entry = savedEntry(showLink);
@@ -1776,9 +1782,11 @@ static QThreadPool &countPool() {
 }
 
 // -1 when the site was not asked; 0 is an answer
-static int episodeCountOf(Client &client, Provider *provider, ShowData &show, bool scheduled) {
+static int episodeCountOf(Client &client, Provider *provider, ShowData &show, bool scheduled, bool listed) {
+    int total = -1;
     try {
-        return scheduled ? provider->fetchEpisodeCountAndAiring(&client, show) : provider->fetchEpisodeCount(&client, show);
+        total = scheduled ? provider->fetchEpisodeCountAndAiring(&client, show) : provider->fetchEpisodeCount(&client, show);
+        if (listed && total > 0 && !show.playlist()) provider->loadPlaylist(&client, show);
     } catch (AppException &e) {
         e.log("Library");
     } catch (const std::exception &e) {
@@ -1786,7 +1794,7 @@ static int episodeCountOf(Client &client, Provider *provider, ShowData &show, bo
     } catch (...) {
         logWarn() << "Library" << show.link << "unknown error";
     }
-    return -1;
+    return total;
 }
 
 // 0 for no next episode, below zero for a guessed day, nullopt where the page failed
@@ -1796,22 +1804,24 @@ static std::optional<qint64> nextAiring(const Client &client, const ShowData &sh
     return client.lastError().isEmpty() ? std::optional<qint64>(0) : std::nullopt;
 }
 
-void Library::fetchEpisodeCount(const QString &link, const QString &providerName, int libraryType) {
+void Library::fetchEpisodeCount(const QString &link, const QString &providerName, int libraryType, bool news) {
     Provider *provider = ProviderList::byName(providerName);
     if (!provider) return;
     const bool scheduled = libraryType == Watching;
-    countPool().start([this, link, provider, scheduled, cancel = m_shutdown]() {
+    const LibraryEntry known = knownEntry(link);
+    const bool uncounted = known.placeCount < 0 && !known.lastWatchedLink.isEmpty();
+    countPool().start([this, link, provider, scheduled, uncounted, news, cancel = m_shutdown]() {
         Client client(cancel, false);
         ShowData show("", link);
-        const int total = episodeCountOf(client, provider, show, scheduled);
+        const int total = episodeCountOf(client, provider, show, scheduled, uncounted);
         if (cancel.isCancelled() || total < 0) return;
         const std::optional<qint64> next = nextAiring(client, show);
         QMetaObject::invokeMethod(this, [this, asked = link, count = EpisodeCount(show.link, total, show.playlist().data()),
-                                         scheduled, next, type = show.type, list = show.playlist()]() {
+                                         scheduled, news, next, type = show.type, list = show.playlist()]() {
             relink(asked, count.link);
             updateShowType(count.link, type);
             if (scheduled && count.total > 0 && next) applyAiringTimes({{count.link, *next}});
-            applyEpisodeCounts({count}, false);
+            applyEpisodeCounts({count}, news);
             recountPlace(count.link, list);
             emit fetchedAllEpCounts();
         }, Qt::QueuedConnection);
@@ -1858,11 +1868,11 @@ void Library::fetchUnwatchedEpisodes(int libraryType, bool force) {
     m_cancel = CancelToken{};
     const QStringList only = std::exchange(m_refreshOnly, {});
 
-    QSqlQuery query = prepared(m_db, "SELECT link, provider, library_type FROM shows WHERE (? = -1 OR library_type = ?)",
+    QSqlQuery query = prepared(m_db, "SELECT link, provider, library_type, place_count < 0 AND place <> '' FROM shows WHERE (? = -1 OR library_type = ?)",
                                {libraryType, libraryType});
     if (!query.exec()) return;
     QList<QPair<QString, Provider*>> shows;
-    QSet<QString> withAiring;
+    QSet<QString> withAiring, uncounted;
     while (query.next()) {
         if (!only.isEmpty() && !only.contains(query.value(0).toString())) continue;
         QString providerName = query.value(1).toString();
@@ -1870,11 +1880,12 @@ void Library::fetchUnwatchedEpisodes(int libraryType, bool force) {
         if (!provider) continue;
         shows.emplaceBack(query.value(0).toString(), provider);
         if (query.value(2).toInt() == Watching) withAiring.insert(query.value(0).toString());
+        if (query.value(3).toBool()) uncounted.insert(query.value(0).toString());
     }
 
     setBusy(true);
     ++m_fetchesStarted;
-    m_fetchWatcher.setFuture(QtConcurrent::run([this, shows, withAiring, libraryType, whole = only.isEmpty(), cancel = m_cancel] {
+    m_fetchWatcher.setFuture(QtConcurrent::run([this, shows, withAiring, uncounted, libraryType, whole = only.isEmpty(), cancel = m_cancel] {
         constexpr int kLanesPerProvider = 2;
         QHash<Provider *, QStringList> byProvider;
         for (const auto &[link, provider] : shows) byProvider[provider].append(link);
@@ -1890,17 +1901,17 @@ void Library::fetchUnwatchedEpisodes(int libraryType, bool force) {
         for (auto it = byProvider.cbegin(); it != byProvider.cend(); ++it) {
             for (int lane = 0; lane < kLanesPerProvider; ++lane) {
                 lanes.push_back(QtConcurrent::run(&countPool(),
-                    [provider = it.key(), asked = it.value(), lane, cancel, &withAiring, &resultsMutex, &results,
+                    [provider = it.key(), asked = it.value(), lane, cancel, &withAiring, &uncounted, &resultsMutex, &results,
                      &lists, &types, &links, &airing]() {
                     Client client(cancel, false);
                     for (int i = lane; i < asked.size() && !cancel.isCancelled(); i += kLanesPerProvider) {
                         ShowData show("", asked[i]);
                         const bool scheduled = withAiring.contains(asked[i]);
-                        const int totalEpisodes = episodeCountOf(client, provider, show, scheduled);
+                        const int totalEpisodes = episodeCountOf(client, provider, show, scheduled, uncounted.contains(asked[i]));
                         const std::optional<qint64> next = nextAiring(client, show);
                         QMutexLocker lock(&resultsMutex);
                         results.append(EpisodeCount(show.link, totalEpisodes, show.playlist().data()));
-                        if (show.hasVarietyEpisodes()) lists.insert(show.link, show.playlist());
+                        if (show.hasVarietyEpisodes() || uncounted.contains(asked[i])) lists.insert(show.link, show.playlist());
                         types.insert(show.link, show.type);
                         links.insert(asked[i], show.link);
                         if (scheduled && totalEpisodes > 0 && next) airing.append({show.link, *next});
@@ -1959,9 +1970,18 @@ void Library::tellMissed(const QStringList &links, const QStringList &titles) {
 }
 
 // a variety site puts extras between issues, so the place is counted again as the list grows
+// one from a backup or the hub was never counted
 void Library::recountPlace(const QString &link, const QSharedPointer<PlaylistItem> &list) {
-    if (!list || !m_lists.value(link).toStrongRef().isNull()) return;
-    if (std::none_of(list->children().cbegin(), list->children().cend(), [](const auto &row) { return row->extra; })) return;
+    if (!list || list->count() == 0 || !m_lists.value(link).toStrongRef().isNull()) return;
+    const LibraryEntry known = knownEntry(link);
+    const auto any = [&list](const auto &fits) { return std::any_of(list->children().cbegin(), list->children().cend(), fits); };
+    if (known.placeCount < 0 && !known.lastWatchedLink.isEmpty()) {
+        // a site that leaves the episode out for a while must not move the place
+        const auto stands = [&known](const auto &row) { return row->link == known.lastWatchedLink || row->link.section(QLatin1Char('&'), 0, 1) == known.lastWatchedLink; };
+        if (!any(stands)) return;
+    } else if (!any([](const auto &row) { return row->extra; })) {
+        return;
+    }
     restoreEpisodeProgress(list);
 }
 

@@ -317,7 +317,8 @@ public:
     bool markOne(const QString &link, int row, bool extra, bool watched, bool onward);
     // only lists the show links to check; empty checks all
     Q_INVOKABLE void refreshAllUnwatched(const QStringList &only = {});
-    void fetchEpisodeCount(const QString &link, const QString &providerName, int libraryType);
+    // news tells the bell of episodes that came meanwhile
+    void fetchEpisodeCount(const QString &link, const QString &providerName, int libraryType, bool news = false);
     bool busy() const { return m_busy; }
     void updateLocalProgress(const QString &path, const QString &folder, double mark, double duration = 0);
     Q_INVOKABLE QVariantList watchedFilesUnder(const QString &folder, const QString &playing = {}) const;
@@ -370,10 +371,8 @@ public:
     Q_INVOKABLE QVariantList clearNotifications(qint64 upToId = -1);
     Q_INVOKABLE void restoreNotifications(const QVariantList &rows);
     Q_INVOKABLE void removeNotification(qint64 id);
-    // returns the new id, -1 when that failed
-    Q_INVOKABLE qint64 addMessage(const QString &header, const QString &message) {
-        return addNotification(QStringLiteral("message"), header, message, {});
-    }
+    // takes the place of the same one still unread; returns the new id, -1 when that failed
+    Q_INVOKABLE qint64 addMessage(const QString &header, const QString &message);
     qint64 addNotification(const QString &kind, const QString &title, const QString &message,
                            const QString &link, const QString &provider = {});
     void notifyTrackerFailure(const QString &tracker, const QString &showLink, int episode, const QString &error);

@@ -10,6 +10,7 @@
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QRegularExpression>
 #include <QSqlError>
 #include <algorithm>
 #include <private/qzipreader_p.h>
@@ -88,6 +89,12 @@ QString Mangayomi::episodeName(double number, const QString &title) {
     return title.isEmpty() ? QStringLiteral("Episode") : title.left(500);
 }
 
+double Mangayomi::episodeNumber(const QString &name) {
+    static const QRegularExpression numbered(QStringLiteral("^Episode (\\d+(?:\\.\\d+)?)$"));
+    const QRegularExpressionMatch match = numbered.match(name);
+    return match.hasMatch() ? match.captured(1).toDouble() : -1;
+}
+
 Mangayomi::EpisodeState Mangayomi::stateOf(const QJsonObject &chapter) {
     EpisodeState state;
     state.read = chapter.value(QLatin1String("isRead")).toBool();
@@ -123,8 +130,9 @@ Mangayomi::Backup Mangayomi::writeBackup(const Library &library, const QString &
         categories.append(QJsonObject{{QStringLiteral("id"), i + 1}, {QStringLiteral("name"), lists().at(i)},
                                       {QStringLiteral("forItemType"), kAnime}, {QStringLiteral("pos"), i},
                                       {QStringLiteral("hide"), false}, {QStringLiteral("shouldUpdate"), true}});
-    if (select(QStringLiteral("SELECT link, provider, title, cover, library_type, place, last_played_at, changed_at FROM shows "
-                              "WHERE library_type >= 0 OR last_played_at > 0 ORDER BY library_type, sort_order")))
+    // a play taken out of History stays out of it wherever the backup is opened
+    if (select(QStringLiteral("SELECT link, provider, title, cover, library_type, place, CASE hidden WHEN 0 THEN last_played_at ELSE 0 END, changed_at "
+                              "FROM shows WHERE library_type >= 0 OR (last_played_at > 0 AND hidden = 0) ORDER BY library_type, sort_order")))
         while (query.next()) {
             const QString link = query.value(0).toString(), cover = query.value(3).toString();
             const Extension *site = byProvider(query.value(1).toString());
@@ -261,7 +269,6 @@ Mangayomi::Backup Mangayomi::readBackup(Library &library, const QString &path) {
                                                         "(SELECT IFNULL(MAX(sort_order), -1) + 1 FROM shows WHERE library_type = ?) WHERE link = ?"),
                                      {list, QDateTime::currentMSecsSinceEpoch(), list, show});
             if (!run(add)) break;
-            done.added.append({show, site->provider, list});
         }
 
         struct Stored { QString link; double mark; qint64 duration; };
@@ -293,11 +300,13 @@ Mangayomi::Backup Mangayomi::readBackup(Library &library, const QString &path) {
             const QString link = it != stored.cend() ? it->link
                                  : site->provider == QLatin1String("AnimePahe") ? QLatin1Char('/') + url : url;
             if (it == stored.cend() ? mark > 0 || atPlay : mark != was) {
-                QSqlQuery save = prepared(db, QStringLiteral("INSERT INTO episodes (show_link, link, row, title, titled, watched, position, duration, uncounted) "
-                                                             "VALUES (?, ?, ?, ?, 1, ?, ?, ?, ?) ON CONFLICT(show_link, link) DO UPDATE SET "
+                const QString name = chapter.value(QLatin1String("name")).toString();
+                const double number = episodeNumber(name);
+                QSqlQuery save = prepared(db, QStringLiteral("INSERT INTO episodes (show_link, link, row, number, title, titled, watched, position, duration, uncounted) "
+                                                             "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(show_link, link) DO UPDATE SET "
                                                              "watched = excluded.watched, position = excluded.position, duration = excluded.duration, "
                                                              "uncounted = excluded.uncounted, changed_at = excluded.changed_at"),
-                                          QVariantList{show, link, taken.contains(row) ? -1 : row, chapter.value(QLatin1String("name")).toString()}
+                                          QVariantList{show, link, taken.contains(row) ? -1 : row, number, number < 0 ? name : QString(), number < 0}
                                               + Progress::of(mark, state.seconds, it != stored.cend() ? it->duration : 0).binds());
                 if (!run(save)) break;
             }
@@ -311,6 +320,7 @@ Mangayomi::Backup Mangayomi::readBackup(Library &library, const QString &path) {
             QSqlQuery move = prepared(db, QStringLiteral("UPDATE shows SET place = ?, place_count = -1 WHERE link = ?"), {place, show});
             if (!run(move)) break;
         }
+        if (const int now = listed ? known.value(1).toInt() : list; now >= 0 && (!listed || place != placeHere)) done.moved.append({show, site->provider, now, listed});
         if (later && keepsHistory) {
             QSqlQuery seen = prepared(db, QStringLiteral("UPDATE shows SET last_played_at = ?, hidden = 0 WHERE link = ?"), {play.at, show});
             if (!run(seen)) break;
@@ -319,6 +329,8 @@ Mangayomi::Backup Mangayomi::readBackup(Library &library, const QString &path) {
     }
     if (done.problem.isEmpty() && !db.commit()) done.problem = db.lastError().text();
     if (!done.problem.isEmpty()) db.rollback();
-    else if (done.shows == 0) done.problem = QCoreApplication::translate("Mangayomi", "No show in it is from a site AoWave has.");
+    else if (done.shows == 0)
+        done.problem = done.others > 0 ? QCoreApplication::translate("Mangayomi", "No show in it is from a site AoWave has.")
+                                       : QCoreApplication::translate("Mangayomi", "There is no show in it to add.");
     return done;
 }
