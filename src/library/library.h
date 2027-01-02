@@ -272,6 +272,7 @@ public:
     bool trackerUnlinked(const QString &showLink, const QString &service) const;
     void setTrackerRows(const QString &showLink, const QString &service, const QList<TrackerRow> &rows, bool unlinked = false);
     Q_INVOKABLE int linkedShows(const QString &service) const;
+    QStringList linkedTo(const QString &service, const QString &remoteId) const;
 
     SyncState syncState(const QString &episodeLink, const QString &service) const;
     void setSyncState(const QString &episodeLink, const QString &service, const SyncState &state);

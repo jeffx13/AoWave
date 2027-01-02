@@ -37,6 +37,8 @@ public:
         QString cover;
         int     episodes = 0;
         QString year;
+        // empty where the site lists both as one
+        std::optional<bool> film;
     };
 
     struct Entry {
@@ -44,6 +46,7 @@ public:
         QString listId;
         bool    valid = false;
         bool    onList = false;
+        bool    film = false;
         QString title;
         QString siteUrl;
         int     total = 0;
@@ -60,6 +63,8 @@ public:
         QString malId;
         QString original;
         QList<int> seasons;
+        // what the site calls each season's episodes, as some count on from the season before
+        QList<QList<int>> numbers;
         // the first episode an update may add, for a site that keeps each play; 0 for all up to progress
         int     from = 0;
         QString error;
@@ -97,7 +102,6 @@ public:
         bool    read = false;
     };
     virtual bool hasSeasons() const { return false; }
-    virtual bool listsFilms() const { return true; }
     // oldest first with itself included, empty when the site does not answer
     virtual QList<Season> seasonsWith(Client *client, const QString &remoteId) { Q_UNUSED(client) Q_UNUSED(remoteId) return {}; }
 
@@ -130,8 +134,14 @@ public:
     virtual QList<Result> search(Client *client, const QString &query) = 0;
     virtual Entry entryFor(Client *client, const QString &remoteId) = 0;
     virtual QString update(Client *client, const Entry &entry) = 0;
+    // takes all the account has of it off the site
+    virtual QString remove(Client *client, const Entry &entry) { Q_UNUSED(client) Q_UNUSED(entry) return {}; }
+    virtual bool canRemove() const { return true; }
+    // an entry's id by TMDB's, as movie/273481 or tv/1399; empty where it has none
+    virtual QString byTmdb(Client *client, const QString &tmdb) { Q_UNUSED(client) Q_UNUSED(tmdb) return {}; }
 
     virtual QStringList statusVocabulary() const = 0;
+    virtual QStringList filmStatuses() const { return statusVocabulary(); }
     virtual QStringList statusLabels() const;
     virtual QVariantMap features() const = 0;
     virtual ScoreFormat scoreFormat() const { return ScoreFormat::Point10; }
@@ -242,6 +252,7 @@ public:
     QList<Result> search(Client *client, const QString &query) override;
     Entry entryFor(Client *client, const QString &remoteId) override;
     QString update(Client *client, const Entry &entry) override;
+    QString remove(Client *client, const Entry &entry) override;
     bool hasSeasons() const override { return true; }
     QList<Season> seasonsWith(Client *client, const QString &remoteId) override { return seasonsWith(client, "id", remoteId); }
     // key is id or idMal; anyone may ask, signed in or not
@@ -290,6 +301,7 @@ public:
     QList<Result> search(Client *client, const QString &query) override;
     Entry entryFor(Client *client, const QString &remoteId) override;
     QString update(Client *client, const Entry &entry) override;
+    QString remove(Client *client, const Entry &entry) override;
     bool hasSeasons() const override { return true; }
     // AniList knows them by MyAnimeList's numbers too
     QList<Season> seasonsWith(Client *client, const QString &remoteId) override;
@@ -355,6 +367,8 @@ public:
     QList<Result> search(Client *client, const QString &query) override;
     Entry entryFor(Client *client, const QString &remoteId) override;
     QString update(Client *client, const Entry &entry) override;
+    QString remove(Client *client, const Entry &entry) override;
+    QString byTmdb(Client *client, const QString &tmdb) override;
 
     QString registrationUrl() const override {
         return QStringLiteral("https://developer.trakt.tv/apps/new");
@@ -365,13 +379,14 @@ public:
     }
     // no real address, since the code is typed, but a renewal must repeat it
     static constexpr char kRedirectUri[] = "urn:ietf:wg:oauth:2.0:oob";
-    bool listsFilms() const override { return false; }
     QStringList statusVocabulary() const override {
         return {"watching", "watchlist", "completed"};
     }
+    QStringList filmStatuses() const override { return {"watchlist", "completed"}; }
     QStringList statusLabels() const override { return {tr("Watching"), tr("Planned"), tr("Completed")}; }
     QVariantMap features() const override {
-        return {{"rewatches", false}, {"dates", false}, {"notes", false}, {"favourite", false}};
+        // plays says the status is worked out from the episodes watched
+        return {{"rewatches", false}, {"dates", false}, {"notes", false}, {"favourite", false}, {"plays", true}};
     }
 
 private:
@@ -392,6 +407,7 @@ public:
     QList<Result> search(Client *client, const QString &query) override;
     Entry entryFor(Client *client, const QString &remoteId) override;
     QString update(Client *client, const Entry &entry) override;
+    QString remove(Client *client, const Entry &entry) override;
 
     QString registrationUrl() const override { return {}; }
     QString registrationHint() const override {
@@ -426,6 +442,7 @@ public:
     QList<Result> search(Client *client, const QString &query) override;
     Entry entryFor(Client *client, const QString &remoteId) override;
     QString update(Client *client, const Entry &entry) override;
+    QString remove(Client *client, const Entry &entry) override;
 
     QString registrationUrl() const override {
         return QStringLiteral("https://simkl.com/settings/developer/");
@@ -437,6 +454,7 @@ public:
     QStringList statusVocabulary() const override {
         return {"watching", "plantowatch", "completed", "dropped", "hold"};
     }
+    QStringList filmStatuses() const override { return {"plantowatch", "completed", "dropped"}; }
     QStringList statusLabels() const override {
         return {tr("Watching"), tr("Planned"), tr("Completed"), tr("Dropped"), tr("Paused")};
     }
@@ -454,6 +472,7 @@ private:
     QString address(const QString &path, const QString &query = {}) const;
     Client::Response send(Client &client, const QString &path, const QJsonDocument &body, const QString &token,
                           const QString &query = {});
+    Client::Response say(Client &client, const QString &token, const QString &remoteId, const char *path, QJsonObject item);
     std::optional<double> scoreOf(Client &client, const QString &token, const QString &kind, int id);
 
     QMutex m_sending;
@@ -477,6 +496,8 @@ public:
     QList<Result> search(Client *client, const QString &query) override;
     Entry entryFor(Client *client, const QString &remoteId) override;
     QString update(Client *client, const Entry &entry) override;
+    // the site has no call for it
+    bool canRemove() const override { return false; }
     bool hasSeasons() const override { return true; }
     QList<Season> seasonsWith(Client *client, const QString &remoteId) override;
 
@@ -509,7 +530,7 @@ public:
         m_pushPool.setMaxThreadCount(1);
         m_pushPool.setExpiryTimeout(kIdleThreadMs);
         // the grace counts from the quit's start, so pushes run beside the quit's other work
-        connect(qApp, &QCoreApplication::aboutToQuit, this, [this] { m_quitGrace.setRemainingTime(kQuitGraceMs); });
+        connect(qApp, &QCoreApplication::aboutToQuit, this, [this] { m_quitGrace.setRemainingTime(quitGraceMs); });
     }
     ~TrackerList() override;
     void finish();
@@ -543,6 +564,7 @@ public:
     Q_INVOKABLE QVariantMap scoreScale(const QString &name) const;
 
     static inline int retryMinuteMs = 60'000;
+    static inline int quitGraceMs = 5000;
     struct Episode {
         QString tracker, showLink, remoteId;
         Tracker::Place place;
@@ -551,6 +573,7 @@ public:
     void sendEpisode(const Episode &episode, int attempt = 0);
     void replay(const Episode &episode);
 
+    static QVariantMap toMap(const Tracker::Result &result);
     static QVariantMap toMap(const Tracker::Entry &entry);
     static Tracker::Entry fromMap(const QVariantMap &map);
 
@@ -563,11 +586,13 @@ public:
     // 0 for none
     static int seasonIn(const QString &title);
     template <typename F> void run(bool pushes, F &&task) {
-        if (pushes && !m_quitGrace.isForever()) m_quitGrace.setRemainingTime(kQuitGraceMs);
+        if (pushes && !m_quitGrace.isForever()) m_quitGrace.setRemainingTime(quitGraceMs);
         if (pushes) m_pushes.add(QtConcurrent::run(&m_pushPool, std::forward<F>(task), m_pushCancel));
         else m_runs.add(QtConcurrent::run(std::forward<F>(task), m_cancel));
     }
+    // with atLeast the progress only grows; with seen nothing is sent once the site is past that episode
     Q_INVOKABLE void pushEntry(const QString &name, const QString &showLink, const QVariantMap &changes);
+    void remove(const QString &name, const QString &remoteId, std::function<void(const QString &error)> then);
 
     int rowCount(const QModelIndex &parent = {}) const override;
     QVariant data(const QModelIndex &index, int role) const override;
@@ -590,7 +615,6 @@ private:
     QThreadPool m_pushPool;
     CancelToken m_pushCancel;
     RunSet m_pushes;
-    static constexpr int kQuitGraceMs = 5000;
     void stop();
 
     QDeadlineTimer m_quitGrace{QDeadlineTimer::Forever};

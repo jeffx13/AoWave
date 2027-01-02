@@ -168,8 +168,13 @@ public:
         return request(HEAD, url, headers);
     }
 
+    Response erase(const QString &url,
+                   const QMap<QString, QString> &headers = {}) {
+        return request(ERASE, url, headers);
+    }
+
 private:
-    enum RequestType { GET, POST, HEAD, PUT, PATCH };
+    enum RequestType { GET, POST, HEAD, PUT, PATCH, ERASE };
     struct Raw;
     Response request(int type, const QString &url,
                      const QMap<QString, QString> &headers,

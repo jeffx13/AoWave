@@ -169,6 +169,17 @@ Tracker::Entry Mal::entryFor(Client *client, const QString &remoteId) {
     return entry;
 }
 
+QString Mal::remove(Client *client, const Entry &entry) {
+    bool unanswered = false;
+    const QString token = freshToken(client, &unanswered);
+    if (token.isEmpty()) return noToken({}, unanswered).error;
+    Client session = client->withSession(QStringLiteral("mal"));
+    const auto response = session.erase(Tracker::api(kApi) + QStringLiteral("/anime/") + entry.remoteId + QStringLiteral("/my_list_status"),
+                                        {{"Authorization", QStringLiteral("Bearer ") + token}});
+    // a 404 means it is on no list
+    return (response.code >= 200 && response.code < 300) || response.code == 404 ? QString() : session.lastError();
+}
+
 // read as num_episodes_watched, written as num_watched_episodes
 QString Mal::update(Client *client, const Entry &entry) {
     bool unanswered = false;

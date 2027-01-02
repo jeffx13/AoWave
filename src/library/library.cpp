@@ -640,6 +640,14 @@ int Library::linkedShows(const QString &service) const {
     return firstValue(m_db, "SELECT COUNT(DISTINCT show_link) FROM tracker_links WHERE service = ? AND remote_id <> ''", {service}).toInt();
 }
 
+QStringList Library::linkedTo(const QString &service, const QString &remoteId) const {
+    QSqlQuery query = prepared(m_db, "SELECT show_link FROM tracker_links WHERE service = ? AND remote_id = ?", {service, remoteId});
+    QStringList shows;
+    if (runQuery(query, "Failed to read the linked shows:"))
+        while (query.next()) shows << query.value(0).toString();
+    return shows;
+}
+
 bool Library::trackerUnlinked(const QString &showLink, const QString &service) const {
     return firstValue(m_db, "SELECT 1 FROM tracker_links WHERE show_link = ? AND service = ? AND remote_id = ''",
                       {showLink, service}).toBool();

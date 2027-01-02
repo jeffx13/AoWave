@@ -769,7 +769,6 @@
   "Could not check for updates. Try again later.": "无法检查更新。请稍后再试。",
   "You are up to date.": "已是最新版本。",
   "Needs a signed-in account": "需要已登录的账号",
-  "%1 · %2 ep": "%1 · %2 集",
   "%1 ep": "%1 集",
   "Freed %1.": "已释放 %1。",
   "Could not update %1 to episode %2: %3": "无法将 %1 同步到第 %2 集：%3",
@@ -1204,7 +1203,6 @@
   "Video %1": "视频 %1",
   "Audio %1": "音频 %1",
   "Subtitle %1": "字幕 %1",
-  "%1 cannot lower progress or clear a score.": "%1 无法降低进度或清除评分。",
   "No release yet.": "暂无发布版本。",
   "Get update": "获取更新",
   "Opens the release page": "打开发布页面",
@@ -2222,5 +2220,11 @@
   "When not maximised": "未最大化时",
   "Where a site has both": "网站两者都有时",
   "Your library, settings and choices in one file. Your sign-ins stay out of it.": "片库、设置和选择都在一个文件里，不含登录信息。",
-  "Your own server there": "你自己在那里的服务器"
+  "Your own server there": "你自己在那里的服务器",
+  "Series": "剧集",
+  "Remove from %1": "从 %1 移除",
+  "Removed “%1” from %2.": "已从 %2 移除“%1”。",
+  "Could not remove “%1” from %2": "无法从 %2 移除“%1”",
+  "Stays on your %1 list": "仍保留在你的 %1 列表中",
+  "%1 is at episode %2 now. Check the number and save again.": "%1 上现在已是第 %2 集。请核对集数后再保存。"
 }

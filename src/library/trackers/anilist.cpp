@@ -345,7 +345,7 @@ Tracker::Entry AniList::entryFor(Client *client, const QString &remoteId) {
     QString error;
     const QJsonObject data = graphql(client, QStringLiteral(
         "query($id:Int){Media(id:$id){idMal siteUrl episodes isFavourite title{romaji english native}"
-        "mediaListEntry{status score progress repeat notes "
+        "mediaListEntry{id status score progress repeat notes "
         "startedAt{year month day} completedAt{year month day}}}}"),
         {{"id", remoteId.toInt()}}, &error);
 
@@ -366,6 +366,7 @@ Tracker::Entry AniList::entryFor(Client *client, const QString &remoteId) {
     const QJsonObject list = media.value("mediaListEntry").toObject();
     if (list.isEmpty()) return entry;
     entry.onList = true;
+    entry.listId = QString::number(list.value("id").toInt());
     entry.status = list.value("status").toString();
     entry.score = list.value("score").toDouble();
     entry.progress = entry.remoteProgress = list.value("progress").toInt();
@@ -374,6 +375,17 @@ Tracker::Entry AniList::entryFor(Client *client, const QString &remoteId) {
     entry.started = dateOf(list.value("startedAt"));
     entry.finished = dateOf(list.value("completedAt"));
     return entry;
+}
+
+QString AniList::remove(Client *client, const Entry &entry) {
+    // the title itself is read without a sign-in, and then seems to be on no list
+    if (accessToken().isEmpty()) return signInAgain({}).error;
+    if (entry.listId.isEmpty()) return {};
+    QString error;
+    const QJsonObject gone = graphql(client, QStringLiteral("mutation($id:Int){DeleteMediaListEntry(id:$id){deleted}}"),
+                                     {{"id", entry.listId.toInt()}}, &error);
+    if (gone.value("DeleteMediaListEntry").toObject().value("deleted").toBool()) return {};
+    return error.isEmpty() ? tr("%1 did not respond.").arg(name()) : error;
 }
 
 QString AniList::update(Client *client, const Entry &entry) {

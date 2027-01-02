@@ -110,9 +110,10 @@ int CurrentShow::lastWatchedNumber() const {
     const auto list = playlist();
     const double watched = Settings::instance().watchedFraction();
     const int place = list ? list->placeIndex() : -1;
+    const bool film = show().type == ShowData::Movie;
     for (int i = place; i >= 0; --i)
-        if (const auto row = list->at(i); !row->preview && !row->extra && row->number > 0 && list->isWatched(i, place, watched))
-            return int(row->lastNumber());
+        if (const auto row = list->at(i); !row->preview && !row->extra && (film || row->number > 0) && list->isWatched(i, place, watched))
+            return film ? 1 : int(row->lastNumber());
     return 0;
 }
 

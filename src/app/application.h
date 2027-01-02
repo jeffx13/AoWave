@@ -229,6 +229,8 @@ private:
     TrackerLinks::Show trackedShow(const QString &link) const;
     bool isUnmarked(const QString &link, int through) const;
     QString titleOf(const QString &link) const;
+    int typeOf(const QString &link) const;
+    Tracker::Place placeIn(const PlaylistItem &list, const PlaylistItem::Count &count, const PlaylistItem &item) const;
     QVariantMap told(const PlaylistItem &list, int row) const;
     QVariantMap placeEpisode(const PlaylistItem &list) const;
     QVariantMap markRows(const QSharedPointer<PlaylistItem> &list, int first, int last, bool watched);

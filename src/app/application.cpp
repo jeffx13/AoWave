@@ -1403,8 +1403,10 @@ QString Application::episodeUrl(int index) const {
     return episode && m_show.provider() ? m_show.provider()->episodeUrl(*episode) : QString();
 }
 
-static Tracker::Place placeIn(const QString &title, const PlaylistItem::Count &count, const PlaylistItem &item) {
-    const int named = count.starts.isEmpty() ? TrackerList::seasonIn(title) : 0;
+Tracker::Place Application::placeIn(const PlaylistItem &list, const PlaylistItem::Count &count, const PlaylistItem &item) const {
+    // a film is one entry, whether its site lists it once, in parts or in several languages
+    if (typeOf(list.link) == ShowData::Movie) return {item.preview || item.extra ? 0 : 1, 0, 1};
+    const int named = count.starts.isEmpty() ? TrackerList::seasonIn(titleOf(list.link)) : 0;
     return {count.of(item), named > 0 ? named : item.season, int(item.lastNumber())};
 }
 
@@ -1416,7 +1418,7 @@ static QVariantMap toldAs(double number, const QString &link, int row) {
 QVariantMap Application::told(const PlaylistItem &list, int row) const {
     const auto item = list.at(row);
     if (!item) return {};
-    const Tracker::Place place = placeIn(titleOf(list.link), list.counted(), *item);
+    const Tracker::Place place = placeIn(list, list.counted(), *item);
     QVariantMap told = toldAs(item->lastNumber(), item->link, row);
     told.insert({{"through", place.through}, {"season", place.season}});
     return told;
@@ -1429,6 +1431,11 @@ QVariantMap Application::placeEpisode(const PlaylistItem &list) const {
 
 QString Application::titleOf(const QString &link) const {
     return m_show.link() == link ? m_show.title() : m_library.savedEntry(link).title;
+}
+
+int Application::typeOf(const QString &link) const {
+    const int type = m_show.link() == link ? m_show.show().type : 0;
+    return type ? type : m_library.showType(link);
 }
 
 QVariantMap Application::markRows(const QSharedPointer<PlaylistItem> &list, int first, int last, bool watched) {
@@ -1457,7 +1464,7 @@ QVariantMap Application::markCounted(const Playlist::Counted &counted, const QSh
             was.insert(QStringLiteral("marks"), QVariantList{before});
     }
     if (watched && ofShow && !counted.extra) {
-        const QVariantMap mine = list ? told(*list, counted.row) : toldAs(counted.number, counted.episodeLink, counted.row);
+        const QVariantMap mine = list ? told(*list, counted.row) : toldAs(typeOf(counted.link) == ShowData::Movie ? 1 : counted.number, counted.episodeLink, counted.row);
         const auto at = [](const QVariantMap &one) { return one.value(QStringLiteral("through"), one.value(QStringLiteral("episode"), -1)).toInt(); };
         if (at(mine) > at(was)) was.insert(mine);
     }
@@ -1518,25 +1525,30 @@ TrackerLinks::Show Application::trackedShow(const QString &link) const {
     TrackerLinks::Show show{link};
     const LibraryEntry entry = m_library.savedEntry(link);
     show.title = titleOf(link);
-    const int type = m_show.link() == link ? m_show.show().type : 0;
-    show.film = (type ? type : m_library.showType(link)) == ShowData::Movie;
+    const int type = typeOf(link);
+    show.film = type == ShowData::Movie;
+    show.series = type == ShowData::TvSeries || type == ShowData::Variety;
+    if (m_show.link() == link) show.year = m_show.show().year();
+    if (const Provider *provider = m_show.link() == link ? m_show.provider() : m_providers.byName(entry.provider)) show.tmdb = provider->tmdbRef(link);
     auto list = m_library.openList(link);
     if (!list && m_show.link() == link) list = m_show.playlist();
     if (list && !list->provider()) return {link};
     if (!list) {
-        if (entry.placeNumber > 0) show.watched = {int(entry.placeNumber), 0, int(entry.placeNumber)};
+        const bool done = entry.progress >= Settings::instance().watchedFraction();
+        if (const int at = show.film ? int(done) : int(entry.placeNumber) - int(!done); at > 0) show.watched = {at, 0, at};
         return show;
     }
     const PlaylistItem::Count count = list->counted();
-    show.first = count.first;
-    show.last = count.last;
-    show.starts = count.starts;
+    show.first = show.film ? 1 : count.first;
+    show.last = show.film ? 1 : count.last;
+    if (!show.film) show.starts = count.starts;
     const double watched = Settings::instance().watchedFraction();
     for (int row = list->placeIndex(), place = row; row >= 0; --row)
-        if (const auto item = list->at(row); count.of(*item) > 0 && list->isWatched(row, place, watched)) {
-            show.watched = placeIn(show.title, count, *item);
-            break;
-        }
+        if (list->isWatched(row, place, watched))
+            if (const Tracker::Place at = placeIn(*list, count, *list->at(row)); at.through > 0) {
+                show.watched = at;
+                break;
+            }
     return show;
 }
 
@@ -1545,20 +1557,28 @@ bool Application::isUnmarked(const QString &link, int through) const {
     if (!list) return false;
     const PlaylistItem::Count count = list->counted();
     const double watched = Settings::instance().watchedFraction();
-    for (int row = 0; row < list->count(); ++row)
-        if (count.of(*list->at(row)) == through) return !list->isWatched(row, list->placeIndex(), watched);
-    return false;
+    const bool film = typeOf(link) == ShowData::Movie;
+    bool listed = false;
+    for (int row = 0; row < list->count(); ++row) {
+        const auto item = list->at(row);
+        if ((film ? placeIn(*list, count, *item).through : count.of(*item)) != through) continue;
+        if (list->isWatched(row, list->placeIndex(), watched)) return false;
+        listed = true;
+    }
+    return listed;
 }
 
 void Application::pushWatched(const QString &showLink, int number, const QString &episodeLink) {
     const auto push = [=, this](const QSharedPointer<PlaylistItem> &list) {
         const auto item = list ? list->at(list->indexOf(episodeLink)) : nullptr;
         if (!item) return false;
-        m_links.push(showLink, placeIn(titleOf(showLink), list->counted(), *item));
+        m_links.push(showLink, placeIn(*list, list->counted(), *item));
         return true;
     };
     if (push(m_library.openList(showLink))) return;
-    if (m_library.downloadedSeason(showLink, episodeLink) < 2) m_links.push(showLink, {number, 0, number});
+    if (typeOf(showLink) == ShowData::Movie) m_links.push(showLink, {1, 0, 1});
+    else if (number <= 0) return;
+    else if (m_library.downloadedSeason(showLink, episodeLink) < 2) m_links.push(showLink, {number, 0, number});
     else withLists({showLink}, [=, this](const QList<ShowData> &shows) {
         if (!shows.isEmpty() && push(shows.first().playlist())) return;
         for (const QString &service : m_trackers.authenticatedNames())
@@ -1575,8 +1595,8 @@ QVariantMap Application::markedEpisode(const QString &showLink) {
 
 // apart from episodeMarked, so a mark with Undo pushes only once Undo has passed unused
 void Application::pushMarked(const QString &showLink, const QVariantMap &marked) {
-    const int episode = marked.value(QStringLiteral("episode"), -1).toInt();
-    if (episode < 0) return;
+    const int episode = marked.value(QStringLiteral("episode"), -1).toInt(), through = marked.value(QStringLiteral("through")).toInt();
+    if (episode < 0 && through <= 0) return;
     const double watched = Settings::instance().watchedFraction();
     const QString link = marked.value(QStringLiteral("episodeLink")).toString();
     const auto list = m_library.openList(showLink);
@@ -1585,7 +1605,7 @@ void Application::pushMarked(const QString &showLink, const QVariantMap &marked)
                                    || m_playlist.fileMark(marked.value(QStringLiteral("folder")).toString(),
                                                           marked.value(QStringLiteral("file")).toString()) >= watched;
     if (!stands) return;
-    if (const int through = marked.value(QStringLiteral("through")).toInt(); through > 0)
+    if (through > 0)
         m_links.push(showLink, {through, marked.value(QStringLiteral("season")).toInt(), episode});
     else
         pushWatched(showLink, episode, link);

@@ -22,6 +22,8 @@ QtObject {
     onKeyedChanged: {
         // a click must not move the page away under the pointer
         if (!keyed || (keyed as Control)?.focusReason === Qt.MouseFocusReason) return
+        // nor when a field lets go, which leaves the focus to the whole tab or card around it
+        if (keyed instanceof Loader) return
         for (let item = keyed; item; item = item.parent)
             if (item === flick.contentItem) return keepInView(keyed)
     }

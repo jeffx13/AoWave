@@ -1,6 +1,7 @@
 #include "library/trackers/trackerlinks.h"
 #include "app/logger.h"
 #include "library/choices.h"
+#include "app/mainwindow.h"
 #include "app/settings.h"
 #include <QCoreApplication>
 #include <QPointer>
@@ -192,22 +193,30 @@ QList<TrackerLinks::Placed> TrackerLinks::lineUp(const QList<Tracker::Season> &s
     return show.first > 1 ? (whole.isEmpty() ? own : whole) : own.isEmpty() ? whole : own;
 }
 
+TrackerLinks::Before TrackerLinks::stateOf(const QString &show, const QString &service) const {
+    Before before{show, service, m_library.trackerRows(show, service), m_library.trackerUnlinked(show, service), {}, {}};
+    if (service == kAniList && follows(show, kMal)) before.along = m_library.trackerRows(show, kMal);
+    return before;
+}
+
 int TrackerLinks::remember(const QString &show, const QString &service, bool alone) {
-    Before before{show, service, m_library.trackerRows(show, service), m_library.trackerUnlinked(show, service), {}};
+    Before before = stateOf(show, service);
     if (alone)
         for (Row &row : before.rows) row.alone = true;
-    if (service == kAniList && follows(show, kMal)) before.along = m_library.trackerRows(show, kMal);
-    m_before.insert(++m_changes, before);
+    m_before.insert(++m_changes, {before});
     return m_changes;
 }
 
-void TrackerLinks::undo(int change) {
-    if (!m_before.contains(change)) return;
-    const Before before = m_before.take(change);
+void TrackerLinks::restore(const Before &before) {
     letGo(before.show, before.service);
-    if (before.along && follows(before.show, kMal)) m_library.setTrackerRows(before.show, kMal, *before.along);
+    if (before.along && (follows(before.show, kMal) || sameLinks(m_library.trackerRows(before.show, kMal), *before.along)))
+        m_library.setTrackerRows(before.show, kMal, *before.along);
     m_library.setTrackerRows(before.show, before.service, before.rows, before.unlinked);
     emit changed(before.show);
+}
+
+void TrackerLinks::undo(int change) {
+    for (const Before &before : m_before.take(change)) restore(before);
 }
 
 void TrackerLinks::letGo(const QString &show, const QString &service) {
@@ -340,6 +349,51 @@ void TrackerLinks::unlink(const QString &service, const QString &show) {
     emit told(both ? tr("Unlinked %1 and %2.").arg(service, kMal) : tr("Unlinked %1.").arg(service), change);
 }
 
+int TrackerLinks::takeOff(const QString &service, const QString &remoteId) {
+    QList<Before> taken;
+    for (const QString &show : m_library.linkedTo(service, remoteId)) {
+        Before before = stateOf(show, service);
+        Rows rows = before.rows;
+        const auto row = std::ranges::find(rows, remoteId, &Row::remoteId);
+        before.gone = *row;
+        rows.erase(row);
+        for (Row &one : rows) {
+            one.alone = true;
+            one.via.clear();
+        }
+        // MyAnimeList keeps its entry, so its link must not go with AniList's at its next sign-in either
+        if (Rows own = service == kAniList ? m_library.trackerRows(show, kMal) : Rows{}; std::ranges::any_of(own, [&](const Row &one) { return one.via == service; })) {
+            before.along = own;
+            for (Row &one : own) one.via.clear();
+            m_library.setTrackerRows(show, kMal, own);
+        }
+        letGo(show, service);
+        store(show, service, rows, rows.isEmpty());
+        taken << before;
+    }
+    m_before.insert(++m_changes, taken);
+    return m_changes;
+}
+
+void TrackerLinks::erase(int change) {
+    const QList<Before> taken = m_before.value(change);
+    if (taken.isEmpty()) return;
+    const QString service = taken.first().service;
+    const Row gone = taken.first().gone;
+    // linked again meanwhile, so it is wanted
+    if (!m_library.linkedTo(service, gone.remoteId).isEmpty()) return;
+    m_trackers.remove(service, gone.remoteId, [=, this, self = QPointer(this)](const QString &error) {
+        if (!self || error.isEmpty()) return;
+        for (const Before &before : m_before.take(change)) {
+            Rows left = before.rows;
+            left.removeIf([&](const Row &row) { return row.remoteId == gone.remoteId; });
+            if (sameLinks(m_library.trackerRows(before.show, service), left) && m_library.trackerUnlinked(before.show, service) == left.isEmpty())
+                restore(before);
+        }
+        MainWindow::instance().reportWarning(error, tr("Could not remove “%1” from %2").arg(gone.title, service));
+    });
+}
+
 void TrackerLinks::setBegins(const QString &service, const QString &show, const QString &remoteId, int episode) {
     Rows rows = m_library.trackerRows(show, service);
     const auto row = std::ranges::find(rows, remoteId, &Row::remoteId);
@@ -372,7 +426,7 @@ int TrackerLinks::unfinished(const QString &show, const QString &service) const 
 void TrackerLinks::complete(const QString &show, const QString &service) {
     for (const Row &row : toComplete(show, service))
         m_trackers.pushEntry(service, show, {{"remoteId", row.remoteId}, {"onList", true},
-                                             {"status", TrackerList::byName(service)->statusVocabulary().at(2)}, {"progress", row.total}});
+                                             {"status", TrackerList::byName(service)->statusVocabulary().at(2)}, {"progress", row.total}, {"atLeast", true}});
 }
 
 void TrackerLinks::sync(const QString &service, const QString &show, const QString &remoteId) {
@@ -436,13 +490,44 @@ void TrackerLinks::send(const QString &show, const QString &service, const Track
 
 void TrackerLinks::settle(const QString &show) { settle(showOf(show)); }
 
+TrackerLinks::Pick TrackerLinks::choose(const TrackerList &list, const Show &show, const QVariantList &results) {
+    const auto at = [&](int row, const char *key) { return results.at(row).toMap().value(QLatin1String(key)); };
+    const auto isFilm = [&](int row) { return at(row, "film").typeId() == QMetaType::Bool && at(row, "film").toBool(); };
+    const auto fits = [&](int row) {
+        if (at(row, "film").typeId() != QMetaType::Bool) return true;
+        if (!isFilm(row)) return !show.film;
+        // one of another year is a remake, or only has the same name
+        const int year = at(row, "year").toInt();
+        return !show.series && (show.film || show.last == 1) && (show.year == 0 || year == 0 || qAbs(year - show.year) <= 1);
+    };
+    QList<int> same = list.sameTitle(list.searchTitle(show.title), results);
+    same.removeIf([&](int row) { return !fits(row); });
+    const auto prefer = [&](const auto &wanted) {
+        QList<int> kept = same;
+        kept.removeIf([&](int row) { return !wanted(row); });
+        if (!kept.isEmpty()) same = kept;
+    };
+    if (!show.film) prefer([&](int row) { return !isFilm(row); });
+    if (show.year > 0) prefer([&](int row) { return at(row, "year").toInt() == show.year; });
+    // a series with one episode out looks like a film
+    if (!same.isEmpty()) return {same.first(), same.size() == 1 && (show.film || show.year > 0 || !isFilm(same.first()))};
+    for (int row = 0; row < results.size(); ++row)
+        if (fits(row)) return {row, false};
+    return {results.isEmpty() ? -1 : 0, false};
+}
+
+QVariantMap TrackerLinks::choose(const QString &show, const QVariantList &results) const {
+    const Pick pick = choose(m_trackers, showOf(show), results);
+    return {{"at", pick.at}, {"sure", pick.sure}};
+}
+
 void TrackerLinks::settle(const Show &show) {
     follow(show.link);
     struct Job { Tracker *tracker; Rows rows; Rows found; bool answered = false; };
     auto jobs = std::make_shared<QList<Job>>();
     for (const QString &service : m_trackers.authenticatedNames()) {
         Tracker *tracker = TrackerList::byName(service);
-        if (show.title.isEmpty() || (show.film && !tracker->listsFilms()) || busy(show.link, service) || m_library.trackerUnlinked(show.link, service)
+        if (show.title.isEmpty() || busy(show.link, service) || m_library.trackerUnlinked(show.link, service)
             || follows(show.link, service) || m_tried.value(key(show.link, service), -1) == show.last) continue;
         const Rows rows = m_library.trackerRows(show.link, service);
         const int upTo = rows.size() > 1 ? show.watched.through : show.last;
@@ -459,13 +544,15 @@ void TrackerLinks::settle(const Show &show) {
             Client client(cancel, false);
             job.found = job.rows;
             if (job.found.isEmpty()) {
-                QVariantList results;
-                const QString title = list->searchTitle(show.title);
-                for (const Tracker::Result &result : job.tracker->search(&client, TrackerList::plain(title)))
-                    results.append(QVariantMap{{"remoteId", result.remoteId}, {"title", result.title}, {"otherTitles", result.otherTitles}});
-                const QList<int> same = list->sameTitle(title, results);
-                if (same.size() == 1) {
-                    const auto entry = job.tracker->entryFor(&client, results.at(same.first()).toMap().value("remoteId").toString());
+                QString id = show.tmdb.isEmpty() ? QString() : job.tracker->byTmdb(&client, show.tmdb);
+                if (id.isEmpty()) {
+                    QVariantList results;
+                    for (const Tracker::Result &result : job.tracker->search(&client, TrackerList::plain(list->searchTitle(show.title))))
+                        results.append(TrackerList::toMap(result));
+                    if (const Pick pick = choose(*list, show, results); pick.sure) id = results.at(pick.at).toMap().value("remoteId").toString();
+                }
+                if (!id.isEmpty()) {
+                    const auto entry = job.tracker->entryFor(&client, id);
                     if (entry.valid) job.found = {rowOf(entry, show, 1)};
                     if (entry.valid && numberedOn(job.found.first(), show.first)) job.found.first().begins = show.first;
                 }

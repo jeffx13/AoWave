@@ -769,7 +769,6 @@
   "Could not check for updates. Try again later.": "無法檢查更新。請稍後再試。",
   "You are up to date.": "已是最新版本。",
   "Needs a signed-in account": "需要已登入的帳號",
-  "%1 · %2 ep": "%1 · %2 集",
   "%1 ep": "%1 集",
   "Freed %1.": "已釋放 %1。",
   "Could not update %1 to episode %2: %3": "無法將 %1 同步到第 %2 集：%3",
@@ -1204,7 +1203,6 @@
   "Video %1": "影片 %1",
   "Audio %1": "音訊 %1",
   "Subtitle %1": "字幕 %1",
-  "%1 cannot lower progress or clear a score.": "%1 無法降低進度或清除評分。",
   "No release yet.": "尚無發布版本。",
   "Get update": "取得更新",
   "Opens the release page": "開啟發布頁面",
@@ -2222,5 +2220,11 @@
   "When not maximised": "未最大化時",
   "Where a site has both": "網站兩者都有時",
   "Your library, settings and choices in one file. Your sign-ins stay out of it.": "片庫、設定和選擇都在一個檔案裡，不含登入資訊。",
-  "Your own server there": "你自己在那裡的伺服器"
+  "Your own server there": "你自己在那裡的伺服器",
+  "Series": "劇集",
+  "Remove from %1": "從 %1 移除",
+  "Removed “%1” from %2.": "已從 %2 移除「%1」。",
+  "Could not remove “%1” from %2": "無法從 %2 移除「%1」",
+  "Stays on your %1 list": "仍保留在你的 %1 清單中",
+  "%1 is at episode %2 now. Check the number and save again.": "%1 上現在已是第 %2 集。請核對集數後再儲存。"
 }

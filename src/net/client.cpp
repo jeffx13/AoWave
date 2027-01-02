@@ -99,7 +99,7 @@ Client::Response Client::put(const QString &url, const QMap<QString, QString> &d
     return request(PUT, url, withFormType(headers), formEncoded(data));
 }
 
-static const char *k_typeNames[] = {"GET", "POST", "HEAD", "PUT", "PATCH"};
+static const char *k_typeNames[] = {"GET", "POST", "HEAD", "PUT", "PATCH", "DELETE"};
 
 // silences per host, as HTTP/2 sends the next request down the same dead connection
 static QMutex g_silencesMutex;
@@ -252,7 +252,7 @@ Client::Raw Client::fetchViaQt(int type, const QString &urlStr, const QMap<QStri
 
     // no lenient TLS with a credential, one in the query too (iyf's signature, SubDL's key)
     static const QRegularExpression sessionInQuery(QStringLiteral("(?:^|&)(?:token|sign|autologin|api_key)=[^&]"));
-    const bool verified = m_strictTls || !Settings::lenientTls() || type == POST || type == PUT || type == PATCH || hasAuthorization
+    const bool verified = m_strictTls || !Settings::lenientTls() || type == POST || type == PUT || type == PATCH || type == ERASE || hasAuthorization
                           || !callerCookies.isEmpty() || sessionInQuery.match(parsedUrl.query()).hasMatch()
                           || !Cloudflare::CookieStore::instance().cookiesForUrl(parsedUrl, owner).isEmpty();
     if (!verified) {
@@ -273,6 +273,7 @@ Client::Raw Client::fetchViaQt(int type, const QString &urlStr, const QMap<QStri
     case HEAD: reply = manager.head(request); break;
     case PUT:  reply = manager.put(request, postData); break;
     case PATCH: reply = manager.sendCustomRequest(request, "PATCH", postData); break;
+    case ERASE: reply = manager.deleteResource(request); break;
     default:   return {};
     }
     if (!verified)

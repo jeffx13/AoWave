@@ -1286,7 +1286,7 @@ void Playlist::saveProgress(bool quiet) {
     reportLocalProgress(*currentItem, *playlist, progress, duration);
     const Counted counted = countedAs(currentItem);
     reportProgress(currentItem, counted, progress, duration);
-    if (mpv->endSkipped() && !std::exchange(m_currentCompleted, true) && counted.number > 0)
+    if (mpv->endSkipped() && !std::exchange(m_currentCompleted, true) && !counted.extra)
         emit episodeCompleted(counted.link, int(counted.number), counted.episodeLink);
     if (duration > 0) m_progressSync.push(currentItem, mpv->preciseTime(), duration);
 }
@@ -1395,7 +1395,7 @@ void Playlist::onPlaybackProgress() {
         const bool crossed = completed && !m_currentCompleted;
         m_currentCompleted = completed;
         saveProgress(true);
-        if (crossed && counted.number > 0)
+        if (crossed && !counted.extra)
             emit episodeCompleted(counted.link, int(counted.number), counted.episodeLink);
         return;
     }
@@ -1404,7 +1404,7 @@ void Playlist::onPlaybackProgress() {
     m_currentCompleted = completed;
     currentItem->setProgress(progress);
     reportProgress(currentItem, counted, progress, duration);
-    if (completed && counted.number > 0)
+    if (completed && !counted.extra)
         emit episodeCompleted(counted.link, int(counted.number), counted.episodeLink);
 }
 

@@ -769,7 +769,6 @@
   "Could not check for updates. Try again later.": "更新を確認できませんでした。後でもう一度お試しください。",
   "You are up to date.": "最新バージョンです。",
   "Needs a signed-in account": "ログイン済みのアカウントが必要です",
-  "%1 · %2 ep": "%1 · %2話",
   "%1 ep": "%1話",
   "Freed %1.": "%1を解放しました。",
   "Could not update %1 to episode %2: %3": "%1を第%2話に更新できませんでした: %3",
@@ -1204,7 +1203,6 @@
   "Video %1": "映像 %1",
   "Audio %1": "音声 %1",
   "Subtitle %1": "字幕 %1",
-  "%1 cannot lower progress or clear a score.": "%1 では進捗を下げたりスコアを消したりできません。",
   "No release yet.": "リリースはまだありません。",
   "Get update": "アップデートを入手",
   "Opens the release page": "リリースページを開きます",
@@ -2222,5 +2220,11 @@
   "When not maximised": "最大化していないとき",
   "Where a site has both": "両方あるサイトで",
   "Your library, settings and choices in one file. Your sign-ins stay out of it.": "ライブラリ、設定、選択を 1 つのファイルに。ログイン情報は含みません。",
-  "Your own server there": "そこにある自分のサーバー"
+  "Your own server there": "そこにある自分のサーバー",
+  "Series": "シリーズ",
+  "Remove from %1": "%1 から削除",
+  "Removed “%1” from %2.": "「%1」を %2 から削除しました。",
+  "Could not remove “%1” from %2": "「%1」を %2 から削除できませんでした",
+  "Stays on your %1 list": "%1 のリストには残ります",
+  "%1 is at episode %2 now. Check the number and save again.": "%1 では現在第%2話です。話数を確認してもう一度保存してください。"
 }

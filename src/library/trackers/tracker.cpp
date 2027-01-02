@@ -583,7 +583,7 @@ void TrackerList::finish() {
 
 void TrackerList::stop() {
     m_cancel.cancel();
-    const QDeadlineTimer grace = m_quitGrace.isForever() ? QDeadlineTimer(kQuitGraceMs) : m_quitGrace;
+    const QDeadlineTimer grace = m_quitGrace.isForever() ? QDeadlineTimer(quitGraceMs) : m_quitGrace;
     while (!m_pushes.finished() && !grace.hasExpired())
         QThread::msleep(20);
     m_pushCancel.cancel();
@@ -664,18 +664,26 @@ QVariantMap TrackerList::features(const QString &name) const {
     QVariantMap out = tracker->features();
     out["statuses"] = tracker->statusVocabulary();
     out["labels"] = tracker->statusLabels();
+    out["filmStatuses"] = tracker->filmStatuses();
+    out["removable"] = tracker->canRemove();
     out["scale"] = scoreScale(name);
     return out;
 }
 
+QVariantMap TrackerList::toMap(const Tracker::Result &result) {
+    return {{"remoteId", result.remoteId}, {"title", result.title}, {"otherTitles", result.otherTitles}, {"cover", result.cover},
+            {"episodes", result.episodes}, {"year", result.year}, {"film", result.film ? QVariant(*result.film) : QVariant()}};
+}
+
 QVariantMap TrackerList::toMap(const Tracker::Entry &entry) {
-    return {{"remoteId", entry.remoteId}, {"listId", entry.listId}, {"valid", entry.valid}, {"onList", entry.onList},
+    return {{"remoteId", entry.remoteId}, {"listId", entry.listId}, {"valid", entry.valid}, {"onList", entry.onList}, {"film", entry.film},
             {"title", entry.title}, {"siteUrl", entry.siteUrl}, {"total", entry.total},
             {"status", entry.status}, {"remoteStatus", entry.remoteStatus}, {"score", entry.score}, {"progress", entry.progress},
             {"remoteProgress", entry.remoteProgress}, {"remoteScore", entry.remoteScore}, {"repeat", entry.repeat},
             {"started", entry.started}, {"finished", entry.finished}, {"notes", entry.notes},
             {"favourite", entry.favourite}, {"remoteFavourite", entry.remoteFavourite},
-            {"malId", entry.malId}, {"original", entry.original}, {"seasons", QVariant::fromValue(entry.seasons)}, {"error", entry.error}};
+            {"malId", entry.malId}, {"original", entry.original}, {"seasons", QVariant::fromValue(entry.seasons)}, {"numbers", QVariant::fromValue(entry.numbers)},
+            {"error", entry.error}};
 }
 
 Tracker::Entry TrackerList::fromMap(const QVariantMap &map) {
@@ -684,6 +692,7 @@ Tracker::Entry TrackerList::fromMap(const QVariantMap &map) {
     entry.listId = map.value("listId").toString();
     entry.valid = map.value("valid").toBool();
     entry.onList = map.value("onList").toBool();
+    entry.film = map.value("film").toBool();
     entry.title = map.value("title").toString();
     entry.siteUrl = map.value("siteUrl").toString();
     entry.total = map.value("total").toInt();
@@ -702,6 +711,7 @@ Tracker::Entry TrackerList::fromMap(const QVariantMap &map) {
     entry.malId = map.value("malId").toString();
     entry.original = map.value("original").toString();
     entry.seasons = map.value("seasons").value<QList<int>>();
+    entry.numbers = map.value("numbers").value<QList<QList<int>>>();
     return entry;
 }
 
@@ -881,10 +891,7 @@ void TrackerList::search(const QString &name, const QString &query) {
     m_runs.add(QtConcurrent::run([this, tracker, name, query, cancel = m_cancel]() {
         Client client(cancel, false);
         QVariantList out;
-        for (const Tracker::Result &result : tracker->search(&client, plain(query)))
-            out.append(QVariantMap{{"remoteId", result.remoteId}, {"title", result.title},
-                                   {"otherTitles", result.otherTitles}, {"cover", result.cover},
-                                   {"episodes", result.episodes}, {"year", result.year}});
+        for (const Tracker::Result &result : tracker->search(&client, plain(query))) out.append(toMap(result));
         if (cancel.isCancelled()) return;
         const QString error = !out.isEmpty() ? QString()
                             : client.lastStatus() == 401 ? tr("Sign in to %1 again.").arg(name)
@@ -911,7 +918,7 @@ void TrackerList::load(const QString &name, const QString &showLink, const QStri
 void TrackerList::pushEntry(const QString &name, const QString &showLink, const QVariantMap &changes) {
     Tracker *tracker = byName(name);
     if (!tracker) return;
-    if (!m_quitGrace.isForever()) m_quitGrace.setRemainingTime(kQuitGraceMs);
+    if (!m_quitGrace.isForever()) m_quitGrace.setRemainingTime(quitGraceMs);
     m_pushes.add(QtConcurrent::run(&m_pushPool, [this, tracker, name, showLink, changes, cancel = m_pushCancel]() {
         Client client(cancel, false);
         // the edits go over the entry as it is now, so a push that ran first is kept
@@ -920,14 +927,35 @@ void TrackerList::pushEntry(const QString &name, const QString &showLink, const 
         if (entry.valid) {
             QVariantMap merged = toMap(entry);
             merged.insert(changes);
-            entry = fromMap(merged);
-            error = tracker->update(&client, entry);
+            const int had = entry.progress;
+            if (had > changes.value("seen", had).toInt()) {
+                error = tr("%1 is at episode %2 now. Check the number and save again.").arg(name).arg(had);
+                QMetaObject::invokeMethod(this, [this, name, showLink, now = toMap(entry)] { emit entryLoaded(name, showLink, now); }, Qt::QueuedConnection);
+            } else {
+                entry = fromMap(merged);
+                if (changes.value("atLeast").toBool()) entry.progress = qMax(entry.progress, had);
+                error = tracker->update(&client, entry);
+            }
         }
         if (cancel.isCancelled()) return;
         QMetaObject::invokeMethod(this, [this, name, showLink, error, saved = toMap(entry)]() {
             emit pushFinished(name, showLink, error.isEmpty(), error, saved, false);
         }, Qt::QueuedConnection);
     }));
+}
+
+void TrackerList::remove(const QString &name, const QString &remoteId, std::function<void(const QString &error)> then) {
+    Tracker *tracker = byName(name);
+    if (!tracker) return;
+    run(true, [=, this](const CancelToken &cancel) {
+        Client client(cancel, false);
+        const Tracker::Entry entry = tracker->entryFor(&client, remoteId);
+        QString error = entry.valid ? tracker->remove(&client, entry) : entry.error;
+        // a request the quit cuts off names no error
+        if (error.isEmpty() && (!entry.valid || cancel.isCancelled())) error = tr("%1 did not respond.").arg(name);
+        logInfo() << "Sync" << name + QLatin1Char(':') << "remove" << remoteId << (error.isEmpty() ? QStringLiteral("done") : error);
+        QMetaObject::invokeMethod(this, [then, error] { then(error); }, Qt::QueuedConnection);
+    });
 }
 
 int TrackerList::rowCount(const QModelIndex &parent) const {

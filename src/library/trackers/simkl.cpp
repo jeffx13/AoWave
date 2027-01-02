@@ -88,6 +88,8 @@ QList<Tracker::Result> Simkl::search(Client *client, const QString &query) {
             result.cover = QStringLiteral("https://wsrv.nl/?url=https://simkl.in/posters/%1_m.webp&q=90").arg(poster);
         result.episodes = node.value("ep_count").toInt();
         if (const int year = node.value("year").toInt(); year > 0) result.year = QString::number(year);
+        // anime are not told apart, a film among them either
+        if (kind != QLatin1String("anime")) result.film = kind == QLatin1String("movies");
         results.append(result);
     }
     return results;
@@ -143,6 +145,7 @@ Tracker::Entry Simkl::entryFor(Client *client, const QString &remoteId) {
     entry.onList = !entry.status.isEmpty();
     entry.score = entry.remoteScore = *score;
     if (kind == QLatin1String("movies")) {
+        entry.film = true;
         entry.total = 1;
         entry.progress = entry.status == QLatin1String("completed") ? 1 : 0;
     } else {
@@ -167,18 +170,30 @@ Tracker::Entry Simkl::entryFor(Client *client, const QString &remoteId) {
     return entry;
 }
 
+Client::Response Simkl::say(Client &client, const QString &token, const QString &remoteId, const char *path, QJsonObject item) {
+    item["ids"] = QJsonObject{{"simkl", remoteId.section(QLatin1Char('/'), 1).toInt()}};
+    // anime is sent among the shows too
+    const bool movie = remoteId.startsWith(QLatin1String("movies/"));
+    return send(client, QLatin1String(path), QJsonDocument(QJsonObject{{movie ? "movies" : "shows", QJsonArray{item}}}), token);
+}
+
+QString Simkl::remove(Client *client, const Entry &entry) {
+    bool unanswered = false;
+    const QString token = freshToken(client, &unanswered);
+    if (token.isEmpty()) return noToken({}, unanswered).error;
+    Client session = client->withSession(QStringLiteral("simkl"));
+    if (entry.remoteScore > 0 && !taken(say(session, token, entry.remoteId, "/sync/ratings/remove", {}))) return session.lastError();
+    // without its episodes it leaves the lists as well
+    return taken(say(session, token, entry.remoteId, "/sync/history/remove", {})) ? QString() : session.lastError();
+}
+
 QString Simkl::update(Client *client, const Entry &entry) {
     bool unanswered = false;
     const QString token = freshToken(client, &unanswered);
     if (token.isEmpty()) return noToken({}, unanswered).error;
     Client session = client->withSession(QStringLiteral("simkl"));
     const bool movie = entry.remoteId.startsWith(QLatin1String("movies/"));
-    const QJsonObject ids{{"simkl", entry.remoteId.section(QLatin1Char('/'), 1).toInt()}};
-    // anime is sent among the shows too
-    const auto say = [&](const char *path, QJsonObject item) {
-        item["ids"] = ids;
-        return send(session, QLatin1String(path), QJsonDocument(QJsonObject{{movie ? "movies" : "shows", QJsonArray{item}}}), token);
-    };
+    const auto say = [&](const char *path, const QJsonObject &item) { return Simkl::say(session, token, entry.remoteId, path, item); };
 
     const bool moved = !entry.status.isEmpty() && entry.status != entry.remoteStatus;
     const bool finished = moved && entry.status == QLatin1String("completed");

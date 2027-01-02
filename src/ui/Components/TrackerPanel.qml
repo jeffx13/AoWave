@@ -263,6 +263,7 @@ GridLayout {
         }
         readonly property var scoreScale: features.scale ?? ({ max: 10, decimals: 0 })
         readonly property int mult: Math.pow(10, scoreScale.decimals ?? 0)
+        readonly property var statuses: (entry.film ? features.filmStatuses : features.statuses) ?? []
 
         property var seasons: []
         property string picked: ""
@@ -363,6 +364,8 @@ GridLayout {
             // a rewatch begins anew, or nothing of it would be sent
             if (key === "status" && statuses.length > 5 && value === statuses[5] && draft.status === statuses[2])
                 d.progress = 0
+            if (key === "status" && d.film) d.progress = value === statuses[2] ? 1 : 0
+            if (key === "progress" && features.plays && d.status !== "") d.status = statuses[value <= 0 ? 1 : d.total > 0 && value >= d.total ? 2 : 0]
             if (key === "progress" && d.total > 0 && value >= d.total && d.status !== statuses[2])
                 d.status = statuses[2]
             if (d.status === statuses[2] && draft.status !== statuses[2]) {
@@ -382,9 +385,22 @@ GridLayout {
             const out = { remoteId: entry.remoteId, onList: true }
             for (const key in draft)
                 if (draft[key] !== entry[key]) out[key] = draft[key]
+            if ((draft.progress ?? 0) > (entry.progress ?? 0)) out.atLeast = true
+            else if ("progress" in out) out.seen = entry.progress ?? 0
             busy = true
             note = qsTr("Saving…")
             App.trackers.pushEntry(service, panel.showLink, out)
+        }
+
+        function takeOff() {
+            const title = season?.title || entry.title, change = App.links.takeOff(service, entry.remoteId)
+            Ui.offerUndo(qsTr("Removed “%1” from %2.").arg(title).arg(service),
+                         () => App.links.undo(change), () => App.links.erase(change))
+        }
+        function described(result) {
+            const meta = [result.film === true ? qsTr("Film") : result.film === false ? qsTr("Series") : "", result.year ?? "",
+                          result.episodes > 0 ? qsTr("%1 ep").arg(result.episodes) : ""].filter(part => part).join(" · ")
+            return meta === "" ? result.title : result.title + "  (" + meta + ")"
         }
 
         Component.onCompleted: reload()
@@ -399,9 +415,9 @@ GridLayout {
                 sec.busy = false
                 sec.results = results.filter(one => !sec.seasons.some(has => has.remoteId === one.remoteId && (sec.adding || has.remoteId !== sec.remoteId)))
                 sec.note = error !== "" ? error : sec.results.length === 0 ? qsTr("No matches.") : ""
-                // the only same-titled result needs no choice, but Change starts with a search of its own
-                const found = App.trackers.sameTitle(panel.searchTitle, results).filter(at => !sec.seasons.some(one => one.remoteId === results[at].remoteId))
-                if (found.length === 1 && !sec.adding && (!sec.linked || sec.typedSearch)) sec.link(results[found[0]].remoteId)
+                // the only result that is surely it needs no choice, but Change starts with a search of its own
+                const others = results.filter(one => !sec.seasons.some(has => has.remoteId === one.remoteId)), best = App.links.choose(panel.showLink, others)
+                if (best.sure && !sec.adding && (!sec.linked || sec.typedSearch)) sec.link(others[best.at].remoteId)
             }
         }
         Connections {
@@ -433,7 +449,10 @@ GridLayout {
                 sec.busy = false
                 if (!ok) { sec.note = error !== "" ? error : qsTr("Could not save."); return }
                 // an automatic push keeps what was typed and not saved yet
-                const typed = automatic ? Object.keys(sec.draft).filter(key => sec.draft[key] !== sec.untyped[key]) : []
+                let typed = automatic ? Object.keys(sec.draft).filter(key => sec.draft[key] !== sec.untyped[key]) : []
+                // but not a number the push has passed, which would take its episode off again
+                if (typed.includes("progress") && sec.draft.progress <= saved.progress)
+                    typed = typed.filter(key => key !== "progress" && (key !== "status" || !(sec.features.plays || sec.draft.film)))
                 sec.entry = Object.assign({}, saved, { onList: true, remoteProgress: saved.progress, remoteScore: saved.score, remoteFavourite: saved.favourite })
                 sec.untyped = Object.assign({}, sec.entry)
                 const next = Object.assign({}, sec.entry)
@@ -472,6 +491,7 @@ GridLayout {
                     visible: sec.linked
                     flat: true
                     text: qsTr("Unlink")
+                    tip: sec.entry.onList ? qsTr("Stays on your %1 list").arg(sec.service) : ""
                     onClicked: App.links.unlink(sec.service, panel.showLink)
                 }
                 AppButton {
@@ -509,8 +529,8 @@ GridLayout {
                 spacing: Ui.sp(8)
                 Caption {
                     text: sec.reached <= 0 && panel.place > 0 ? qsTr("Not begun yet")
-                        : !sec.beyond && sec.season?.now && sec.reached !== panel.place ? qsTr("Your episode %1 is episode %2 here").arg(panel.place).arg(sec.reached)
-                        : qsTr("Local %1 · %2 %3").arg(sec.season?.now ?? true ? panel.place : sec.reached).arg(sec.service).arg(sec.entry.progress ?? 0)
+                        : !sec.beyond && sec.season?.now && panel.place > 0 && sec.reached !== panel.place ? qsTr("Your episode %1 is episode %2 here").arg(panel.place).arg(sec.reached)
+                        : qsTr("Local %1 · %2 %3").arg(panel.place > 0 && (sec.season?.now ?? true) ? panel.place : sec.reached).arg(sec.service).arg(sec.entry.progress ?? 0)
                 }
                 Caption { visible: sec.beyond; text: qsTr("%1 lists only %2 episodes.").arg(sec.service).arg(sec.entry.total) }
                 Item {
@@ -554,14 +574,8 @@ GridLayout {
                 AppComboBox {
                     id: resultBox
                     Layout.fillWidth: true
-                    model: sec.results.map(r => {
-                        const meta = r.year && r.episodes > 0 ? qsTr("%1 · %2 ep").arg(r.year).arg(r.episodes)
-                                   : r.episodes > 0 ? qsTr("%1 ep").arg(r.episodes) : (r.year ?? "")
-                        return meta === "" ? r.title : r.title + "  (" + meta + ")"
-                    })
-                    onModelChanged: {
-                        currentIndex = sec.results.length === 0 ? -1 : App.trackers.sameTitle(panel.searchTitle, sec.results)[0] ?? 0
-                    }
+                    model: sec.results.map(sec.described)
+                    onModelChanged: currentIndex = App.links.choose(panel.showLink, sec.results).at
                 }
                 AppButton {
                     text: qsTr("Link")
@@ -587,10 +601,10 @@ GridLayout {
                     Caption { text: qsTr("Status") }
                     AppComboBox {
                         Layout.fillWidth: true
-                        model: sec.features.labels ?? []
+                        model: sec.statuses.map(one => sec.features.labels[sec.features.statuses.indexOf(one)])
                         placeholderText: qsTr("Not on list")
-                        currentIndex: (sec.features.statuses ?? []).indexOf(sec.draft.status ?? "")
-                        onActivated: (index) => sec.set("status", sec.features.statuses[index])
+                        currentIndex: sec.statuses.indexOf(sec.draft.status ?? "")
+                        onActivated: (index) => sec.set("status", sec.statuses[index])
                     }
                 }
                 ColumnLayout {
@@ -619,6 +633,7 @@ GridLayout {
                 }
                 ColumnLayout {
                     Layout.fillWidth: true
+                    visible: !sec.entry.film
                     Caption {
                         text: (sec.draft.total ?? 0) > 0 ? qsTr("Episodes (of %1)").arg(sec.draft.total)
                                                          : qsTr("Episodes")
@@ -702,6 +717,14 @@ GridLayout {
                     secondary: true
                     text: qsTr("Try again")
                     onClicked: sec.open(sec.remoteId)
+                }
+                AppButton {
+                    visible: sec.shown && sec.entry.onList && (sec.features.removable ?? false)
+                    enabled: !sec.busy
+                    secondary: true
+                    iconName: "trash-2"
+                    text: qsTr("Remove from %1").arg(sec.service)
+                    onClicked: sec.takeOff()
                 }
                 Item {
                     visible: sec.roomy

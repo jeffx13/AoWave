@@ -769,7 +769,6 @@
   "Could not check for updates. Try again later.": "업데이트를 확인할 수 없습니다. 나중에 다시 시도하세요.",
   "You are up to date.": "최신 버전입니다.",
   "Needs a signed-in account": "로그인한 계정이 필요합니다",
-  "%1 · %2 ep": "%1 · %2화",
   "%1 ep": "%1화",
   "Freed %1.": "%1 공간을 확보했습니다.",
   "Could not update %1 to episode %2: %3": "%1을(를) %2화로 업데이트하지 못했습니다: %3",
@@ -1204,7 +1203,6 @@
   "Video %1": "영상 %1",
   "Audio %1": "오디오 %1",
   "Subtitle %1": "자막 %1",
-  "%1 cannot lower progress or clear a score.": "%1에서는 진행률을 낮추거나 점수를 지울 수 없습니다.",
   "No release yet.": "아직 릴리스가 없습니다.",
   "Get update": "업데이트 받기",
   "Opens the release page": "릴리스 페이지를 엽니다",
@@ -2222,5 +2220,11 @@
   "When not maximised": "최대화하지 않았을 때",
   "Where a site has both": "둘 다 있는 사이트에서",
   "Your library, settings and choices in one file. Your sign-ins stay out of it.": "라이브러리, 설정, 선택을 파일 하나에 담습니다. 로그인 정보는 들어가지 않습니다.",
-  "Your own server there": "그곳에 있는 내 서버"
+  "Your own server there": "그곳에 있는 내 서버",
+  "Series": "시리즈",
+  "Remove from %1": "%1에서 제거",
+  "Removed “%1” from %2.": "%2에서 “%1”을(를) 제거했습니다.",
+  "Could not remove “%1” from %2": "%2에서 “%1”을(를) 제거할 수 없습니다",
+  "Stays on your %1 list": "%1 목록에는 남습니다",
+  "%1 is at episode %2 now. Check the number and save again.": "%1에서는 현재 %2화입니다. 화수를 확인하고 다시 저장하세요."
 }

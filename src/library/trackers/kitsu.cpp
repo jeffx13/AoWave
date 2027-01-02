@@ -122,6 +122,16 @@ Tracker::Entry Kitsu::entryFor(Client *client, const QString &remoteId) {
     return entry;
 }
 
+QString Kitsu::remove(Client *client, const Entry &entry) {
+    if (entry.listId.isEmpty()) return {};
+    bool unanswered = false;
+    const QString token = freshToken(client, &unanswered);
+    if (token.isEmpty()) return noToken({}, unanswered).error;
+    Client session = client->withSession(QStringLiteral("kitsu"));
+    const auto response = session.erase(Tracker::api(kApi) + QStringLiteral("/library-entries/") + entry.listId, headers(token));
+    return (response.code >= 200 && response.code < 300) || response.code == 404 ? QString() : session.lastError();
+}
+
 QString Kitsu::update(Client *client, const Entry &entry) {
     bool unanswered = false;
     const QString token = freshToken(client, &unanswered);

@@ -37,7 +37,7 @@ FocusScope {
         score = points
         for (const name of services) {
             const features = App.trackers.features(name), link = App.links.entry(show.link, name)
-            const changes = { remoteId: link.remoteId, score: points * features.scale.max / 10 }
+            const changes = { remoteId: link.remoteId, atLeast: true, score: points * features.scale.max / 10 }
             // an entry never read may already be on a list
             if (link.status === "" && (link.read || link.total > 0)) {
                 const seen = App.links.numberIn(show.link, link, name) || show.episodes
